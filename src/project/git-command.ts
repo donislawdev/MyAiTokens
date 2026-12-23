@@ -8,8 +8,8 @@ import { capture, cutNote } from './commands.ts';
 import { verifyRoot } from './paths.ts';
 import { isInside } from '../safety.ts';
 
-export interface GitAnswer { code: number | null; output: string; cut: boolean; errors: string }
-export interface GitOptions { timeout?: number; maxBytes?: number; input?: string }
+interface GitAnswer { code: number | null; output: string; cut: boolean; errors: string }
+interface GitOptions { timeout?: number; maxBytes?: number; input?: string }
 
 // The app reads a few of Git's messages, and without a UTF-8 locale Git does not know that "Ż" and "ż" are one letter.
 const language = { LC_ALL: process.platform === 'darwin' ? 'en_US.UTF-8' : 'C.UTF-8' };

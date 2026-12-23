@@ -138,41 +138,65 @@ function summaryEntry(): Entry {
 }
 
 function entries(): Entry[] {
-  const messages = page.open?.messages ?? [], actions = page.open?.actions ?? [], compaction = page.open?.compaction ?? null;
-  const running = live(), idle = !busy(), items = conversationItems(messages, { compaction }), changes = changesByQuestion(messages, actions, !idle), result: Entry[] = [];
+  const messages = page.open?.messages ?? [], compaction = page.open?.compaction ?? null, idle = !busy(), working = live()?.kind === 'run';
+  const items = conversationItems(messages, { compaction }), changes = changesByQuestion(messages, page.open?.actions ?? [], !idle), result: Entry[] = [];
   const newest = messages[lastQuestion(messages)]?.id, summarizedUpTo = compaction ? messages.findIndex(message => message.id === compaction.from_id) : 0;
-  const lastAnswer = items.findLast(item => item.type === 'answer'), lastWork = items.at(-1);
+  const lastAnswer = items.findLast(item => item.type === 'answer'), last = items.at(-1);
   let question = '';
+  const draw = (item: Item): Entry => {
+    switch (item.type) {
+      case 'question': return questionEntry(item, idle && messages.indexOf(item.message) >= summarizedUpTo);
+      case 'author': return { key: item.id, draw: () => h('div', { class: 'author' }, icon('model', 'small'), item.model ? modelName(item.model) : t('message.assistant')) };
+      case 'work': return workEntry(item, working && item === last);
+      case 'answer': return answerEntry(item, item === lastAnswer && question === newest, idle);
+      case 'summarized': return summaryEntry();
+    }
+  };
   const closeTurn = () => { const list = changes.get(question); if (list) result.push(changesEntry(question, list, idle)); };
   for (const item of items) {
-    if (item.type === 'question') { closeTurn(); question = item.id; result.push(questionEntry(item, idle && messages.indexOf(item.message) >= summarizedUpTo)); }
-    else if (item.type === 'author') result.push({ key: item.id, draw: () => h('div', { class: 'author' }, icon('model', 'small'), item.model ? modelName(item.model) : t('message.assistant')) });
-    else if (item.type === 'work') result.push(workEntry(item, running?.kind === 'run' && item === lastWork));
-    else if (item.type === 'answer') result.push(answerEntry(item, item === lastAnswer && question === newest, idle));
-    else result.push(summaryEntry());
+    if (item.type === 'question') { closeTurn(); question = item.id; }
+    result.push(draw(item));
   }
   closeTurn();
   const plan = currentPlan(messages);
   if (plan.length) result.push(planEntry(plan));
-  // The buttons belong to the last problem, and only while there is something that can be sent again.
-  const notices = running ? running.notices : page.open?.lastRun?.notices ?? [], unanswered = idle && messages.at(-1)?.role === 'user', offer = unanswered ? notices.findLastIndex(notice => notice.error) : -1;
-  for (const [index, notice] of [...notices, ...page.problems].entries()) result.push({ key: `notice-${index}`, stamp: JSON.stringify([notice, index === offer]), draw: () => index === offer ? stoppedNote(notice) : note(notice.error ? 'bad' : '', notice.text) });
-  if (unanswered && offer < 0) result.push({ key: 'unanswered', draw: () => stoppedNote({ text: t('message.unanswered'), error: false }) });
-  return result;
+  return [...result, ...noticeEntries(idle && messages.at(-1)?.role === 'user')];
+}
+// What went wrong or has to be known. The buttons belong to the last problem, and only while there is something that can be sent again.
+function noticeEntries(unanswered: boolean): Entry[] {
+  const notices = live()?.notices ?? page.open?.lastRun?.notices ?? [], offer = unanswered ? notices.findLastIndex(notice => notice.error) : -1;
+  const list = [...notices, ...page.problems].map((notice, index): Entry => ({
+    key: `notice-${index}`, stamp: JSON.stringify([notice, index === offer]), draw: () => index === offer ? stoppedNote(notice) : note(notice.error ? 'bad' : '', notice.text)
+  }));
+  if (unanswered && offer < 0) list.push({ key: 'unanswered', draw: () => stoppedNote({ text: t('message.unanswered'), error: false }) });
+  return list;
 }
 
 // --- What is happening right now ---
+function statusTitle({ stopping, waiting, kind, status }: Live): string {
+  if (stopping) return t('live.stopping');
+  if (waiting.size) return t('live.waiting', { count: waiting.size });
+  return status || t(kind === 'compact' ? 'live.summarizing' : 'live.starting');
+}
+function statusFacts({ progress, turnCost }: Live): string {
+  const request = progress ? [t('live.request', { round: progress.round }), t('live.input', { tokens: progress.inputTokens }), progress.outputTokens ? t('live.output', { tokens: progress.outputTokens }) : '', t('live.cost', { cost: money(progress.cost) })] : [];
+  return [...request, turnCost ? t('live.turnCost', { cost: money(turnCost) }) : ''].filter(Boolean).join(' - ');
+}
+// What it means that nothing has arrived for a while.
+function silenceNote(run: Live, now: number): HTMLElement | null {
+  const { why, ms } = silence(run, now);
+  switch (why) {
+    case 'lost': return note('warn', t('live.lost', { company: company(), time: duration(ms) }), button({ label: t('action.stop'), small: true, onclick: stop }));
+    case 'thinking': return h('p', { class: 'fine' }, t('live.thinking'));
+    case 'waiting': return h('p', { class: 'fine' }, t('live.slow', { company: company() }));
+    default: return null;
+  }
+}
 function statusCard(run: Live): HTMLElement {
-  const now = Date.now(), { progress } = run, waiting = run.waiting.size, { why, ms } = silence(run, now);
-  const facts = [
-    ...(progress ? [t('live.request', { round: progress.round }), t('live.input', { tokens: progress.inputTokens }), ...(progress.outputTokens ? [t('live.output', { tokens: progress.outputTokens })] : []), t('live.cost', { cost: money(progress.cost) })] : []),
-    ...(run.turnCost ? [t('live.turnCost', { cost: money(run.turnCost) })] : [])
-  ];
-  const title = run.stopping ? t('live.stopping') : waiting ? t('live.waiting', { count: waiting }) : run.kind === 'compact' && !run.status ? t('live.summarizing') : run.status || t('live.starting');
+  const now = Date.now(), facts = statusFacts(run);
   return h('div', { class: 'live' },
-    h('div', { class: 'live-head' }, h('span', { class: `live-dot${waiting ? ' warn' : ''}` }), h('span', { class: 'cut' }, title), h('span', { class: 'fine number' }, duration(now - run.startedAt))),
-    facts.length ? h('p', { class: 'fine number' }, facts.join(' - ')) : null,
-    why === 'lost' ? note('warn', t('live.lost', { company: company(), time: duration(ms) }), button({ label: t('action.stop'), small: true, onclick: stop })) : why === 'thinking' ? h('p', { class: 'fine' }, t('live.thinking')) : why === 'waiting' ? h('p', { class: 'fine' }, t('live.slow', { company: company() })) : null);
+    h('div', { class: 'live-head' }, h('span', { class: `live-dot${run.waiting.size ? ' warn' : ''}` }), h('span', { class: 'cut' }, statusTitle(run)), h('span', { class: 'fine number' }, duration(now - run.startedAt))),
+    facts ? h('p', { class: 'fine number' }, facts) : null, silenceNote(run, now));
 }
 
 export function thread(): HTMLElement {

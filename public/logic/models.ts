@@ -20,7 +20,7 @@ export function priceOf(app: Pick<AppSummary, 'prices' | 'settings'>, model: str
   return plain ? app.prices[plain] : null;
 }
 
-export interface ModelGroup { provider: ProviderSummary; models: ModelInfo[] }
+interface ModelGroup { provider: ProviderSummary; models: ModelInfo[] }
 // The models that can be used now, by provider. `also` is the one in use, which is listed even when its provider has no key or stopped
 // offering it: a choice that is not on the list would look like another one. `all` adds the bundled models of providers without a key.
 export function modelGroups(app: AppSummary, { also = '', all = false } = {}): ModelGroup[] {
@@ -43,7 +43,7 @@ export function afterRefusal(app: AppSummary, model: string): ModelInfo | null {
   return app.catalogue.filter(cheaper).map(({ id }) => can(id)).find(item => !!item) ?? null;
 }
 
-export interface Thinking { levels: ThinkingLevel[]; level: ThinkingLevel; usual?: ThinkingLevel; budget: boolean; known: boolean; canStop: boolean }
+interface Thinking { levels: ThinkingLevel[]; level: ThinkingLevel; usual?: ThinkingLevel; budget: boolean; known: boolean; canStop: boolean }
 // The level in use and the ones to choose from. A level that this model does not have counts as 'auto', as the server does it too.
 export function thinkingOf(app: Pick<AppSummary, 'catalogue'>, model: string, chosen: ThinkingLevel): Thinking {
   const { known, levels, default: usual, minimumOutput } = modelInfo(app, model).thinking;
@@ -51,14 +51,14 @@ export function thinkingOf(app: Pick<AppSummary, 'catalogue'>, model: string, ch
 }
 
 // How full the model's window is. While a request runs, what the model has written so far will be part of the next request.
-export interface ContextUse { tokens: number; writing: number; limit: number; assumed: boolean; share: number; level: '' | 'warn' | 'bad' }
+interface ContextUse { tokens: number; writing: number; limit: number; assumed: boolean; share: number; level: '' | 'warn' | 'bad' }
 const usualLimit = 200000;
 export function contextUse(model: ModelInfo, tokens: number, writing = 0): ContextUse {
   const limit = model.maxInput || usualLimit, share = (tokens + writing) / limit;
   return { tokens, writing, limit, assumed: !model.maxInput, share, level: share >= 0.85 ? 'bad' : share >= 0.6 ? 'warn' : '' };
 }
 
-export interface BudgetUse { spent: number; left: number; total: number; share: number; level: '' | 'warn' | 'bad' }
+interface BudgetUse { spent: number; left: number; total: number; share: number; level: '' | 'warn' | 'bad' }
 export function budgetUse({ spent, settings: { budget, externalSpend, budgetAlert } }: Pick<AppSummary, 'spent' | 'settings'>): BudgetUse {
   const used = spent + externalSpend, share = budget > 0 ? used / budget : 1;
   return { spent: used, left: Math.max(0, budget - used), total: budget, share, level: share >= 0.95 ? 'bad' : budgetAlert > 0 && share >= budgetAlert / 100 ? 'warn' : '' };

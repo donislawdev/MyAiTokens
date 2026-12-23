@@ -36,16 +36,22 @@ async function attach(files: Iterable<File>) {
   // The files go to the message that was open when they were chosen, also when the user moves on while they are being read.
   const draft = composer;
   for (const file of files) {
-    const problem = attachmentProblem(file, draft.attachments), { name } = file;
-    if (problem) { toast(problem === 'tooMany' ? t('attach.tooMany') : t(`attach.${problem}`, { name }), { kind: 'bad' }); if (problem === 'tooMany') return; continue; }
-    try {
-      const attachment = await read(file);
-      if (!attachment) toast(t('attach.notText', { name }), { kind: 'bad' });
-      // Something else may have been attached while this file was being read.
-      else if (attachmentProblem(file, draft.attachments)) toast(t('attach.tooMany'), { kind: 'bad' });
-      else { draft.attachments = [...draft.attachments, attachment]; if (draft === composer) write({}); }
-    } catch { toast(t('attach.unreadable', { name }), { kind: 'bad' }); }
+    const problem = await attachOne(file, draft);
+    if (problem) toast(problem === 'tooMany' ? t('attach.tooMany') : t(`attach.${problem}`, { name: file.name }), { kind: 'bad' });
+    if (problem === 'tooMany') return;
   }
+}
+async function attachOne(file: File, draft: typeof composer) {
+  const problem = attachmentProblem(file, draft.attachments);
+  if (problem) return problem;
+  let attachment;
+  try { attachment = await read(file); } catch { return 'unreadable'; }
+  if (!attachment) return 'notText';
+  // Something else may have been attached while this file was being read.
+  if (attachmentProblem(file, draft.attachments)) return 'tooMany';
+  draft.attachments = [...draft.attachments, attachment];
+  if (draft === composer) write({});
+  return null;
 }
 const chip = (item: Attachment) => h('div', { class: 'attachment' }, item.kind === 'image' && item.dataUrl ? h('img', { src: item.dataUrl, alt: '' }) : icon('file', 'small'), h('span', { class: 'cut' }, item.name),
   button({ label: t('attach.remove', { name: item.name }), icon: 'close', only: 'icon', kind: 'plain', small: true, onclick: () => { write({ attachments: composer.attachments.filter(other => other !== item) }); focusPrompt(); } }));

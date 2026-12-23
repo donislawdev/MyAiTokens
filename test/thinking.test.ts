@@ -2,11 +2,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as thinkingModule from '../src/conversation/thinking.ts';
+import * as pricingModule from '../src/costs/pricing.ts';
 import { describeModel } from '../src/providers/registry.ts';
 import { withSafety } from '../src/safety.ts';
 import { appFixture, collectEvents, defaultModel, listed, loosely, textResponse, toolResponse, turn } from './support/app.ts';
 
-const { checkThinking, dropEarlierThinking, outputLimit } = loosely(thinkingModule);
+const { checkThinking, dropEarlierThinking } = loosely(thinkingModule), { outputLimit } = loosely(pricingModule);
 
 test('only a level that the model knows, with enough room to think, is let through', () => {
   const check = (model, thinkingLevel, maxTokens = 4096) => () => checkThinking({ thinkingLevel, maxTokens }, describeModel(model));

@@ -3,7 +3,7 @@
 import type { StoredMessage } from '../../src/types.ts';
 import { sourcesOf } from './turns.ts';
 
-export type LinkRisk = 'unreadable' | 'secret' | 'password' | 'ip' | 'alphabet' | 'data' | 'unknown';
+type LinkRisk = 'unreadable' | 'secret' | 'password' | 'ip' | 'alphabet' | 'data' | 'unknown';
 
 export const hostOf = (address: string) => { try { return new URL(address).host; } catch { return ''; } };
 const secret = /sk-ant-[A-Za-z0-9_-]{10,}|\b(sk|xai)-[A-Za-z0-9_-]{24,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_|glpat-|\b(AKIA|ASIA)[0-9A-Z]{16}|xox[abprs]-|AIza[0-9A-Za-z_-]{30,}|eyJ[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}|-----BEGIN/;

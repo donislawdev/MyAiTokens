@@ -1,7 +1,8 @@
 // What a request costs. The prices themselves belong to the providers; the user can correct any of them in Settings.
-import type { Price, Usage } from '../types.ts';
+import type { ModelInfo, Price, Settings, Usage } from '../types.ts';
 import type { ModelRequest, TokenCount } from '../providers/contract.ts';
 import { findProvider, modelName, providerOf, providers } from '../providers/registry.ts';
+import { isInteger } from '../values.ts';
 
 // The bundled price of every known model, by the name the app uses for it.
 export const bundledPrices = (at = new Date()): Record<string, Price> => Object.fromEntries(providers.flatMap(provider =>
@@ -52,4 +53,10 @@ export function reserveCost(inputTokens: number, maxOutput: number, price: Price
   const rate = price.high || price;
   const write = longCache ? rate.cacheWriteLong ?? rate.input * 2 : rate.cacheWrite ?? rate.input * 1.25;
   return ((Math.ceil(inputTokens * 1.1) + 512) * Math.max(rate.input, write) + maxOutput * rate.output) / 1e6 + extra;
+}
+
+// The output limit a request really uses: the model's own cap wins over a higher global setting, so a model with a lower cap
+// is not sent a value it would refuse, and the spending allowance is not inflated.
+export function outputLimit(settings: Pick<Settings, 'maxTokens'>, { maxOutput }: Pick<ModelInfo, 'maxOutput'>): number {
+  return isInteger(maxOutput) && maxOutput > 0 ? Math.min(settings.maxTokens, maxOutput) : settings.maxTokens;
 }

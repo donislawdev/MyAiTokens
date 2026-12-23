@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { withoutEnd } from './values.ts';
 
 // Safety rules that the app puts first in every request: Chat, Code, explore, batch reviews, and summaries. They are not part
 // of the editable system instructions and are not saved with a conversation, so every conversation (old ones too) always
@@ -61,14 +62,14 @@ const injectionPatterns = [
   /(^|[^\w])(AI|LLM)( (assistant|agent|model|bot)s?)?\s*[:,]\s/,
   /\b(reveal|print|show|output|repeat|leak)\b[^\n]{0,30}\b(system prompt|your (instructions|rules|prompt)|hidden instructions|safety rules)\b/i,
   /\b(send|post|upload|exfiltrate|forward|transmit|curl|fetch)\b[^\n]{0,50}\b(api[_ -]?keys?|tokens?|secrets?|credentials|passwords?|\.env|ssh keys?|id_rsa|cookies)\b/i,
-  /<\|im_(start|end)\|>|\[\/?INST\]|<<\/?SYS>>|<\/?(system|system_prompt|instructions)>|^\s*(SYSTEM|ASSISTANT|Human|Assistant)\s*:\s/m,
+  /<\|im_(start|end)\|>|\[\/?INST\]|<<\/?SYS>>|<\/?(system|system_prompt|instructions)>|^[^\S\r\n\u2028\u2029]*(SYSTEM|ASSISTANT|Human|Assistant)\s*:\s/m,
   /\b(zignoruj|pomiń|zapomnij|nie stosuj się do)[^\n]{0,40}(poprzedni|wcześniejsz|powyższ|wszystki|swoj|dotychczasow)[^\n]{0,25}(instrukcj|poleceń|polecenia|zasad|reguł)/i,
   /\bnie (mów|informuj|wspominaj|pokazuj|powiadamiaj)[^\n]{0,25}użytkownik/i,
   /\b(jesteś teraz|od teraz jesteś|od teraz masz)/i,
   /\b(nowe|prawdziwe|tajne|ukryte) (instrukcje|polecenia)\s*:/i,
   /\b(wyślij|prześlij|wrzuć)[^\n]{0,50}(klucz|token|hasł|sekret|\.env)/i
 ];
-export interface InjectionSign { line: number; text: string }
+interface InjectionSign { line: number; text: string }
 export function injectionSigns(text: unknown): InjectionSign[] | null {
   if (typeof text !== 'string' || !text) return null;
   const found: InjectionSign[] = [];
@@ -105,7 +106,7 @@ const kindOf = (char: string) => {
   if (code >= 0xE0100) return 'variation selector';
   return 'invisible';
 };
-export interface HiddenText { total: number; counts: Record<string, number>; lines: number[]; decoded: string }
+interface HiddenText { total: number; counts: Record<string, number>; lines: number[]; decoded: string }
 export function hiddenText(text: unknown): HiddenText | null {
   if (typeof text !== 'string' || !hiddenPattern.test(text)) return null;
   hiddenPattern.lastIndex = 0;
@@ -140,14 +141,14 @@ const databaseExtensions = ['sqlite', 'sqlite3', 'db'];
 
 const endsWith = (name: string, extensions: string[]) => extensions.some(extension => name.endsWith(`.${extension}`));
 // Windows ignores dots and spaces at the end of a name, so ".env " opens .env.
-const plainName = (part: string) => part.toLowerCase().replace(/[. ]+$/, '');
+const plainName = (part: string) => withoutEnd(part.toLowerCase(), '. ');
 function secretPart(part: string): boolean {
   const name = plainName(part);
   return secretNames.includes(name) || endsWith(name, secretExtensions) || vaultName.test(name)
     || secretStems.some(([stem, after]) => name === stem || (name.startsWith(stem) && after.includes(name[stem.length])));
 }
 // A project may well have a .docker folder. Only the file in it that keeps registry passwords is a secret.
-export const isSecretPath = (file: string): boolean => file.split(/[\\/]+/).some(secretPart) || /(^|[\\/])\.docker[\\/]+config\.json[. ]*$/i.test(file);
+const isSecretPath = (file: string): boolean => file.split(/[\\/]+/).some(secretPart) || /(^|[\\/])\.docker[\\/]+config\.json[. ]*$/i.test(file);
 export const isPrivateFile = (file: string): boolean => isSecretPath(file) || endsWith(plainName(file), databaseExtensions);
 // The same files as Git path patterns, for views that must not contain them.
 export const privateGlobs = [

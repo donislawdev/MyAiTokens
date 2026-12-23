@@ -2,7 +2,7 @@
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { TakeScreenshot } from '../agent/turn-context.ts';
-import type { KeySafe } from '../data/key-safe.ts';
+import type { KeySafe } from './key-safe.ts';
 import { dataFolder } from '../data/location.ts';
 import { previewUrl } from '../project/preview.ts';
 import { takeScreenshot } from '../project/screenshot.ts';

@@ -69,7 +69,7 @@ async function projectDependencies(root: string, python: boolean) {
   const read = async (file: string) => { try { return await fs.readFile(path.join(root, file), 'utf8'); } catch { return ''; } };
   if (python) {
     for (const line of (await read('requirements.txt')).split(/\r?\n/)) { const name = line.trim().split(/[<>=!~;\[ #]/)[0]; if (name && !name.startsWith('-')) names.add(normalizePip(name)); }
-    for (const match of (await read('pyproject.toml')).matchAll(/^\s*["']?([A-Za-z0-9][A-Za-z0-9._-]*)["']?\s*(?:[<>=!~\[;,"']|=\s*["{])/gm)) names.add(normalizePip(match[1]));
+    for (const match of (await read('pyproject.toml')).matchAll(/^[ \t]*["']?([A-Za-z0-9][A-Za-z0-9._-]*)["']?\s*(?:[<>=!~\[;,"']|=\s*["{])/gm)) names.add(normalizePip(match[1]));
   } else {
     try {
       const manifest = JSON.parse(await read('package.json') || '{}');

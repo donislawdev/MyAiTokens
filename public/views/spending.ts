@@ -1,8 +1,8 @@
 // What was spent: the totals, the last 30 days, each model, and each request.
+import { refreshApp } from '../actions/tasks.ts';
 import { get, post, download } from '../core/api.ts';
 import { h, height } from '../core/dom.ts';
 import { page } from '../core/page.ts';
-import { refreshApp } from '../core/tasks.ts';
 import { modelInfo } from '../logic/models.ts';
 import { readNumber } from '../logic/settings-form.ts';
 import { budgetTime, rowKind } from '../logic/usage.ts';

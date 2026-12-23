@@ -10,7 +10,7 @@ import { addIndexes, readVersion, schemaVersion, upgradeSchema } from './schema.
 
 // Rows as SQLite returns them, before JSON columns are parsed.
 type Raw<T, K extends keyof T> = Omit<T, K> & Record<K, string>;
-export interface BlobRow { id: string; session_id: string; name: string; media_type: string; data: Uint8Array; created: string }
+interface BlobRow { id: string; session_id: string; name: string; media_type: string; data: Uint8Array; created: string }
 
 // What SQLite answers when a file is damaged (11), is no database at all (26), or is held by another program (5). Extended codes keep
 // these numbers in their last byte.

@@ -118,7 +118,7 @@ const allText = blocks => blocks.map(block => block.type === 'code' ? `${block.l
   : block.type === 'paragraph' ? block.lines.map(inlineText).join('\n') : block.type === 'quote' ? allText(block.blocks)
   : block.type === 'table' ? [block.header, ...block.rows].map(row => row.map(inlineText).join(' ')).join('\n')
   : block.type === 'list' ? block.items.map(item => `${item.lines.map(inlineText).join('\n')}\n${allText(item.blocks)}`).join('\n') : '').join('\n');
-const marks = ['# ', '- ', '* ', '1. ', '> ', '```', '```js\n', '````', '~~~', '`', '**', '*', '_', '~~', '|', '|-|-|\n', '---', '[', '](', ')', 'https://a.example/', 'javascript:', '\\|', '\n', '\n', '\n\n', '\r\n', ' ', '  ', '    ', '\t', '<b>', ':', '-'];
+const marks = ['# ', '- ', '* ', '1. ', '> ', '```', '```js\n', '````', '~~~', '`', '**', '*', '_', '~~', '|', '|-|-|\n', '---', '[', '](', ')', 'https://a.example/', 'javascript:', '\\|', '\n', '\n', '\n\n', '\r\n', ' ', '  ', '    ', '\t', '<b>', ':', '-', '\u2028'];
 
 test('no word of an answer is ever lost, whatever marks surround it', async () => {
   const check = (parse: (text: string) => any) => fuzz((random: Random) => {

@@ -28,5 +28,5 @@ export interface CodeContext extends TurnContext {
 }
 
 export interface ToolOutcome { content: string | ToolResultPart[]; failed?: boolean }
-export type ToolHandler = (input: ToolInput, call: ToolUseBlock) => string | ToolResultPart[] | ToolOutcome | Promise<string | ToolResultPart[] | ToolOutcome>;
+type ToolHandler = (input: ToolInput, call: ToolUseBlock) => string | ToolResultPart[] | ToolOutcome | Promise<string | ToolResultPart[] | ToolOutcome>;
 export type ToolHandlers = Record<string, ToolHandler>;

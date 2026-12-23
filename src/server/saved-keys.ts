@@ -1,5 +1,5 @@
 // The keys that the user wants to have again after the next start. They are in the safe of the system, never in the database.
-import { NoSafe, type KeySafe } from '../data/key-safe.ts';
+import { NoSafe, type KeySafe } from './key-safe.ts';
 import type { SafeState, SavedKeysSummary } from '../page-data.ts';
 import type { Auth } from '../types.ts';
 import { asObject, isText, type JsonObject } from '../values.ts';

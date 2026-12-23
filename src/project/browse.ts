@@ -18,7 +18,7 @@ function answers(promise: Promise<unknown>, ms: number): Promise<boolean> {
 }
 // Checking every drive letter takes up to 0.4 s, so the answer is reused for a short while instead of on every click.
 let rootCache: { at: number; roots: string[] | null } = { at: 0, roots: null };
-export async function driveRoots({ fresh = false } = {}): Promise<string[]> {
+async function driveRoots({ fresh = false } = {}): Promise<string[]> {
   if (process.platform !== 'win32') return [];
   if (!fresh && rootCache.roots && Date.now() - rootCache.at < 30000) return rootCache.roots;
   const roots = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map(letter => `${letter}:\\`);

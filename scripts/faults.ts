@@ -50,7 +50,7 @@ export function faults(): string[] {
   return [...new Set(found)];
 }
 
-export interface Look { theme: string; width: number }
+interface Look { theme: string; width: number }
 // Opens every screen in every look. A file that calls this has a browser and demos of its own, so several files can run at the same time.
 export async function checkScreens(looks: Look[]) {
   // Screens that start a task have a demo of their own and take turns. Every open page hears about a task of another one: its message would

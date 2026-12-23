@@ -2,10 +2,10 @@
 // The stored conversation is untouched. It is a normal paid request, so it follows the same spending
 // rules as chat: reserve first, settle afterwards, and keep the allowance if the request fails.
 import { PaidRequests } from '../costs/paid-request.ts';
-import { getPrice, reserveFor } from '../costs/pricing.ts';
+import { getPrice, outputLimit, reserveFor } from '../costs/pricing.ts';
 import { planCompaction, sharedMessages, transcript } from './context.ts';
 import { readOutcome } from './outcome.ts';
-import { leastThinking, outputLimit } from './thinking.ts';
+import { leastThinking } from './thinking.ts';
 import type { ModelAccess, ModelRequest } from '../providers/contract.ts';
 import { providerOf } from '../providers/registry.ts';
 import { withSafety } from '../safety.ts';
@@ -29,7 +29,7 @@ Keep exact identifiers. Do not invent anything that is not in the conversation. 
 // A summary is short, but the model's reasoning shares this limit. It does not follow Maximum output tokens, which is about answers.
 const maxTokens = 16000;
 
-export interface CompactionInput {
+interface CompactionInput {
   store: Store; session: Session; models: Pick<ModelAccess, 'count' | 'message' | 'describe'>; signal?: AbortSignal; emit?: Emit; turnCost?: number; settings?: Settings;
 }
 export async function compactSession({ store, session, models, signal, emit = () => {}, turnCost = 0, settings = store.settings() }: CompactionInput) {

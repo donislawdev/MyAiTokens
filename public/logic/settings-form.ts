@@ -2,7 +2,7 @@
 import type { Rate, Settings } from '../../src/types.ts';
 
 // The same limits as in src/server/settings.ts, which has the last word.
-export interface NumberRule { min: number; max: number; whole?: boolean; unit: 'usd' | 'tokens' | 'seconds' | 'minutes' | 'percent' | 'requests' | 'searches' | 'turns' }
+interface NumberRule { min: number; max: number; whole?: boolean; unit: 'usd' | 'tokens' | 'seconds' | 'minutes' | 'percent' | 'requests' | 'searches' | 'turns' }
 export const numberRules = {
   budget: { min: 0.01, max: 1e6, unit: 'usd' }, externalSpend: { min: 0, max: 1e6, unit: 'usd' }, budgetAlert: { min: 0, max: 100, whole: true, unit: 'percent' },
   dailyLimit: { min: 0, max: 1e6, unit: 'usd' }, monthlyLimit: { min: 0, max: 1e6, unit: 'usd' }, sessionLimit: { min: 0, max: 1e6, unit: 'usd' }, turnLimit: { min: 0.001, max: 10000, unit: 'usd' },
@@ -17,9 +17,9 @@ export const textLimits = { systemPrompt: 16000, notes: 8000, templates: 30, tem
 // "1 000,5", "1,000.5", and "1000.5" are the same number. A lone comma with exactly three digits after it separates thousands.
 export function readNumber(text: string): number | null {
   const bare = text.trim().replace(/[\s_']/g, ''), decimal = /^-?\d+,(\d{1,2}|\d{4,})$/.test(bare) || /^-?0,\d+$/.test(bare) ? bare.replace(',', '.') : bare.replace(/,(?=\d{3}(?:\D|$))/g, '');
-  return /^-?(\d+\.?\d*|\.\d+)$/.test(decimal) ? Number(decimal) : null;
+  return /^-?(\d+(\.\d*)?|\.\d+)$/.test(decimal) ? Number(decimal) : null;
 }
-export type NumberProblem = 'range' | 'whole';
+type NumberProblem = 'range' | 'whole';
 export function checkNumber(rule: NumberRule, text: string): number | NumberProblem {
   const value = readNumber(text), wrong = rule.whole ? 'whole' : 'range';
   return value === null || value < rule.min || value > rule.max || (rule.whole && !Number.isInteger(value)) ? wrong : value;
@@ -27,7 +27,7 @@ export function checkNumber(rule: NumberRule, text: string): number | NumberProb
 
 // The problem with a setting: which one, and what is wrong with it.
 export type SettingProblem = { kind: NumberProblem; min: number; max: number } | { kind: 'prices' } | { kind: 'long'; max: number } | { kind: 'template' };
-export interface PriceTexts { input: string; output: string }
+interface PriceTexts { input: string; output: string }
 
 export class Edits {
   private changes: Partial<Settings> = {};
@@ -48,7 +48,7 @@ export class Edits {
   }
   priceTexts(model: string): PriceTexts { const own = this.get('priceOverrides')[model]; return this.prices.get(model) ?? { input: own ? String(own.input) : '', output: own ? String(own.output) : '' }; }
   setPrice(model: string, texts: PriceTexts) {
-    const { [model]: removed, ...others } = this.get('priceOverrides'), input = checkNumber(priceRule, texts.input), output = checkNumber(priceRule, texts.output);
+    const { [model]: _, ...others } = this.get('priceOverrides'), input = checkNumber(priceRule, texts.input), output = checkNumber(priceRule, texts.output);
     this.prices.delete(model);
     if (!texts.input.trim() && !texts.output.trim()) this.set('priceOverrides', others);
     else if (typeof input === 'number' && typeof output === 'number') {

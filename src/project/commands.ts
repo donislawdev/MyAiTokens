@@ -48,9 +48,9 @@ export const cutNote = '\n[Output truncated]';
 // options.tail also keeps the last that many characters once maxBytes is reached (the end of a long test run is where the
 // failures are); the result then has `rest` and `total`. options.live limits how much is streamed to onOutput. options.errorsApart puts what the
 // program writes to its error stream into `errors` instead of `output`. options.input is what the program can read; without it there is nothing.
-export interface CaptureOptions { tail?: number; live?: number; env?: Record<string, string | undefined>; errorsApart?: boolean; input?: string }
+interface CaptureOptions { tail?: number; live?: number; env?: Record<string, string | undefined>; errorsApart?: boolean; input?: string }
 // `left`: the program has ended, and something that it started is still running.
-export interface CaptureResult { code: number | null; output: string; errors: string; cut: boolean; timedOut: boolean; cancelled: boolean; left: boolean; rest: string; total: number }
+interface CaptureResult { code: number | null; output: string; errors: string; cut: boolean; timedOut: boolean; cancelled: boolean; left: boolean; rest: string; total: number }
 // Milliseconds without output after a program has ended or was stopped, until nobody waits any longer for what it left behind.
 const quiet = 3000;
 export function capture(executable: string, args: string[], cwd: string, timeout = 60000, maxBytes = 64000, signal?: AbortSignal, onOutput?: (text: string) => void, options: CaptureOptions = {}): Promise<CaptureResult> {
@@ -99,14 +99,14 @@ export function notFound(error: unknown, executable: string): unknown {
 }
 // What the model receives of a command's output: all of it when short, otherwise the beginning and the end, where errors and
 // summaries are. The whole text is returned as `full` so the caller can keep it for read_command_output.
-export const outputPreview = { head: 4000, tail: 24000 };
+const outputPreview = { head: 4000, tail: 24000 };
 export function previewOutput(text: string, id?: string): string {
   if (text.length <= outputPreview.head + outputPreview.tail + 2000) return text;
   const skipped = text.length - outputPreview.head - outputPreview.tail;
   return `${text.slice(0, outputPreview.head)}\n[… ${skipped.toLocaleString('en-US')} characters skipped${id ? `. Call read_command_output with id "${id}" and an offset or contains to see them` : ''} …]\n${text.slice(-outputPreview.tail)}`;
 }
 // options.timeout is in milliseconds (5 seconds to 30 minutes); options.onOutput receives live output.
-export interface RunOptions { timeout?: unknown; onOutput?: (text: string) => void; env?: Record<string, string> }
+interface RunOptions { timeout?: unknown; onOutput?: (text: string) => void; env?: Record<string, string> }
 export async function runCommand(input: Command, root: string, signal?: AbortSignal, options: RunOptions = {}) {
   const { executable, args } = await commandLine(input, root);
   const timeout = Math.min(1800000, Math.max(5000, Number(options.timeout) || 60000));

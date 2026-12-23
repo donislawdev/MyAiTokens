@@ -39,7 +39,7 @@ export function follow(live: Live, { type, data }: AnyRunEvent, now = Date.now()
 }
 
 // Something worth saying while nothing seems to happen. 'lost': nothing at all has arrived for a while, not even a sign of life.
-export type Silence = 'thinking' | 'waiting' | 'lost' | null;
+type Silence = 'thinking' | 'waiting' | 'lost' | null;
 export function silence(live: Live, now = Date.now()): { why: Silence; ms: number } {
   const { progress } = live;
   if (!progress || live.waiting.size) return { why: null, ms: 0 };

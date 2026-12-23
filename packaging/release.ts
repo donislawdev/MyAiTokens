@@ -15,7 +15,7 @@ import { nameOf } from './files.ts';
 
 const root = path.join(import.meta.dirname, '..');
 export const repository = manifest.homepage.replace('https://github.com/', ''), tag = `v${manifest.version}`;
-export const statementType = 'https://spdx.dev/Document/v2.3';
+const statementType = 'https://spdx.dev/Document/v2.3';
 // The names that start with "verify" are only for checking a download, and GitHub lists the files of a release by their names.
 export const releaseFiles = (version: string) => ({
   msi: nameOf('windows-x64.msi', version), zip: nameOf('windows-x64.zip', version), macos: nameOf('macos-arm64.tar.gz', version), linux: nameOf('linux-x64.tar.gz', version),
@@ -78,7 +78,7 @@ async function checkRuns() {
 
 // --- The page of the release ---
 interface Asset { name: string; digest?: string | null }
-export interface ReleasePage { isDraft: boolean; assets: Asset[] }
+interface ReleasePage { isDraft: boolean; assets: Asset[] }
 export function readPage(): ReleasePage | null {
   // "Not found" and "no connection" look the same to a program that asks for one release, so this asks for the list.
   const known = JSON.parse(gh('release', 'list', '--limit', '200', '--json', 'tagName')) as { tagName: string }[];

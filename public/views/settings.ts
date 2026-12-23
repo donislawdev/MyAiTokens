@@ -81,7 +81,7 @@ const safetyPage = (form: Form): Node[] => [
   section(t('safety.rules'), t('safety.rulesText'), fold('safety-rules', [t('safety.rulesShow')], () => codeBox(page.app.safetyPrompt, { wrap: true })))
 ];
 
-export type SettingsPage = 'providers' | 'model' | 'spending' | 'context' | 'code' | 'safety' | 'prompts' | 'app';
+type SettingsPage = 'providers' | 'model' | 'spending' | 'context' | 'code' | 'safety' | 'prompts' | 'app';
 // `atOnce`: what is done on this page works right away, so there is nothing to save.
 const pages: Record<SettingsPage, { icon: IconName; draw: (form: Form) => Node[]; settings: (keyof Settings)[]; atOnce?: true }> = {
   providers: { icon: 'key', draw: providersPage, settings: [], atOnce: true },

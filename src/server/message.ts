@@ -16,7 +16,7 @@ interface MediaFile { name: string; type: string; bytes: Buffer; pdf: boolean }
 interface Message { text: string; content: TextBlock[]; kept: AttachmentBlock[]; media: MediaFile[] }
 // `retry` runs the turn that starts at `from` again; `edit` replaces the message `from` and everything after it.
 // `resume` sends what is already there: the last request was stopped by a limit, failed, or was declined, so it has no answer yet.
-export type NextMessage = { kind: 'resume' } | { kind: 'retry'; from: string } | { kind: 'edit'; from: string; message: Message } | { kind: 'new'; message: Message };
+type NextMessage = { kind: 'resume' } | { kind: 'retry'; from: string } | { kind: 'edit'; from: string; message: Message } | { kind: 'new'; message: Message };
 
 function mediaFile(name: string, data: string, model: ModelInfo): MediaFile {
   if (data.length > 14e6) throw fail(`${name} is too large.`);

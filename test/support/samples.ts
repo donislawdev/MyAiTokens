@@ -3,7 +3,7 @@
 import type { ErrorKind } from '../../src/providers/errors.ts';
 import type { ContentBlock, MessageResult, Usage } from '../../src/types.ts';
 
-export interface Samples {
+interface Samples {
   // One answer as a list of events, and what the app makes of it: reasoning, text, and two tool calls.
   answer: { events: object[]; result: MessageResult };
   // What of that answer has to be in the next request exactly as it came.

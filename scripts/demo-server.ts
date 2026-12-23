@@ -18,7 +18,7 @@ import { promises as fs, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import type { KeySafe } from '../src/data/key-safe.ts';
+import type { KeySafe } from '../src/server/key-safe.ts';
 import { createApp } from '../src/server/app.ts';
 import { listenAnywhere, readPort } from '../src/server/port.ts';
 import { AnthropicClient } from '../src/providers/anthropic/client.ts';

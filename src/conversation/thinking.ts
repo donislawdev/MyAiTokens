@@ -1,20 +1,14 @@
 // How much a model thinks before it answers, and which earlier reasoning may be sent back to it.
+import { outputLimit } from '../costs/pricing.ts';
 import type { ModelAccess, ReasoningScope } from '../providers/contract.ts';
 import type { Store } from '../data/store.ts';
 import type { ApiMessage, ClientTool, ContentBlock, HistoryMessage, ModelInfo, RedactedThinkingBlock, Session, Settings, ThinkingBlock, ThinkingLevel, ThinkingSupport } from '../types.ts';
-import { isInteger } from '../values.ts';
 
 // The settings one conversation runs with. The thinking level is shared by all conversations, so a conversation
 // falls back to Auto when its model lacks the level (the browser shows Auto too); it never blocks a message.
 export function sessionSettings(store: Pick<Store, 'settingsFor'>, session: Pick<Session, 'model'>, models: Pick<ModelAccess, 'describe'>): Settings {
   const settings = store.settingsFor(session);
   return models.describe(settings.model).thinking.levels.includes(settings.thinkingLevel) ? settings : { ...settings, thinkingLevel: 'auto' };
-}
-
-// The output limit a request really uses: the model's own cap wins over a higher global setting, so a model with a lower cap
-// is not sent a value it would refuse, and the spending allowance is not inflated.
-export function outputLimit(settings: Pick<Settings, 'maxTokens'>, { maxOutput }: Pick<ModelInfo, 'maxOutput'>): number {
-  return isInteger(maxOutput) && maxOutput > 0 ? Math.min(settings.maxTokens, maxOutput) : settings.maxTokens;
 }
 
 // Throws, with what the user can change, when a model cannot be asked to think this much.

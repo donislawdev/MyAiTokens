@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { promises as fs, readdirSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { linuxSafe, macSafe, NoSafe, windowsSafe, type KeySafe } from '../src/data/key-safe.ts';
+import { linuxSafe, macSafe, NoSafe, windowsSafe, type KeySafe } from '../src/server/key-safe.ts';
 import { windowsPowerShell } from '../src/project/programs.ts';
 import { providers } from '../src/providers/registry.ts';
 import { Connections } from '../src/server/connection.ts';

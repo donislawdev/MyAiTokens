@@ -80,41 +80,44 @@ async function diffWith({ git }: Comparing, entry: ChangedFile | null): Promise<
 // Read-only Git view for the model: a diff, a summary (--stat), or a commit list, between refs, for staged changes, or for the working tree.
 // This is how a branch or a fetched pull request is reviewed without reading every file. Files that look like secrets are left out of the diff.
 const refPattern = /^[A-Za-z0-9_][A-Za-z0-9._\/@~^{}-]{0,199}$/;
-export const reviewPageSize = 60000;
-export interface GitReviewInput { view?: unknown; base?: unknown; head?: unknown; path?: unknown; offset?: unknown; staged?: unknown }
+const reviewPageSize = 60000;
+interface GitReviewInput { view?: unknown; base?: unknown; head?: unknown; path?: unknown; offset?: unknown; staged?: unknown }
+function refOf(value: unknown, name: string): string {
+  if (value === undefined || value === null || value === '') return '';
+  if (typeof value !== 'string' || !refPattern.test(value) || value.includes('..')) throw new Error(`Invalid ${name}. Use a branch, tag, or commit name such as origin/main, pr-123, or a commit hash.`);
+  return value;
+}
+// What a review compares: the arguments for Git, and the words that say it.
+function reviewRange(input: GitReviewInput): { log: string[]; diff: string[]; title: string } {
+  const base = refOf(input.base, 'base'), given = refOf(input.head, 'head'), head = given || 'HEAD';
+  if (given && !base) throw new Error('head needs a base to compare with, for example base "origin/main" and head "pr-123".');
+  if (base) return { log: [`${base}..${head}`], diff: [`${base}...${head}`], title: `${base}...${head}` };
+  return input.staged === true ? { log: [], diff: ['--cached'], title: 'staged changes' } : { log: [], diff: ['HEAD'], title: 'uncommitted changes (against HEAD)' };
+}
+async function reviewOutput(run: () => ReturnType<typeof readGit>): Promise<string> {
+  const result = await run().catch((error: unknown) => { throw new Error(gitProblem(error)); });
+  if (result.code !== 0) throw new Error(answer(result).slice(0, 500) || 'git failed.');
+  return result.cut ? `${result.output}${cutNote}` : result.output;
+}
 export async function gitReview(root: string, input: GitReviewInput = {}): Promise<string> {
   await verifyRoot(root);
-  const view = input.view === 'stat' || input.view === 'log' ? input.view : 'diff';
-  const ref = (value: unknown, name: string) => {
-    if (value === undefined || value === null || value === '') return '';
-    if (typeof value !== 'string' || !refPattern.test(value) || value.includes('..')) throw new Error(`Invalid ${name}. Use a branch, tag, or commit name such as origin/main, pr-123, or a commit hash.`);
-    return value;
-  };
-  const base = ref(input.base, 'base'), head = ref(input.head, 'head');
-  if (head && !base) throw new Error('head needs a base to compare with, for example base "origin/main" and head "pr-123".');
+  const { log, diff, title } = reviewRange(input);
   if (input.path !== undefined && (typeof input.path !== 'string' || !allowedPath(input.path))) throw new Error('This path is outside the workspace or is excluded from model access.');
-  const offset = isInteger(input.offset) && input.offset > 0 ? input.offset : 0;
-  let args: string[], title: string;
-  if (view === 'log') {
-    args = ['log', '--no-color', '--no-decorate', '--oneline', '-n', '100', ...(base ? [`${base}..${head || 'HEAD'}`] : [])];
-    title = base ? `commits in ${base}..${head || 'HEAD'}` : 'recent commits';
-  } else {
-    const target = base ? [`${base}...${head || 'HEAD'}`] : input.staged === true ? ['--cached'] : ['HEAD'];
-    title = base ? `${base}...${head || 'HEAD'}` : input.staged === true ? 'staged changes' : 'uncommitted changes (against HEAD)';
-    const spec = ['--', input.path ? `:(literal)${input.path}` : '.', ...privateGlobs.map(glob => `:(exclude,glob,icase)${glob}`)];
-    args = [...diffOnly, ...(view === 'stat' ? ['--stat=160'] : []), ...target, ...spec];
+  if (input.view === 'log') {
+    const label = `git log · ${log.length ? `commits in ${log[0]}` : 'recent commits'}`;
+    const text = await reviewOutput(() => readGit(['log', '--no-color', '--no-decorate', '--oneline', '-n', '100', ...log], root));
+    return text.trim() ? `[${label}]\n${text.slice(0, reviewPageSize)}` : `[${label}] No differences.`;
   }
-  let result;
-  try { result = view === 'log' ? await readGit(args, root) : await (await comparingGit(root)).git(args); }
-  catch (error) { throw new Error(gitProblem(error)); }
-  if (result.code !== 0) throw new Error(answer(result).slice(0, 500) || 'git failed.');
-  const text = result.cut ? `${result.output}${cutNote}` : result.output;
-  if (!text.trim()) return `[git ${view} · ${title}] No differences.`;
-  if (view === 'log') return `[git ${view} · ${title}]\n${text.slice(0, reviewPageSize)}`;
+  const stat = input.view === 'stat', label = `git ${stat ? 'stat' : 'diff'} · ${title}`;
+  const spec = ['--', input.path ? `:(literal)${input.path}` : '.', ...privateGlobs.map(glob => `:(exclude,glob,icase)${glob}`)];
+  const text = await reviewOutput(async () => (await comparingGit(root)).git([...diffOnly, ...(stat ? ['--stat=160'] : []), ...diff, ...spec]));
+  return text.trim() ? reviewPage(label, text, input.offset) : `[${label}] No differences.`;
+}
+function reviewPage(label: string, text: string, from: unknown): string {
+  const offset = isInteger(from) && from > 0 ? from : 0, end = Math.min(text.length, offset + reviewPageSize);
   if (offset >= text.length) throw new Error(`offset ${offset} is beyond the end of the output (${text.length} characters).`);
-  const end = Math.min(text.length, offset + reviewPageSize);
   const more = end < text.length ? `\n[Showing characters ${offset}-${end} of ${text.length}. Call git_diff again with offset=${end} to continue, or use path to look at one file.]` : '';
-  return `[git ${view} · ${title} · characters ${offset}-${end} of ${text.length}]\n${text.slice(offset, end)}${more}`;
+  return `[${label} · characters ${offset}-${end} of ${text.length}]\n${text.slice(offset, end)}${more}`;
 }
 
 // Commits exactly the chosen files. Secret-looking files are refused, and anything not in the current status list is ignored.

@@ -4,7 +4,7 @@ import { t } from '../texts/index.ts';
 
 const refPattern = /^[A-Za-z0-9_][A-Za-z0-9._\/@~^{}-]{0,199}$/;
 
-export type ReviewTarget = { kind: 'changes' } | { kind: 'pr'; number: number; url: string } | { kind: 'branch'; name: string };
+type ReviewTarget = { kind: 'changes' } | { kind: 'pr'; number: number; url: string } | { kind: 'branch'; name: string };
 
 // "https://github.com/owner/repo/pull/123/files" -> { kind: 'pr', number: 123, url }. A branch or tag name -> { kind: 'branch', name }.
 // Empty input means the uncommitted changes. Anything else is refused with a message for the user.

@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { readGit } from './git-command.ts';
 import { allowedPath, excludeSpecs, verifyRoot } from './paths.ts';
+import { chunks } from '../values.ts';
 import type { Workspace } from './workspace.ts';
 
 // The most files listed. Without Git every folder has to be opened, so there is a limit for folders too.
@@ -31,9 +32,8 @@ async function existing(root: string, candidates: string[]): Promise<string[]> {
   const folders = new Map<string, string[]>(), inRealFolder = realFolders(root), files: string[] = [];
   for (const file of candidates) { const folder = parentFolder(file), list = folders.get(folder); if (list) list.push(file); else folders.set(folder, [file]); }
   const isFile = (file: string) => fs.lstat(path.join(root, file)).then(info => info.isFile(), () => false);
-  const all = [...folders];
-  for (let start = 0; start < all.length; start += 32) {
-    const found = await Promise.all(all.slice(start, start + 32).map(async ([folder, list]) => {
+  for (const chunk of chunks([...folders], 32)) {
+    const found = await Promise.all(chunk.map(async ([folder, list]) => {
       if (!(await inRealFolder(list[0]))) return [];
       const entries = new Map<string, boolean>();
       for (const entry of await fs.readdir(path.join(root, folder), { withFileTypes: true }).catch(() => [])) entries.set(entry.name, entry.isFile());
@@ -44,24 +44,26 @@ async function existing(root: string, candidates: string[]): Promise<string[]> {
   }
   return files;
 }
+// What stands in one folder of a project without Git. One unreadable folder must not hide the rest of the project.
+async function openFolder(root: string, folder: string): Promise<{ folders: string[]; files: string[] }> {
+  const entries = await fs.readdir(path.join(root, folder), { withFileTypes: true }).catch((error: unknown) => { if (!folder) throw error; return []; });
+  const inside = entries.map(entry => ({ entry, relative: folder ? `${folder}/${entry.name}` : entry.name })).filter(({ entry, relative }) => !entry.isSymbolicLink() && allowedPath(relative));
+  return { folders: inside.filter(({ entry }) => entry.isDirectory()).map(({ relative }) => relative), files: inside.filter(({ entry }) => entry.isFile()).map(({ relative }) => relative) };
+}
 // Level by level, so that a project with more files than fit is known by its upper folders everywhere, not by one folder in full depth.
 async function walk(root: string, most: number): Promise<{ files: string[]; capped: boolean }> {
   const files: string[] = [];
   let level = [''], opened = 0;
   while (level.length) {
     const deeper: string[] = [];
-    for (let start = 0; start < level.length; start += 32) {
-      const batch = level.slice(start, start + 32);
-      opened += batch.length;
+    for (const chunk of chunks(level, 32)) {
+      opened += chunk.length;
       if (opened > maxFolders) return { files: files.sort(), capped: true };
-      const found = await Promise.all(batch.map(folder => fs.readdir(path.join(root, folder), { withFileTypes: true })
-        .catch(error => { if (!folder) throw error; return []; }))); // One unreadable folder must not hide the rest of the project.
-      for (const [index, entries] of found.entries()) for (const entry of entries) {
-        const relative = batch[index] ? `${batch[index]}/${entry.name}` : entry.name;
-        if (entry.isSymbolicLink() || !allowedPath(relative)) continue;
-        if (entry.isDirectory()) deeper.push(relative);
-        else if (entry.isFile()) { if (files.length >= most) return { files: files.sort(), capped: true }; files.push(relative); }
+      for (const found of await Promise.all(chunk.map(folder => openFolder(root, folder)))) {
+        for (const file of found.files) files.push(file);
+        for (const folder of found.folders) deeper.push(folder);
       }
+      if (files.length > most) return { files: files.slice(0, most).sort(), capped: true };
     }
     level = deeper;
   }

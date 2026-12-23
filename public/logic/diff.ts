@@ -5,8 +5,8 @@
 // size of the file, so two small edits far apart in a file of 20,000 lines are shown as two small edits.
 
 export interface DiffLine { type: ' ' | '-' | '+'; text: string; oldNo?: number; newNo?: number }
-export interface DiffHunk { skippedBefore: number; lines: DiffLine[] }
-export interface Diff { hunks: DiffHunk[]; added: number; removed: number; skippedAfter: number }
+interface DiffHunk { skippedBefore: number; lines: DiffLine[] }
+interface Diff { hunks: DiffHunk[]; added: number; removed: number; skippedAfter: number }
 
 // With more changed lines than this the whole middle is shown as removed and added, instead of freezing the page.
 const maxChanges = 2500;
@@ -19,29 +19,34 @@ const split = (text: string): string[] => {
   return lines;
 };
 
-function middle(a: string[], b: string[]): DiffLine[] {
-  const n = a.length, m = b.length, most = Math.min(n + m, maxChanges);
-  if (!n) return b.map(fresh);
-  if (!m) return a.map(gone);
-  // reach[k] is how far into `a` one can get on the diagonal k (position in a - position in b) with the changes made so far.
-  const reach = new Int32Array(2 * most + 3), zero = most + 1, history: Int32Array[] = [];
-  const down = (row: Int32Array, center: number, k: number, changes: number) => k === -changes || (k !== changes && row[center + k - 1] < row[center + k + 1]);
-  let changes = 0;
-  search: for (; ; changes++) {
-    if (changes > most) return [...a.map(gone), ...b.map(fresh)];
+// Whether the way to the diagonal k comes from the one above it (a line of `b` is added) or from the one below (a line of `a` is removed).
+const comesFromAbove = (row: Int32Array, center: number, k: number, changes: number) => k === -changes || (k !== changes && row[center + k - 1] < row[center + k + 1]);
+
+// How far into `a` one can get on each diagonal (position in a - position in b), for 0 changes, for 1, and so on until both texts end.
+// Null: that takes too many changes.
+function reaches(a: string[], b: string[]): Int32Array[] | null {
+  const most = Math.min(a.length + b.length, maxChanges), reach = new Int32Array(2 * most + 3), zero = most + 1, history: Int32Array[] = [];
+  for (let changes = 0; changes <= most; changes++) {
     history.push(reach.slice(zero - changes - 1, zero + changes + 2));
     for (let k = -changes; k <= changes; k += 2) {
-      let x = down(reach, zero, k, changes) ? reach[zero + k + 1] : reach[zero + k - 1] + 1;
-      while (x < n && x - k < m && a[x] === b[x - k]) x++;
+      let x = comesFromAbove(reach, zero, k, changes) ? reach[zero + k + 1] : reach[zero + k - 1] + 1;
+      while (x < a.length && x - k < b.length && a[x] === b[x - k]) x++;
       reach[zero + k] = x;
-      if (x >= n && x - k >= m) break search;
+      if (x >= a.length && x - k >= b.length) return history;
     }
   }
+  return null;
+}
+function middle(a: string[], b: string[]): DiffLine[] {
+  if (!a.length) return b.map(fresh);
+  if (!b.length) return a.map(gone);
+  const history = reaches(a, b);
+  if (!history) return [...a.map(gone), ...b.map(fresh)];
   // The way back, from the end to the beginning.
   const out: DiffLine[] = [];
-  let x = n, y = m;
-  for (; changes > 0; changes--) {
-    const row = history[changes], center = changes + 1, k = x - y, before = k + (down(row, center, k, changes) ? 1 : -1), from = row[center + before];
+  let x = a.length, y = b.length;
+  for (let changes = history.length - 1; changes > 0; changes--) {
+    const row = history[changes], center = changes + 1, k = x - y, before = k + (comesFromAbove(row, center, k, changes) ? 1 : -1), from = row[center + before];
     while (x > from && y > from - before) { out.push(same(a[--x])); y--; }
     if (x === from) out.push(fresh(b[--y])); else out.push(gone(a[--x]));
   }

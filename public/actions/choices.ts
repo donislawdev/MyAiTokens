@@ -2,11 +2,11 @@
 import { post } from '../core/api.ts';
 import { changed } from '../core/changes.ts';
 import { openId, page } from '../core/page.ts';
-import { refreshApp } from '../core/tasks.ts';
 import { askConfirm } from '../parts/dialog.ts';
 import { t } from '../texts/index.ts';
 import type { ApprovalMode, Settings, ThinkingLevel, WebAccess } from '../../src/types.ts';
 import { change } from './conversations.ts';
+import { refreshApp } from './tasks.ts';
 
 export async function saveSettings(values: Partial<Settings> & { sessionId?: string }) {
   await post('/api/settings', values);

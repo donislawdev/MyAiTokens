@@ -1,16 +1,19 @@
 // The start of the page.
 import { idInAddress, newConversation, openConversation } from './actions/conversations.ts';
+import { begin, connect, refreshApp } from './actions/tasks.ts';
 import { messageOf, post } from './core/api.ts';
 import { appName } from './core/brand.ts';
 import { changed, drawNow } from './core/changes.ts';
 import { h, loadIcons } from './core/dom.ts';
 import { openId, page, panelFits, panelWanted } from './core/page.ts';
-import { begin, connect, refreshApp } from './core/tasks.ts';
+import { windows } from './core/windows.ts';
 import { empty } from './parts/bits.ts';
 import { button } from './parts/button.ts';
 import { toast } from './parts/toast.ts';
 import { startTooltips } from './parts/tooltip.ts';
 import { t } from './texts/index.ts';
+import { openProjectDialog } from './views/project-dialog.ts';
+import { openSettings } from './views/settings.ts';
 import { closeSides, shell } from './views/shell.ts';
 
 // The lists of models come from the providers. When one could not be read while the app was starting, it is asked for again now.
@@ -49,6 +52,8 @@ async function start() {
 }
 
 document.title = appName;
+windows.key = provider => openSettings('providers', provider);
+windows.project = () => openProjectDialog();
 startTooltips();
 window.addEventListener('popstate', followAddress);
 document.addEventListener('keydown', shortcuts);

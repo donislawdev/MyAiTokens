@@ -41,7 +41,7 @@ export type RequestAuth = Auth & { signal?: AbortSignal };
 export interface TokenCount { tokens: number; estimated?: boolean }
 // Many requests answered within a day at a lower price.
 export interface BatchRequest { id: string; request: ModelRequest }
-export interface BatchState { ended: boolean; counts?: Record<string, number> }
+interface BatchState { ended: boolean; counts?: Record<string, number> }
 export type BatchAnswer = { id: string; result: MessageResult } | { id: string; failure: string };
 export interface BatchClient {
   create(requests: BatchRequest[], auth: RequestAuth): Promise<string>;

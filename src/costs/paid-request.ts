@@ -8,12 +8,12 @@ import { guardMessage, LimitError, roomForTurn } from './budget.ts';
 import { OutputMeter } from './output-meter.ts';
 import { calculateCost, interruptedCost, interruptedUsage } from './pricing.ts';
 
-export interface PaidRequest {
+interface PaidRequest {
   request: ModelRequest; price: Price; inputTokens: number; reserve: number;
   // What the usage ledger says about this request, and about one that was cut off.
   note?: string; interruptedNote: string;
 }
-export type PaidResult = { ok: true; result: MessageResult; cost: number }
+type PaidResult = { ok: true; result: MessageResult; cost: number }
   // `rejected`: the API answered with an error before generating anything, so nothing was billed.
   | { ok: false; error: unknown; rejected: boolean; cost: number; usage: Usage };
 

@@ -1,7 +1,7 @@
 // Conversations: creating, changing, copying, importing, exporting, summarizing, and reviewing many files at once.
 import { previewBatch, submitBatch } from '../../conversation/batch.ts';
 import { compactSession } from '../../conversation/compact.ts';
-import { estimateTurn } from '../../conversation/estimate.ts';
+import { estimateTurn } from '../../agent/estimate.ts';
 import { conversationMarkdown } from '../../conversation/export.ts';
 import { validateImport } from '../../conversation/importer.ts';
 import { getPrice } from '../../costs/pricing.ts';

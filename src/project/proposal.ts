@@ -8,58 +8,56 @@ import type { FilePayload } from '../types.ts';
 import { maxTextFile, textFileSize, type Workspace } from './workspace.ts';
 
 interface TextEdit { old_text?: unknown; new_text?: unknown }
-export interface FileInput extends TextEdit { path?: unknown; new_path?: unknown; content?: unknown; edits?: unknown }
+interface FileInput extends TextEdit { path?: unknown; new_path?: unknown; content?: unknown; edits?: unknown }
 
 // What a tool call would change, without changing anything yet. The person sees it and decides.
 export async function proposeChange(workspace: Workspace, name: string, input: FileInput): Promise<FilePayload> {
   if (typeof input.path !== 'string') throw new Error('A file path is required.');
+  const here = { repo: workspace.root, path: input.path };
   if (name === 'create_directory') {
     if (await exists(await workspace.resolve(input.path, true))) throw new Error('This path exists already.');
-    return { repo: workspace.root, path: input.path, directory: 'create', before: null, after: null };
+    return { ...here, directory: 'create', before: null, after: null };
   }
   await workspace.resolve(input.path, true);
   const before = await readOrNull(workspace, input.path);
-  if (name === 'copy_file') {
-    if (before === null) throw new Error('The file does not exist.');
-    if (typeof input.new_path !== 'string') throw new Error('A new_path is required.');
-    if (await exists(await workspace.resolve(input.new_path, true))) throw new Error('The target already exists. Choose another new_path.');
-    // A copy is proposed like a new file with the same text, so approving, undoing, and the stale-file checks work the same way.
-    return { repo: workspace.root, path: input.new_path, copyOf: input.path, before: null, after: before };
-  }
-  if (name === 'rename_file') {
-    if (before === null) throw new Error('The file does not exist.');
-    if (typeof input.new_path !== 'string') throw new Error('A new_path is required.');
-    const target = await workspace.resolve(input.new_path, true);
-    if (await exists(target)) throw new Error('The target already exists. Choose another new_path.');
-    // The content does not change, so before and after are the same text; renameTo marks the move.
-    return { repo: workspace.root, path: input.path, renameTo: input.new_path, before, after: before };
-  }
-  if (name === 'delete_file') {
-    if (before === null) throw new Error('The file does not exist.');
-    return { repo: workspace.root, path: input.path, before, after: null };
-  }
-  let after: unknown;
   if (name === 'create_file') {
     if (before !== null) throw new Error('The file already exists. Use edit_file.');
-    after = input.content;
-  } else {
-    if (before === null) throw new Error('The file does not exist. Use create_file.');
-    const many = Array.isArray(input.edits);
-    if (Array.isArray(input.edits) && (!input.edits.length || input.edits.length > 50)) throw new Error('Provide between 1 and 50 edits.');
-    if (many && (input.old_text !== undefined || input.new_text !== undefined)) throw new Error('Use either old_text and new_text, or edits, not both.');
-    const list: (TextEdit | null)[] = Array.isArray(input.edits) ? input.edits : [{ old_text: input.old_text, new_text: input.new_text }];
-    let text = before;
-    list.forEach((edit, index) => {
-      if (!edit || typeof edit.old_text !== 'string' || !edit.old_text || typeof edit.new_text !== 'string') throw new Error('Provide non-empty old_text and a new_text string.');
-      // Each edit is matched against the text left by the previous ones, so a failure says which edit it was.
-      try { text = replaceOnce(text, edit.old_text, edit.new_text, String(input.path)); }
-      catch (error) { throw new Error(many ? `Edit ${index + 1} of ${list.length}: ${errorMessage(error)}` : errorMessage(error)); }
-    });
-    after = text;
+    return { ...here, before, after: checkedText(input.content) };
   }
-  if (typeof after !== 'string' || Buffer.byteLength(after) > maxTextFile || after.includes('\0')) throw new Error(`The proposed text must be at most ${textFileSize}.`);
-  if (before === after) throw new Error('The proposed edit does not change the file.');
-  return { repo: workspace.root, path: input.path, before, after };
+  if (before === null) throw new Error(name === 'edit_file' ? 'The file does not exist. Use create_file.' : 'The file does not exist.');
+  switch (name) {
+    case 'delete_file': return { ...here, before, after: null };
+    // A copy is proposed like a new file with the same text, so approving, undoing, and the stale-file checks work the same way.
+    case 'copy_file': return { repo: workspace.root, path: await freePath(workspace, input.new_path), copyOf: input.path, before: null, after: before };
+    // The content does not change, so before and after are the same text, and renameTo marks the move.
+    case 'rename_file': return { ...here, renameTo: await freePath(workspace, input.new_path), before, after: before };
+    case 'edit_file': {
+      const after = checkedText(applyEdits(before, input, input.path));
+      if (before === after) throw new Error('The proposed edit does not change the file.');
+      return { ...here, before, after };
+    }
+    default: throw new Error(`${name} does not change a file.`);
+  }
+}
+async function freePath(workspace: Workspace, target: unknown): Promise<string> {
+  if (typeof target !== 'string') throw new Error('A new_path is required.');
+  if (await exists(await workspace.resolve(target, true))) throw new Error('The target already exists. Choose another new_path.');
+  return target;
+}
+function checkedText(text: unknown): string {
+  if (typeof text !== 'string' || Buffer.byteLength(text) > maxTextFile || text.includes('\0')) throw new Error(`The proposed text must be at most ${textFileSize}.`);
+  return text;
+}
+function applyEdits(before: string, { edits, old_text, new_text }: FileInput, file: string): string {
+  const many = Array.isArray(edits), list: (TextEdit | null)[] = many ? edits : [{ old_text, new_text }];
+  if (!list.length || list.length > 50) throw new Error('Provide between 1 and 50 edits.');
+  if (many && (old_text !== undefined || new_text !== undefined)) throw new Error('Use either old_text and new_text, or edits, not both.');
+  return list.reduce((text, edit, index) => {
+    if (!edit || typeof edit.old_text !== 'string' || !edit.old_text || typeof edit.new_text !== 'string') throw new Error('Provide non-empty old_text and a new_text string.');
+    // Each edit is matched against the text left by the previous ones, so a failure says which edit it was.
+    try { return replaceOnce(text, edit.old_text, edit.new_text, file); }
+    catch (error) { throw new Error(many ? `Edit ${index + 1} of ${list.length}: ${errorMessage(error)}` : errorMessage(error)); }
+  }, before);
 }
 // The part of a large file where two versions differ, in whole lines and with three more on each side, or null for a file of ordinary size.
 export function aroundChange(before: string, after: string, large = 100000): Pick<FilePayload, 'before' | 'after' | 'left'> | null {

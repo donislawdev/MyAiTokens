@@ -7,7 +7,7 @@ import { t } from '../texts/index.ts';
 import { isFlag, readPreference } from './preferences.ts';
 
 export type PanelTab = 'overview' | 'activity' | 'files' | 'git';
-export interface TurnCost { cost: number; cached: number; estimated: boolean }
+interface TurnCost { cost: number; cached: number; estimated: boolean }
 
 // On a narrow window the panel lies over the conversation, so it is never there by itself. The same width is in styles/layout.css.
 export const panelFits = matchMedia('(width >= 75rem)');

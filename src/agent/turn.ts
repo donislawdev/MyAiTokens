@@ -5,9 +5,9 @@ import { compactSession } from '../conversation/compact.ts';
 import { checkAttachmentLimits, expandBlock } from '../conversation/context.ts';
 import { readOutcome, type Outcome } from '../conversation/outcome.ts';
 import { startingHistory } from '../conversation/replay.ts';
-import { checkThinking, declinedContext, dropMismatchedThinking, outputLimit, reasoningContext, sessionSettings } from '../conversation/thinking.ts';
+import { checkThinking, declinedContext, dropMismatchedThinking, reasoningContext, sessionSettings } from '../conversation/thinking.ts';
 import { PaidRequests } from '../costs/paid-request.ts';
-import { getPrice, reserveFor } from '../costs/pricing.ts';
+import { getPrice, outputLimit, reserveFor } from '../costs/pricing.ts';
 import { waysOut } from '../costs/ways-out.ts';
 import { Outputs } from '../project/checks.ts';
 import { FolderSet } from '../project/folders.ts';
@@ -34,7 +34,7 @@ import { accessTool, permissionGuidance, webGuidance } from './tools.ts';
 import type { Approve, CodeContext, TakeScreenshot, ToolHandlers, TurnContext } from './turn-context.ts';
 import { Web } from './web.ts';
 
-export interface AgentInput {
+interface AgentInput {
   store: Store; session: Session; models: ModelAccess; emit: Emit; signal: AbortSignal; approve: Approve;
   screenshot?: TakeScreenshot | null; processes?: Processes | null; outputs?: Outputs;
   // A shorter answer than the one in the settings, for this turn only.
@@ -145,19 +145,14 @@ class Turn {
 
   // Sends the conversation and returns the answer. A request that the API refuses for a reason that can be repaired is changed and sent again.
   private async ask(round: number): Promise<{ result: MessageResult; writtenFor: string }> {
-    const { session, settings, provider, models, signal, history, requests, emit } = this.context, { assistant } = provider;
+    const { settings, provider, models, signal, history, requests, emit } = this.context, { assistant } = provider;
     for (;;) {
-      const tools = this.tools(), web = this.web.limits;
+      const tools = this.tools();
       // Reasoning written for another model or tool list (for instance in Ask-first web mode, after access was granted) cannot be reused.
       // It is left out here, quietly, instead of waiting for the API to refuse the request.
-      const writtenFor = reasoningContext(settings.model, tools, !!web);
+      const writtenFor = reasoningContext(settings.model, tools, !!this.web.limits);
       dropMismatchedThinking(history, writtenFor, provider.reasoningScope);
-      // The safety rules are not saved with the conversation, so they are always the current ones and come before everything else.
-      const request: ModelRequest = {
-        model: settings.model, maxTokens: this.maxTokens, system: `${withSafety(this.request.system)}${permissionGuidance(tools)}${webGuidance(this.web.mode, provider)}`,
-        ...(tools.length ? { tools } : {}), ...(web ? { web } : {}), thinking: settings.thinkingLevel, cache: settings.cacheMode, conversation: session.id, ...this.recovery.parameters(),
-        messages: history.map(({ role, content }) => ({ role, content }))
-      };
+      const request = this.modelRequest(tools);
       emit('status', { text: round > 1 ? 'Continuing with tool results…' : 'Counting tokens…' });
       let counted;
       try { counted = await models.count(request, signal); }
@@ -176,6 +171,15 @@ class Turn {
       if (progress.text) this.keepPartial(progress.text, writtenFor);
       throw sent.error;
     }
+  }
+  private modelRequest(tools: ClientTool[]): ModelRequest {
+    const { session, settings, provider, history } = this.context, web = this.web.limits;
+    return {
+      // The safety rules are not saved with the conversation, so they are always the current ones and come before everything else.
+      model: settings.model, maxTokens: this.maxTokens, system: `${withSafety(this.request.system)}${permissionGuidance(tools)}${webGuidance(this.web.mode, provider)}`,
+      ...(tools.length ? { tools } : {}), ...(web ? { web } : {}), thinking: settings.thinkingLevel, cache: settings.cacheMode, conversation: session.id, ...this.recovery.parameters(),
+      messages: history.map(({ role, content }) => ({ role, content }))
+    };
   }
   private keepPartial(text: string, writtenFor: string) {
     const { store, session, emit } = this.context;

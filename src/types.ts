@@ -7,7 +7,7 @@
 // `native`: the same block in the words of the API that wrote it. It goes back to that provider unchanged, because an API can refuse an
 // answer that was put together again. The app never reads it, and an imported file cannot bring one along.
 export interface Native { provider: string; item: Record<string, unknown> }
-export interface Citation { type: string; url?: string; title?: string | null; cited_text?: string; [key: string]: unknown }
+interface Citation { type: string; url?: string; title?: string | null; cited_text?: string; [key: string]: unknown }
 export interface TextBlock { type: 'text'; text: string; citations?: Citation[] | null; native?: Native }
 // `signature` belongs to the provider that wrote the block and is never read by the app.
 export interface ThinkingBlock { type: 'thinking'; thinking: string; signature?: string; native?: Native }
@@ -22,10 +22,10 @@ export interface AttachmentBlock { type: 'attachment'; kind: 'image' | 'pdf'; na
 export type ToolResultPart = TextBlock | ImageBlock | DocumentBlock | AttachmentBlock;
 export interface ToolResultBlock { type: 'tool_result'; tool_use_id: string; content: string | ToolResultPart[]; is_error?: boolean }
 // Tools that run at the provider. Their blocks are sent back exactly as they came.
-export interface ServerToolUseBlock { type: 'server_tool_use'; id: string; name: string; input?: ToolInput; native?: Native }
+interface ServerToolUseBlock { type: 'server_tool_use'; id: string; name: string; input?: ToolInput; native?: Native }
 export interface WebSearchResult { type: string; url?: string; title?: string; page_age?: string | null; encrypted_content?: string }
-export interface WebSearchResultBlock { type: 'web_search_tool_result'; tool_use_id: string; content: WebSearchResult[] | { type: string; error_code?: string }; native?: Native }
-export interface WebFetchResultBlock { type: 'web_fetch_tool_result'; tool_use_id: string; content: { type: string; url?: string; error_code?: string; content?: { title?: string | null } } }
+interface WebSearchResultBlock { type: 'web_search_tool_result'; tool_use_id: string; content: WebSearchResult[] | { type: string; error_code?: string }; native?: Native }
+interface WebFetchResultBlock { type: 'web_fetch_tool_result'; tool_use_id: string; content: { type: string; url?: string; error_code?: string; content?: { title?: string | null } } }
 export type ContentBlock = TextBlock | ThinkingBlock | RedactedThinkingBlock | ToolUseBlock | ToolResultBlock | ImageBlock | DocumentBlock
   | AttachmentBlock | ServerToolUseBlock | WebSearchResultBlock | WebFetchResultBlock;
 
@@ -77,7 +77,7 @@ export interface Price extends Rate { threshold?: number; high?: Rate; webSearch
 
 // --- Settings ---
 export interface Command { executable: string; args: string[] }
-export interface Template { name: string; text: string }
+interface Template { name: string; text: string }
 export type ApprovalMode = 'manual' | 'edits' | 'all';
 export type WebAccess = 'off' | 'ask' | 'on';
 export type CacheMode = 'off' | '5m' | '1h';

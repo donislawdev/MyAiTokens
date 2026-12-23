@@ -4,7 +4,7 @@ import { isObject, isText, type JsonObject } from '../values.ts';
 import type { FetchLike, RequestAuth } from './contract.ts';
 import { ProviderError, type ErrorKind } from './errors.ts';
 
-export interface Endpoint { method: 'GET' | 'POST'; path: string | RegExp; query?: string[] }
+interface Endpoint { method: 'GET' | 'POST'; path: string | RegExp; query?: string[] }
 export interface ApiDescription {
   // The company, and the page where the user manages the account, for messages.
   company: string; account: string;

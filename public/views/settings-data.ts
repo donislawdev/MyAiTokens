@@ -1,11 +1,11 @@
 // Settings: what the app keeps about projects, the saved prompts, and the look of the page and its data on this computer.
 import { commandText } from '../actions/project.ts';
+import { refreshApp } from '../actions/tasks.ts';
 import { get, post, remove } from '../core/api.ts';
 import { useNotifications, wantsNotifications } from '../core/attention.ts';
 import { appName, author, projectPage, supportPage } from '../core/brand.ts';
 import { h } from '../core/dom.ts';
 import { page } from '../core/page.ts';
-import { refreshApp } from '../core/tasks.ts';
 import { currentTheme, themes, useTheme } from '../core/theme.ts';
 import { baseName } from '../logic/paths.ts';
 import { textLimits } from '../logic/settings-form.ts';

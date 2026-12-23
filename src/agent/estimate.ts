@@ -1,11 +1,11 @@
 // "What will the next message cost?" before it is sent. It counts the tokens of the request the agent would build
 // (token counting is free) and prices them. Nothing is recorded, reserved, or sent to the model. The conversation may not exist yet:
 // then its first request is built the way the agent would build it.
-import { getPrice, calculateCost } from '../costs/pricing.ts';
-import { checkThinking, dropAllThinking, outputLimit, sessionSettings } from './thinking.ts';
-import { startingHistory } from './replay.ts';
-import { startingContext } from '../agent/instructions.ts';
-import { permissionGuidance } from '../agent/tools.ts';
+import { calculateCost, getPrice, outputLimit } from '../costs/pricing.ts';
+import { checkThinking, dropAllThinking, sessionSettings } from '../conversation/thinking.ts';
+import { startingHistory } from '../conversation/replay.ts';
+import { startingContext } from './instructions.ts';
+import { permissionGuidance } from './tools.ts';
 import type { ModelAccess, ModelRequest } from '../providers/contract.ts';
 import { errorKind } from '../providers/errors.ts';
 import { providerOf } from '../providers/registry.ts';
@@ -15,8 +15,8 @@ import type { TurnEstimate } from '../page-data.ts';
 import type { ContentBlock, Session, Usage } from '../types.ts';
 import type { Store } from '../data/store.ts';
 
-export type Planned = Pick<Session, 'id' | 'model' | 'mode' | 'repo' | 'instructions' | 'folders'>;
-export interface EstimateInput { store: Store; session: Planned; models: Pick<ModelAccess, 'count' | 'describe'>; content: ContentBlock[]; signal?: AbortSignal }
+type Planned = Pick<Session, 'id' | 'model' | 'mode' | 'repo' | 'instructions' | 'folders'>;
+interface EstimateInput { store: Store; session: Planned; models: Pick<ModelAccess, 'count' | 'describe'>; content: ContentBlock[]; signal?: AbortSignal }
 export async function estimateTurn({ store, session, models, content, signal }: EstimateInput): Promise<TurnEstimate> {
   const settings = sessionSettings(store, session, models), model = models.describe(settings.model);
   const price = getPrice(settings.model, settings.priceOverrides);

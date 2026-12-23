@@ -5,6 +5,7 @@ import { get, messageOf } from '../core/api.ts';
 import { changed, drawOn } from '../core/changes.ts';
 import { h, icon, show, showOne, type Entry } from '../core/dom.ts';
 import { live, mode, model, modelName, openId, page, summaryOf, waitingActions, type PanelTab } from '../core/page.ts';
+import { finder } from '../logic/find.ts';
 import { empty, fold, label, loaded, loading, note, pathText, tabs } from '../parts/bits.ts';
 import { button } from '../parts/button.ts';
 import { codeBox } from '../parts/code.ts';
@@ -75,15 +76,16 @@ function activity(): HTMLElement {
 
 // --- Files ---
 const most = 500;
+function readFile(path: string) {
+  if (isPicture(path)) { openPage(path); return; }
+  openDialog({ title: path, size: 'wide', body: loaded(() => loadFile(path), text => codeBox(text)) });
+}
+const fileRow = (path: string): Entry => ({ key: path, draw: () => h('div', { class: 'list-row' }, icon(isPicture(path) ? 'image' : 'file', 'small'), h('button', { type: 'button', onclick: () => readFile(path) }, pathText(path)),
+  isPage(path) ? button({ label: t('files.page'), icon: 'web', only: 'icon', kind: 'plain', small: true, onclick: () => openPage(path) }) : null) });
+const only = (stamp: string, draw: () => HTMLElement): Entry[] => [{ key: '', stamp, draw }];
 function files(): HTMLElement {
   let query = '', asking = '', problem = '', of = '';
   const list = h('div', { class: 'list' }), hint = h('p', { class: 'fine' }), find = searchField(t('files.filter'), value => { query = value; changed('files'); });
-  const read = async (path: string) => {
-    if (isPicture(path)) return openPage(path);
-    openDialog({ title: path, size: 'wide', body: loaded(() => loadFile(path), text => codeBox(text)) });
-  };
-  const row = (path: string): Entry => ({ key: path, draw: () => h('div', { class: 'list-row' }, icon(isPicture(path) ? 'image' : 'file', 'small'), h('button', { type: 'button', onclick: () => read(path) }, pathText(path)),
-    isPage(path) ? button({ label: t('files.page'), icon: 'web', only: 'icon', kind: 'plain', small: true, onclick: () => openPage(path) }) : null) });
   const load = async () => {
     const id = openId();
     if (!id || asking === id) return;
@@ -92,16 +94,23 @@ function files(): HTMLElement {
     catch (error) { problem = messageOf(error); }
     finally { asking = ''; changed('files'); }
   };
+  const rows = (id: string, found: string[]): Entry[] => {
+    if (!id) return only('closed', () => empty(t('files.closed'), 'folder'));
+    if (problem) return only(problem, () => note('bad', problem, button({ label: t('start.retry'), small: true, onclick: load })));
+    if (!page.files) return only('loading', loading);
+    if (found.length) return found.slice(0, most).map(fileRow);
+    const some = page.files.files.length > 0;
+    return only(String(some), () => empty(t(some ? 'files.none' : 'files.empty'), 'folder'));
+  };
   drawOn(['files', 'open', 'layout'], () => {
     if (!shown('files')()) return;
     const id = openId() ?? '';
     if (of !== id) { of = id; problem = ''; }
     if (id && !page.files && !problem) void load();
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean), all = page.files?.files ?? [], found = all.filter(path => words.every(word => path.toLowerCase().includes(word)));
+    const all = page.files?.files ?? [], found = all.filter(finder(query));
     find.hidden = !all.length;
     hint.textContent = [found.length > most ? t('files.first', { count: most, total: found.length }) : '', page.files?.capped ? t('files.capped') : ''].filter(Boolean).join(' ');
-    show(list, !id ? [{ key: '', stamp: 'closed', draw: () => empty(t('files.closed'), 'folder') }] : problem ? [{ key: '', stamp: problem, draw: () => note('bad', problem, button({ label: t('start.retry'), small: true, onclick: load })) }]
-      : !page.files ? [{ key: '', stamp: 'loading', draw: loading }] : found.length ? found.slice(0, most).map(row) : [{ key: '', stamp: String(!!all.length), draw: () => empty(all.length ? t('files.none') : t('files.empty'), 'folder') }]);
+    show(list, rows(id, found));
   });
   return h('div', { class: 'stack' }, find, list, hint);
 }

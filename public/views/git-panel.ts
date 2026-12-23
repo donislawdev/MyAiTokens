@@ -1,6 +1,6 @@
 // The Git tab: what changed since the last commit, a commit of the ticked files, and reviews.
-import { loadConversation } from '../core/tasks.ts';
 import { focusPrompt, loadFile } from '../actions/conversations.ts';
+import { loadConversation } from '../actions/tasks.ts';
 import { get, messageOf, post } from '../core/api.ts';
 import { changed, drawOn } from '../core/changes.ts';
 import { write } from '../core/composer.ts';

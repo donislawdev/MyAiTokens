@@ -4,7 +4,7 @@ export const attachmentLimits = { files: 8, image: 5e6, pdf: 10e6, media: 15e6, 
 // The longest message, in characters.
 export const messageLimit = 400000;
 
-export type AttachmentProblem = 'tooMany' | 'secret' | 'imageSize' | 'pdfSize' | 'mediaSize' | 'textSize' | 'textsSize';
+type AttachmentProblem = 'tooMany' | 'secret' | 'imageSize' | 'pdfSize' | 'mediaSize' | 'textSize' | 'textsSize';
 const privateName = /^\.env(?:\.|$)|\.(pem|key|p12|pfx|db|sqlite)$|^credentials(?:\.|$)/i;
 
 export function attachmentKind({ name, type }: { name: string; type: string }): Attachment['kind'] {
