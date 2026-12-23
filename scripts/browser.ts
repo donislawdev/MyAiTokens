@@ -9,6 +9,7 @@ import { findBrowser } from '../src/project/screenshot.ts';
 // Waiting longer takes time only when something is really missing. A computer that also does other work needs it, and the machines of the CI
 // have a fraction of its speed.
 const patience = process.env.CI ? 4 : 2;
+const longest = 15000 * patience;
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 export async function until<T>(what: string, check: () => Promise<T> | T, ms = 8000): Promise<NonNullable<T>> {
   const most = ms * patience;
@@ -40,7 +41,17 @@ class Connection {
   send(method: string, params: object = {}, sessionId?: string): Promise<any> {
     const id = ++this.last;
     this.socket.send(JSON.stringify({ id, method, params, sessionId }));
-    return new Promise((resolve, reject) => this.waiting.set(id, { resolve, reject }));
+    // A page that is busy for ever answers nothing, and then a check would neither pass nor say what is wrong.
+    return new Promise((resolve, reject) => {
+      const late = setTimeout(() => {
+        this.waiting.delete(id);
+        reject(new Error(`The browser has not answered for ${longest / 1000} s: ${method}`));
+      }, longest);
+      this.waiting.set(id, {
+        resolve: value => { clearTimeout(late); resolve(value); },
+        reject: error => { clearTimeout(late); reject(error); }
+      });
+    });
   }
   on(method: string, handler: Handler) { this.handlers.set(method, [...this.handlers.get(method) ?? [], handler]); }
 }
