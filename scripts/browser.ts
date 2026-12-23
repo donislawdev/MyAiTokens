@@ -54,8 +54,12 @@ function locate(wanted: string): { x: number; y: number } | string {
   const visible = (node: Element) => node.checkVisibility({ opacityProperty: false, visibilityProperty: true });
   const all = [...root.querySelectorAll(css ? wanted.slice(4) : 'button, a[href], summary, [role="option"], [role="menuitem"], [role="tab"], [role="radio"], label, input, textarea')].filter(visible);
   // A name may go on after the text ("Git 3"), but not in the middle of a word: "Git" is never "GitHub".
-  const has = (name: string, from: number) => from >= 0 && !/^\p{L}/u.test(name.slice(from + wanted.length)) && !/\p{L}$/u.test(name.slice(0, from));
-  const node = css ? all[0] : all.find(item => nameOf(item) === wanted) ?? all.find(item => nameOf(item).startsWith(wanted) && has(nameOf(item), 0)) ?? all.find(item => has(nameOf(item), nameOf(item).indexOf(wanted)));
+  const whole = (name: string, from: number) => !/^\p{L}/u.test(name.slice(from + wanted.length)) && !/\p{L}$/u.test(name.slice(0, from));
+  const has = (name: string) => {
+    for (let from = name.indexOf(wanted); from >= 0; from = name.indexOf(wanted, from + 1)) if (whole(name, from)) return true;
+    return false;
+  };
+  const node = css ? all[0] : all.find(item => nameOf(item) === wanted) ?? all.find(item => nameOf(item).startsWith(wanted) && whole(nameOf(item), 0)) ?? all.find(item => has(nameOf(item)));
   if (!node) return `nothing with "${wanted}" is visible`;
   const box = node.getBoundingClientRect(), seen = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
   if (!seen || !node.contains(seen)) node.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
@@ -130,8 +134,9 @@ export class Page {
   private async explained(waiting: Promise<unknown>) {
     try { await waiting; }
     catch (error) {
-      const said = await this.run(() => [...document.querySelectorAll<HTMLElement>('.note, .toast, .live-head, dialog[open], .panel:not([hidden])')].map(node => node.innerText.replace(/\s+/g, ' ').slice(0, 300)).join(' | '));
-      throw new Error(`${error instanceof Error ? error.message : error}${said ? `. The page says: ${said}` : ''}`);
+      const said = await this.run(() => [...document.querySelectorAll<HTMLElement>('.note, .toast, .live-head, dialog[open], .panel:not([hidden])')].map(node => node.innerText.replace(/\s+/g, ' ').slice(0, 300)).join(' | ')).catch(() => ''); // A page that is just being replaced has nothing to say.
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new Error(said ? `${reason}. The page says: ${said}` : reason);
     }
   }
   async waitFor(text: string, ms?: number) {

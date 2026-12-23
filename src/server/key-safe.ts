@@ -54,7 +54,7 @@ export function windowsSafe(folder: string, windows?: string): KeySafe {
 // The Keychain. `keychain` names another one than the usual one of the account; the tests use one of their own.
 export function macSafe(keychain = ''): KeySafe {
   const program = '/usr/bin/security', item = ['-s', appName, '-a', 'keys'], place = keychain ? [keychain] : [], missing = 44;
-  const quote = (text: string) => `"${text.replace(/["\\]/g, String.raw`\$&`)}"`;
+  const escapeMark = String.raw`\$&`, quote = (text: string) => `"${text.replace(/["\\]/g, escapeMark)}"`;
   const read = async () => {
     const { code, output } = await run(program, ['find-generic-password', ...item, '-w', ...place]);
     if (code === missing) return null;

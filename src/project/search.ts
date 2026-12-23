@@ -32,7 +32,10 @@ export async function searchFiles(workspace: Workspace, query: unknown, options:
     filesOnly: options.mode === 'files',
     offset: isInteger(options.offset) && options.offset > 0 ? options.offset : 0
   };
-  const grepped = await gitGrep(workspace, search).catch((error: unknown) => { if (error instanceof InvalidPattern) throw error; return null; });
+  const grepped = await gitGrep(workspace, search).catch((error: unknown) => {
+    if (error instanceof InvalidPattern) throw error;
+    return null;
+  });
   if (grepped) return grepped;
   if (search.regex) throw new Error('Regular expressions in search_files need Git to be installed.');
   return search.filesOnly ? countWithoutGit(workspace, search) : findWithoutGit(workspace, search);
