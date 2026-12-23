@@ -34,7 +34,7 @@
 .theme-picture i:last-child { width: 40%; height: var(--s2); background: var(--accent); }
 
 /* Spending */
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(calc(var(--labels) * .8), 100%), 1fr)); gap: var(--s3); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(calc(var(--labels) * .7), 100%), 1fr)); gap: var(--s3); }
 .tile { display: grid; align-content: start; gap: var(--s0); }
 .tile > strong { font-size: var(--text-xl); font-variant-numeric: tabular-nums; }
 .days { display: flex; align-items: flex-end; gap: var(--s0); height: var(--chart); border-bottom: var(--hair) solid var(--edge); }
