@@ -67,6 +67,15 @@ export function ownFilters(entries: Entry[]): { replaced: Record<string, string>
   return { replaced, names: [...foreign].sort() };
 }
 
+// Filters such as Git LFS store what they have made of a file. On Windows, two of them that store the same file at the same moment fail, so
+// comparisons in one folder that need a filter wait for each other.
+const comparisons = new Map<string, Promise<unknown>>();
+export async function inTurn<Result>(root: string, work: () => Promise<Result>): Promise<Result> {
+  const turn = (comparisons.get(root) ?? Promise.resolve()).then(work, work);
+  comparisons.set(root, turn);
+  try { return await turn; } finally { if (comparisons.get(root) === turn) comparisons.delete(root); }
+}
+
 // Git for a comparison with the files as they are now. `skipped` names the filters of the project that do not run, because a file can then
 // look changed although it is not.
 export interface Comparing { git: (args: string[], options?: GitOptions) => Promise<GitAnswer>; skipped: string[] }
@@ -84,6 +93,7 @@ export async function comparingGit(root: string): Promise<Comparing> {
   const { replaced, names } = ownFilters(entries);
   // An equals sign would end the name early, and Git would run the filter after all.
   if (names.some(name => name.includes('='))) throw new Error('A filter in the settings of this repository has a name that cannot be switched off, so its changes are not shown.');
-  const own = settings(replaced);
-  return { git: (args, options) => readGit([...own, ...args], root, options), skipped: names };
+  const own = settings(replaced), hasFilters = entries.some(({ key }) => key.startsWith('filter.'));
+  const git: Comparing['git'] = (args, options) => readGit([...own, ...args], root, options);
+  return { git: hasFilters ? (args, options) => inTurn(root, () => git(args, options)) : git, skipped: names };
 }

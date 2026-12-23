@@ -5,7 +5,7 @@ import path from 'node:path';
 import { describe, test, type TestContext } from 'node:test';
 import { capture } from '../src/project/commands.ts';
 import { listFiles } from '../src/project/file-list.ts';
-import { ownFilters, parseSettings, type Entry } from '../src/project/git-command.ts';
+import { inTurn, ownFilters, parseSettings, type Entry } from '../src/project/git-command.ts';
 import { gitChanges, gitCommit, gitDiff, gitReview, gitStatus } from '../src/project/git.ts';
 import { rootPath } from '../src/project/paths.ts';
 import { installed } from '../src/project/programs.ts';
@@ -64,6 +64,14 @@ describe('a project with its own Git settings', { concurrency: true }, () => {
     assert.match(diff, /\+oid sha256:/);
     assert.deepEqual(await inside(), before); assert.ok(!existsSync(hooks));
     await capture('git', ['diff'], root); assert.ok(existsSync(hooks), 'the canary');
+  });
+
+  test('comparisons that need a filter wait for each other in one folder, also after one that failed', async () => {
+    let running = 0, most = 0;
+    const work = (fails = false) => async () => { most = Math.max(most, ++running); await new Promise(resolve => setTimeout(resolve, 5)); running--; if (fails) throw new Error('no'); return most; };
+    const all = await Promise.allSettled([inTurn('a', work()), inTurn('a', work(true)), inTurn('a', work())]);
+    assert.deepEqual([all.map(({ status }) => status), most], [['fulfilled', 'rejected', 'fulfilled'], 1]);
+    await Promise.all([inTurn('a', work()), inTurn('b', work())]); assert.equal(most, 2, 'two folders do not wait for each other');
   });
 
   test('settings that point to another folder do not show the files there', async t => {
