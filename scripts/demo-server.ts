@@ -2,7 +2,8 @@
 // Nothing leaves this computer, no key is used, and the conversations of the user are never opened:
 // everything lives in a temporary folder that is deleted when the server stops.
 //
-//   npm run demo        (PORT, default 3310)
+//   npm run demo             (PORT, default 3310)
+//   npm run demo -- --new    like the first start on a new computer: no key, no conversations
 //
 // What you type decides what the simulated model does:
 //   "refuse"  a safety refusal before any output        "refuse late"  a refusal in the middle of an answer with a tool call
@@ -25,9 +26,10 @@ import { anthropic } from '../src/providers/anthropic/index.ts';
 import type { ModelRequest, ProviderClient, ProviderDefinition } from '../src/providers/contract.ts';
 import { ProviderError } from '../src/providers/errors.ts';
 import { providers } from '../src/providers/registry.ts';
-import { calculateCost, getPrice } from '../src/costs/pricing.ts';
-import type { ContentBlock, StopReason } from '../src/types.ts';
+import type { StopReason } from '../src/types.ts';
+import { addSamples } from './demo-samples.ts';
 
+const first = process.argv.includes('--new');
 const root = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'my-ai-tokens-demo-'));
 process.on('exit', () => { try { rmSync(root, { recursive: true, force: true }); } catch { /* Windows may still hold the database file. */ } });
 const project = path.join(root, 'weather-cli');
@@ -58,15 +60,17 @@ function script(body): { think: number; note?: string; blocks: any[]; stop: Stop
   const { model } = body, last = body.messages.at(-1).content;
   const asked = last.filter(block => block.type === 'text').map(block => block.text).join(' ').toLowerCase();
   const tool = (name, input) => ({ type: 'tool_use', id: `toolu_${Date.now()}`, name, input });
+  // A chat has no tools for a project, so the same words get an ordinary answer there.
+  const wants = (word: RegExp, name: string) => word.test(asked) && body.tools?.some(offered => offered.name === name);
   if (last.some(block => block.type === 'tool_result')) return { think: 180, blocks: [{ type: 'text', text: 'Done. The result is above.\n\n- The change is **small** and easy to undo.\n- Nothing else was touched.' }], stop: 'end_turn' };
   // The first model that is asked declines, and any other one answers.
   if (/refuse/.test(asked) && !declinedBy.has(asked)) declinedBy.set(asked, model);
   const declines = declinedBy.get(asked) === model;
   if (declines && /refuse late/.test(asked)) return { think: 60, blocks: [{ type: 'text', text: 'Let me start with the first step.' }, tool('create_file', { path: 'never-written.txt', content: 'x' })], stop: 'refusal' };
   if (declines) return { think: 0, blocks: [], stop: 'refusal' };
-  if (/\bfile\b/.test(asked)) return { think: 240, note: 'I will add a small helper next to the forecast module.', blocks: [tool('create_file', { path: 'src/units.js', content: 'export const toFahrenheit = celsius => celsius * 9 / 5 + 32;\n' })], stop: 'tool_use' };
-  if (/\bcommand\b/.test(asked)) return { think: 120, blocks: [tool('run_command', { executable: 'node', args: ['--test'], reason: 'Run the tests of the project.' })], stop: 'tool_use' };
-  if (/\bask\b/.test(asked)) return { think: 120, blocks: [tool('ask_user', { question: 'Which unit should be the default?', options: ['Celsius', 'Fahrenheit', 'Decide by locale'] })], stop: 'tool_use' };
+  if (wants(/\bfile\b/, 'create_file')) return { think: 240, note: 'I will add a small helper next to the forecast module.', blocks: [tool('create_file', { path: 'src/units.js', content: 'export const toFahrenheit = celsius => celsius * 9 / 5 + 32;\n' })], stop: 'tool_use' };
+  if (wants(/\bcommand\b/, 'run_command')) return { think: 120, blocks: [tool('run_command', { executable: 'node', args: ['--test'], reason: 'Run the tests of the project.' })], stop: 'tool_use' };
+  if (wants(/\bask\b/, 'ask_user')) return { think: 120, blocks: [tool('ask_user', { question: 'Which unit should be the default?', options: ['Celsius', 'Fahrenheit', 'Decide by locale'] })], stop: 'tool_use' };
   if (/unsafe/.test(asked)) return { think: 0, blocks: [{ type: 'text', text: '<img src=x onerror="globalThis.hacked = true">\n\n<script>globalThis.hacked = true</script>\n\n[a link](javascript:globalThis.hacked=true)' }], stop: 'end_turn' };
   return { think: /slow/.test(asked) ? 9000 : 700, note: 'Compared two ways to structure the answer and kept the shorter one.', blocks: [{ type: 'text', text: 'Here is a short answer from the **simulated** API.\n\n```js\nconst units = ["C", "F"];\nconsole.log(units.join(", "));\n```\n\n1. No request left this computer.\n2. The costs shown here are not real.' }], stop: 'end_turn' };
 }
@@ -131,7 +135,7 @@ const simulated = (provider: ProviderDefinition): ProviderClient => ({
   }
 });
 const clients = Object.fromEntries(providers.map(provider => [provider.id, provider === anthropic ? new AnthropicClient(fetchImpl) : simulated(provider)]));
-const withKey = providers.filter(({ id }) => ['anthropic', 'openai', 'gemini'].includes(id));
+const withKey = first ? [] : providers.filter(({ id }) => ['anthropic', 'openai', 'gemini'].includes(id));
 const catalogue = '/scripts/catalogue';
 // Keys are saved in the memory of the demo only, so it never touches the ones that this computer keeps for the real app.
 let savedKeys: string | null = null;
@@ -141,48 +145,13 @@ const app = createApp({ dataDir: path.join(root, 'data'), safe, environment: Obj
   extraPages: { '/public': path.join(import.meta.dirname, '..', 'public'), [catalogue]: path.join(import.meta.dirname, 'catalogue') } });
 const { store } = app;
 await app.openSavedKeys();
-const text = (value: string): ContentBlock[] => [{ type: 'text', text: value }];
-const daysAgo = (days, minutes = 0) => new Date(Date.now() - days * 86400000 - minutes * 60000).toISOString();
-function spend(session, model, days, tokens, estimated = false) {
-  const id = store.recordUsage(session, model, tokens, calculateCost(tokens, getPrice(model)!), estimated);
-  store.db.prepare('UPDATE usage SET created=? WHERE id=?').run(daysAgo(days), id);
-}
-
-const plan = store.createSession('chat'); store.title(plan.id, 'Name ideas for a certificate tool'); store.setTags(plan.id, ['naming', 'open-source']);
-store.addMessage(plan.id, 'user', text('Suggest three names for a tool that checks TLS certificates.'), daysAgo(3, 30));
-store.addMessage(plan.id, 'assistant', text('| Name | Why it fits |\n| --- | --- |\n| **Chainlight** | It shows the whole chain |\n| **Trustmap** | It maps who trusts whom |\n| **Certsight** | Short and easy to say |\n\n> Check that the package name is free before you decide.'), daysAgo(3, 29));
-const regex = store.createSession('chat'); store.title(regex.id, 'Explain a regular expression'); store.setPinned(regex.id, true);
-store.addMessage(regex.id, 'user', text('What does ^\\d{2}-\\d{3}$ match?'), daysAgo(1, 10));
-store.addMessage(regex.id, 'assistant', text('It matches a Polish postal code such as `00-950`: two digits, a hyphen, and three digits, with nothing before or after.'), daysAgo(1, 9));
-
-const code = store.createSession('code', project); store.title(code.id, 'Show wind speed in the forecast'); store.setModel(code.id, 'claude-opus-5-6');
-const at = minutes => daysAgo(0, 40 - minutes);
-store.addMessage(code.id, 'user', text('Add the wind speed to the daily summary and cover it with a test.'), at(0));
-store.addMessage(code.id, 'assistant', [{ type: 'thinking', thinking: 'The summary lives in one small function, so the change is one line plus a test. I should check who calls it first.', signature: 'demo-1' },
-  { type: 'text', text: 'I will read the summary first, then change it and add a test.' },
-  { type: 'tool_use', id: 'demo-plan', name: 'update_plan', input: { steps: [{ text: 'Read the summary function and its callers', status: 'done' }, { text: 'Add the wind speed', status: 'done' }, { text: 'Add a test and run it', status: 'in_progress' }] } }], at(1));
-store.addMessage(code.id, 'user', [{ type: 'tool_result', tool_use_id: 'demo-plan', content: 'Plan shown to the user: 2 of 3 steps done.' }], at(2));
-const before = files['src/forecast.js'], after = before.replace('} C`', '} C, wind ${day.wind} km/h`');
-await fs.writeFile(path.join(project, 'src/forecast.js'), after);
-await fs.writeFile(path.join(project, 'src/wind.js'), 'export const calm = wind => wind < 5;\n');
-const edit = store.action(code.id, 'file', { path: 'src/forecast.js', repo: project, before, after });
-store.actionStatus(edit.id, 'completed', 'Saved src/forecast.js.'); store.db.prepare('UPDATE actions SET created=? WHERE id=?').run(at(3), edit.id);
-const run = store.action(code.id, 'command', { executable: 'node', args: ['--test'], reason: 'Run the tests.', repo: project });
-store.actionStatus(run.id, 'completed', JSON.stringify({ code: 0, output: '✔ summary includes the wind speed (1.2ms)\nℹ tests 1\nℹ pass 1\nℹ fail 0\n' })); store.db.prepare('UPDATE actions SET created=? WHERE id=?').run(at(4), run.id);
-store.addMessage(code.id, 'assistant', text('The daily summary now ends with the wind speed, for example `Mon: 3 to 9 C, wind 14 km/h`.\n\n```js\nreturn `${day.name}: ${day.low} to ${day.high} C, wind ${day.wind} km/h`;\n```\n\n**What to know**\n\n- Days without a `wind` value print `undefined`. I left that alone because every caller sets it.\n- The new test passes.'), at(5));
-
-for (const [index, days] of [0, 0, 1, 1, 2, 3, 5, 6, 8, 11, 12, 15, 19, 21, 26].entries()) {
-  const target = [code, plan, regex][index % 3];
-  spend(target.id, ['claude-opus-5-6', 'openai:gpt-6.2-sol', 'gemini:gemini-helium'][index % 3], days,
-    { input_tokens: 9000 + index * 1700, cache_creation_input_tokens: 12000, cache_read_input_tokens: 90000 + index * 4000, output_tokens: 14000 + index * 2100 }, index === 7);
-}
-store.saveSettings({ ...store.settings(), budget: 40, dailyLimit: 5, monthlyLimit: 25, templates: [{ name: 'Changelog entry', text: 'Write a changelog entry for this change.' }] });
+if (!first) await addSamples(store, project, files);
 
 await app.loadModels();
 // PORT=0 takes any free port, for the checks that start a demo of their own.
 const port = process.env.PORT === '0' ? await listenAnywhere(app.server) : readPort(process.env.PORT, 3310), address = `http://127.0.0.1:${port}`;
 if (!app.server.listening) { app.server.listen(port, '127.0.0.1'); await once(app.server, 'listening'); }
-console.log(`Demo with sample data at ${address} (simulated providers, nothing is sent).\nEvery component in every state: ${address}${catalogue}/`);
+console.log(`Demo ${first ? 'of a first start' : 'with sample data'} at ${address} (simulated providers, nothing is sent).\nEvery component in every state: ${address}${catalogue}/`);
 process.send?.({ address, project });
 const stop = async () => { await app.stop(); app.server.close(() => { store.close(); process.exit(0); }); app.server.closeAllConnections(); };
 for (const signal of ['SIGINT', 'SIGTERM', 'disconnect']) process.on(signal, stop);

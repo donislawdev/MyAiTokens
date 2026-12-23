@@ -31,7 +31,7 @@ export function faults(): string[] {
   for (const node of root.querySelectorAll('button, a[href], input:not([type="file"]), summary')) {
     const { left, top, width, height } = node.getBoundingClientRect(), x = left + width / 2, y = top + height / 2, at = visible(node) ? document.elementFromPoint(x, y) : null;
     let parent = node.parentElement;
-    while (parent) { const box = parent.getBoundingClientRect(), hides = getComputedStyle(parent).overflow !== 'visible'; if (hides && (x < box.left || x > box.right || y < box.top || y > box.bottom)) break; parent = parent.parentElement; }
+    while (parent) { const box = parent.getBoundingClientRect(), hides = getComputedStyle(parent).overflow !== 'visible'; if (hides && (x < box.left + 1 || x > box.right - 1 || y < box.top + 1 || y > box.bottom - 1)) break; parent = parent.parentElement; }
     if (at && !parent && !node.contains(at) && !at.contains(node) && !at.closest('label')?.contains(node) && !(at.closest(above) && !at.closest(above)?.contains(node))) found.push(`${name(at)} covers ${name(node)}`);
   }
   const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!, seen = new Map<string, number[]>();

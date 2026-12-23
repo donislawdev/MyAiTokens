@@ -96,6 +96,7 @@
 .popup:popover-open { display: flex; flex-direction: column; max-height: min(var(--menu-tall), 80vh); }
 .popup .search { padding: var(--s1); flex: none; }
 .popup .search > .icon { inset-inline-start: var(--s4); }
+.popup-top { padding: var(--s1) var(--s3); color: var(--soft); font-size: var(--text-s); flex: none; }
 .options { overflow-y: auto; overscroll-behavior: contain; }
 .options:focus-visible { outline: none; }
 .option { display: grid; grid-template-columns: var(--icon) minmax(0, 1fr) auto; column-gap: var(--s2); align-items: center; width: 100%; padding: var(--s2); border-radius: var(--r1); cursor: pointer; }

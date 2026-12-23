@@ -1,12 +1,13 @@
 // The box to write in, with the choices that apply to the next message.
-import { cancelEdit, focusPrompt, send, stop } from '../actions/conversations.ts';
+import { askForKey, cancelEdit, focusPrompt, send, stop } from '../actions/conversations.ts';
 import { chooseApprovals, chooseModel, chooseThinking, chooseWeb, savedPrompts, saveSettings } from '../actions/choices.ts';
 import { messageOf, post } from '../core/api.ts';
 import { drawOn } from '../core/changes.ts';
-import { composer, write } from '../core/composer.ts';
+import { addText, composer, write } from '../core/composer.ts';
 import { h, icon, show, showOne } from '../core/dom.ts';
-import { busy, company, keyMissing, live, mode, model, openId, page } from '../core/page.ts';
+import { busy, company, keyMissing, live, mode, model, openId, page, project } from '../core/page.ts';
 import { attachmentKind, attachmentProblem, messageLimit, readText, type Attachment } from '../logic/attachments.ts';
+import { thinkingOf } from '../logic/models.ts';
 import { presets } from '../logic/presets.ts';
 import { note } from '../parts/bits.ts';
 import { button } from '../parts/button.ts';
@@ -50,8 +51,7 @@ const chip = (item: Attachment) => h('div', { class: 'attachment' }, item.kind =
   button({ label: t('attach.remove', { name: item.name }), icon: 'close', only: 'icon', kind: 'plain', small: true, onclick: () => { write({ attachments: composer.attachments.filter(other => other !== item) }); focusPrompt(); } }));
 
 // --- Saved prompts ---
-// A prompt is added to what is already written, never put in its place.
-const insert = (text: string) => { write({ text: composer.text.trim() ? `${composer.text.trimEnd()}\n\n${text}` : text }); focusPrompt(); };
+const insert = (text: string) => { addText(text); focusPrompt(); };
 async function savePrompt() {
   const text = composer.text.trim();
   if (!text) { toast(t('composer.templateEmpty')); focusPrompt(); return; }
@@ -72,10 +72,10 @@ function choices(): HTMLElement[] {
   const { settings } = page.app, name = model(), running = busy(), groups = () => modelChoices({ also: name }), count = groups().reduce((sum, group) => sum + group.choices.length, 0);
   const levels = (): { label?: string; choices: Choice<typeof settings.thinkingLevel>[] }[] => [{ label: thinkingNote(name) || undefined, choices: thinkingChoices(name) }];
   return [
-    chooser({ label: t('model.label'), tip: t(openId() ? 'model.hint' : 'model.hintNew'), text: modelLabel(name), value: name, icon: 'model', class: 'model', alert: keyMissing(), disabled: running, groups, search: searchFrom(count, t('model.search')), none: t('model.none'),
-      foot: { label: t('model.connect'), icon: 'key', more: t('model.priceNote'), run: () => openSettings('providers') }, onpick: chooseModel }),
-    chooser({ label: t('thinking.label'), tip: t('thinking.hint'), text: thinkingName(name, settings.thinkingLevel), value: settings.thinkingLevel, icon: 'thinking', disabled: running, groups: levels, onpick: chooseThinking }),
-    chooser({ label: t('web.label'), tip: t('web.hint'), text: t('web.value', { choice: t(`web.${settings.webAccess}`) }), value: settings.webAccess, icon: 'web', groups: () => [{ choices: webs.map(value => ({ value, label: t(`web.${value}`), more: t(`web.about.${value}`) })) }], onpick: chooseWeb }),
+    chooser({ label: t('model.label'), tip: t(openId() ? 'model.hint' : 'model.hintNew'), text: modelLabel(name), top: t('model.priceNote'), value: name, icon: 'model', class: 'model', alert: keyMissing(), disabled: running, groups, search: searchFrom(count, t('model.search')), none: t('model.none'),
+      foot: { label: t('model.connect'), icon: 'key', run: () => openSettings('providers') }, onpick: chooseModel }),
+    chooser({ label: t('thinking.label'), tip: t('thinking.hint'), text: thinkingName(name, settings.thinkingLevel), name: t('thinking.value', { level: t(`thinking.${thinkingOf(page.app, name, settings.thinkingLevel).level}`) }), value: settings.thinkingLevel, icon: 'thinking', disabled: running, groups: levels, onpick: chooseThinking }),
+    chooser({ label: t('web.label'), tip: t('web.hint'), text: t(`web.${settings.webAccess}`), name: t('web.value', { choice: t(`web.${settings.webAccess}`) }), value: settings.webAccess, icon: 'web', groups: () => [{ choices: webs.map(value => ({ value, label: t(`web.${value}`), more: t(`web.about.${value}`) })) }], onpick: chooseWeb }),
     ...(mode() === 'code' ? [chooser({ label: t('approvals.label'), tip: t('approvals.hint'), text: t(`approvals.${settings.autoApprove}`), value: settings.autoApprove, icon: 'shield', alert: settings.autoApprove === 'all',
       groups: () => [{ choices: modes.map(value => ({ value, label: t(`approvals.${value}`), more: t(`approvals.about.${value}`) })) }], onpick: chooseApprovals })] : [])
   ];
@@ -83,23 +83,28 @@ function choices(): HTMLElement[] {
 
 // --- What the message would cost ---
 let estimate = { of: '', text: '' };
-const estimated = () => `${openId()} ${composer.text}`;
+const estimated = () => JSON.stringify([openId(), mode(), project(), model(), composer.text, composer.attachments.map(file => file.name)]);
 async function count() {
-  const id = openId(), of = estimated();
-  if (!id) { toast(t('composer.estimateFirst')); return; }
-  if (!composer.text.trim()) { toast(t('composer.sendFirst')); focusPrompt(); return; }
+  const id = openId(), of = estimated(), { text, attachments } = composer, texts = attachments.filter(file => file.kind === 'text');
+  if (!text.trim()) { toast(t('composer.sendFirst')); focusPrompt(); return; }
+  if (!id && mode() === 'code' && !project()) { toast(t('composer.projectFirst')); return; }
   try {
-    const { inputTokens, newTokens, costWarm, costCold, outputPer1k, cacheMode } = await post<TurnEstimate>(`/api/sessions/${id}/estimate`, { text: composer.text });
-    const cold = cacheMode !== 'off' && costWarm < costCold ? ` ${t('composer.estimateCold', { cost: money(costCold) })}` : '';
-    estimate = { of, text: t('composer.estimateResult', { tokens: compact(inputTokens), fresh: compact(newTokens), cost: money(costWarm), output: money(outputPer1k) }) + cold };
+    const message = { text, attachments: texts.map(file => ({ name: file.name, text: file.text })) }, { mode: kind, project: repo, instructions } = page.next;
+    const { inputTokens, newTokens, costWarm, costCold, outputPer1k, cacheMode } = await post<TurnEstimate>(id ? `/api/sessions/${id}/estimate` : '/api/estimate', id ? message : { ...message, mode: kind, repo, instructions });
+    const said = { tokens: compact(inputTokens), cost: money(costWarm), output: money(outputPer1k) };
+    estimate = { of, text: [
+      newTokens < inputTokens ? t('composer.estimateResult', { ...said, fresh: compact(newTokens) }) : t('composer.estimateNew', said),
+      cacheMode !== 'off' && costWarm < costCold ? t('composer.estimateCold', { cost: money(costCold) }) : '', texts.length < attachments.length ? t('composer.estimateMedia') : ''
+    ].filter(Boolean).join(' ') };
   } catch (error) { toast(messageOf(error), { kind: 'bad' }); }
   write({}, false);
 }
 function footer(): HTMLElement {
   const last = page.lastTurn.get(openId() ?? ''), known = estimate.of === estimated() ? estimate.text : '';
   const turn = last ? [t(last.estimated ? 'composer.turnCostEstimated' : 'composer.turnCost', { cost: money(last.cost) }), last.cached ? t('composer.turnSaved', { tokens: compact(last.cached) }) : ''].filter(Boolean).join(', ') : '';
-  return h('div', { class: 'composer-foot' }, h('span', { class: known ? 'soft' : '' }, known || t('composer.privacy', { company: company() })), h('span', { class: 'row' }, turn && h('span', { class: 'number' }, turn),
-    button({ label: t('composer.estimate'), small: true, kind: 'plain', tip: t('composer.estimateHint'), onclick: count })));
+  return h('div', { class: 'composer-foot' }, h('span', { class: known ? 'soft' : '' }, known || (keyMissing() && !page.app.configured ? t('composer.needsAnyKey') : t(keyMissing() ? 'composer.needsKey' : 'composer.privacy', { company: company() }))), h('span', { class: 'row' }, turn && h('span', { class: 'number' }, turn),
+    // Without any key at all, the same button is in the middle of the page.
+    keyMissing() ? page.app.configured && button({ label: t('welcome.connect'), icon: 'key', small: true, kind: 'plain', onclick: askForKey }) : button({ label: t('composer.estimate'), small: true, kind: 'plain', tip: t('composer.estimateHint'), onclick: count })));
 }
 
 export function composerView(): HTMLElement {
@@ -144,7 +149,7 @@ export function composerView(): HTMLElement {
     showOne(act, `${running} ${page.sending} ${!!composer.text.trim()}`, () => running
       ? button({ label: t('composer.stop'), icon: 'stop', tip: t('composer.stopHint'), onclick: stop })
       : button({ label: t('composer.send'), icon: 'up', kind: 'main', tip: t('composer.sendHint'), disabled: page.sending || !composer.text.trim(), onclick: submit }));
-    showOne(foot, JSON.stringify([company(), estimate.of === estimated(), estimate.text, page.lastTurn.get(openId() ?? '')]), footer);
+    showOne(foot, JSON.stringify([company(), keyMissing(), page.app.configured, estimate.of === estimated(), estimate.text, page.lastTurn.get(openId() ?? '')]), footer);
   });
   return h('div', { class: 'composer-place' }, h('div', { class: 'reading' }, place, foot));
 }

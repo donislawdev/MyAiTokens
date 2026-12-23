@@ -1,12 +1,15 @@
 // What the user can do with conversations. Everything that cannot be undone asks first.
 import { download, get, messageOf, patch, post, remove } from '../core/api.ts';
 import { changed } from '../core/changes.ts';
+import { h } from '../core/dom.ts';
 import { clearComposer, composer, forgetDraft, keepComposerFor, switchComposer, write } from '../core/composer.ts';
-import { busy, keyMissing, live, mode, openId, page, project, summaryOf, titleOf } from '../core/page.ts';
+import { busy, keyMissing, live, mode, model, openId, page, panelFits, panelWanted, project, summaryOf, titleOf } from '../core/page.ts';
 import { loadConversation, refreshApp, started, startTicker } from '../core/tasks.ts';
 import { newLive } from '../logic/runs.ts';
+import { providerOf } from '../logic/models.ts';
 import { discarded, lastQuestion } from '../logic/turns.ts';
-import { askConfirm, askText } from '../parts/dialog.ts';
+import { codeBox } from '../parts/code.ts';
+import { askConfirm, askText, openDialog } from '../parts/dialog.ts';
 import { toast } from '../parts/toast.ts';
 import { money, t } from '../texts/index.ts';
 import { openProjectDialog } from '../views/project-dialog.ts';
@@ -64,6 +67,7 @@ export async function importConversation(file: File) {
   const session = await post<Session>('/api/import', data);
   await refreshApp(); await openConversation(session.id);
   toast(t('conversation.imported'), { kind: 'good' });
+  if (session.instructions) openDialog({ title: t('import.instructionsTitle'), body: h('div', { class: 'stack' }, h('p', null, t('import.instructionsText')), codeBox(session.instructions, { wrap: true })) });
 }
 // The server answers when the summary is written. Meanwhile the conversation looks like any other that is at work.
 export async function summarize(id: string) {
@@ -87,9 +91,14 @@ export async function retry() {
   if (busy() || index < 0 || !await mayDiscard(index, true)) return;
   await start(true);
 }
+// Without a key nothing can be sent. The window that opens instead says why it is there.
+export function askForKey() {
+  openSettings('providers', providerOf(page.app, model())?.id);
+  toast(t('composer.keyFirst'), { icon: 'key' });
+}
 async function start(again: boolean) {
   if (busy()) return;
-  if (keyMissing()) { openSettings('providers'); return; }
+  if (keyMissing()) { askForKey(); return; }
   if (mode() === 'code' && !project()) { openProjectDialog(); return; }
   const { text, attachments, editing } = composer, messages = page.open?.messages ?? [];
   const replaced = editing && !again ? messages.findIndex(message => message.id === editing) : -1;
@@ -103,6 +112,8 @@ async function start(again: boolean) {
       ({ id } = await post<Session>('/api/sessions', { mode: kind, repo, instructions: instructions.trim() || undefined }));
       keepComposerFor(id); page.next.instructions = '';
       await loadConversation(id); go(id);
+      // The first conversation of all brings its details along.
+      if (panelFits.matches && !page.panelOpen && panelWanted(true)) { page.panelOpen = true; changed('layout'); }
     }
     const files = attachments.map(file => file.kind === 'text' ? { name: file.name, text: file.text } : { name: file.name, data: file.dataUrl?.slice(file.dataUrl.indexOf(',') + 1) });
     await launch(id, again ? { retry: true } : { text: text.trim(), attachments: files, ...(replaced >= 0 ? { editFrom: editing } : {}) });
@@ -124,7 +135,7 @@ function neverStarted(id: string | null, error: unknown) {
 export async function resume({ model, maxTokens }: Pick<WayOut, 'model' | 'maxTokens'> = {}) {
   const id = openId();
   if (!id || busy()) return;
-  if (keyMissing()) { openSettings('providers'); return; }
+  if (keyMissing()) { askForKey(); return; }
   page.sending = true; page.problems = []; changed('run', 'open');
   try {
     if (model) await change(id, { model });

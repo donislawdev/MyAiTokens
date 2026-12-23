@@ -70,7 +70,8 @@ are made up on your computer, so it needs no key, costs nothing and sends nothin
 ## Install it on Windows
 
 Get one of the two files from the [releases page](https://github.com/donislawdev/MyAiTokens/releases).
-Both have everything in them, so there is no Node.js to install.
+Both have everything in them, so there is no Node.js to install. If the page has no files yet, the first version is
+still being prepared, and the app runs [from its source](#run-it-on-macos-and-linux) on Windows too.
 
 - **The installer**, `.msi` - adds the app to the Start menu, for every account of the computer. A newer
   installer updates it.
@@ -78,6 +79,23 @@ Both have everything in them, so there is no Node.js to install.
 
 The app opens a window that says where its page is, and then the page in your browser. It runs as long as
 that window is open.
+
+### Checking a download
+
+The installer is signed, and so is `MyAiTokens.exe` in the ZIP. Windows shows the name of the publisher when it asks
+whether to run the installer, and in **Properties - Digital Signatures** of both.
+
+GitHub also states what is in the files. With its program [`gh`](https://cli.github.com/), this command says
+whether your file is the one that was published here. Put the version in place of `X.Y.Z`:
+
+```
+gh attestation verify MyAiTokens-vX.Y.Z-windows-x64.msi --repo donislawdev/MyAiTokens --predicate-type https://spdx.dev/Document/v2.3
+```
+
+The other files of a release, which start with `verify`, are the checksums, the same statement for a check without
+a connection, and a list of what is inside: the app and an unchanged Node.js.
+
+## Run it on macOS and Linux
 
 On macOS and Linux, and on Windows if you prefer, the app runs from its source. It needs
 [Node.js](https://nodejs.org/) 24.12 or newer and nothing else:
@@ -137,6 +155,8 @@ separately, for what you use.
 Providers charge for every token they read and write, and with every message the whole conversation is
 sent again. Long conversations therefore cost more per message than short ones.
 
+- **Estimate the cost** under the message box says what a message will cost before you send it. The answer comes
+  on top, because nobody knows its length yet.
 - The app knows the public prices of the models it lists, checked on 22 December 2026. When a model has
   no known price, the app asks you for one instead of guessing.
 - The limits hold for everything together. Several conversations that run at the same time cannot go
@@ -172,6 +192,9 @@ These rules are part of the program, so a model cannot talk its way around them:
 - Files with secrets, such as `.env`, private keys and databases, are not shown to the model.
 - Text from web pages, files and commands is marked as data. When it contains hidden characters or
   instructions aimed at an AI, everything waits for you.
+- A project from the internet can have Git settings that start programs. Looking at its changes in the app does
+  not run them, and the **Git** tab says when it left something out. A commit you make does run the hooks and
+  filters of the project, like Git does.
 - Packages are installed without their scripts, and commands nobody read get no internet access through
   the usual tools. You can turn both off.
 
@@ -209,6 +232,9 @@ of your spending. **Settings - Look and data** shows where it is.
   fonts, scripts or statistics. What a provider receives is your message, the conversation so far,
   attached files, and what the model read in your project.
 - Only your computer can open the app, and other websites in your browser cannot send it requests.
+- If several people use one computer at the same time, know this: on Linux the app answers only the person who
+  started it. On Windows and macOS another account that is signed in could open the page while the app runs, so
+  close the app when you hand the computer over.
 
 ![The same conversation in the three themes: Dark, Light and Dusk](.github/media/themes.webp)
 
@@ -226,7 +252,9 @@ the computer has no keyring to save it in. **Settings - Providers** says which. 
 switch it on, or write the key to `.env`.
 
 **Can I move my conversations to another computer?** Copy the whole folder from the table above, or export
-single conversations as JSON and import them there. Images and PDFs are not part of an export.
+single conversations as JSON and import them there. Images and PDFs are not part of an export. If a
+file has its own instructions for the model, the app shows them to you after the import, so read them when the
+file comes from somebody else.
 
 **The model stopped in the middle of a task.** It probably reached one of the limits of a single message.
 The conversation says which one, and you can tell it to go on or raise the limit in **Settings - Spending

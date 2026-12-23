@@ -6,6 +6,7 @@ import path from 'node:path';
 import { after, test } from 'node:test';
 import { openBrowser, until, type Page } from './browser.ts';
 import { startDemo } from './demo.ts';
+import { faults } from './faults.ts';
 import { askInProject, isNarrow, openConversation, screens } from './screens.ts';
 
 const [browser, demo] = await Promise.all([openBrowser(), startDemo()]);
@@ -108,6 +109,31 @@ test('when a limit stops a message, one click sends it in a way that fits', asyn
   await page.click('Shorter answer, up to');
   await page.waitGone('Not sent:'); await until('the answer', () => page.run(() => !!document.querySelector('.message:not(.mine) .prose') && !document.querySelector('.live')), 12000);
   assert.equal(await page.run(() => document.querySelectorAll('.message.mine').length), 1, 'the message is there once');
+  assert.deepEqual(page.errors, []);
+});
+
+test('somebody who starts the app for the first time finds out what is missing, and loses nothing on the way to the first answer', async context => {
+  const own = await startDemo({ first: true });
+  context.after(() => own.stop());
+  const page = await person(own), typed = () => page.run(() => document.querySelector<HTMLTextAreaElement>('#prompt')!.value), sound = async () => assert.deepEqual(await page.run(faults), []);
+  // An amount that is "left" would look like money that somebody has here.
+  await page.waitFor('Connect a provider to begin'); await page.waitFor('Limit $20.00'); await page.waitFor('Sending needs an API key');
+  assert.equal(await page.sees('left'), false); assert.equal(await page.run(() => !!document.querySelector('.panel:not([hidden])')), false);
+  await sound();
+  // An example belongs to its kind of conversation. What somebody wrote does not go away, whatever is clicked.
+  await page.click('Plan a project'); await until('the example', async () => /plan a small project/.test(await typed()));
+  await page.click('Code'); await page.waitFor('Which project do you want to work on?'); assert.equal(await typed(), ''); await sound();
+  await page.click('css:#prompt'); await page.type('My own words'); await page.click('Chat'); await page.waitFor('What do you want to work on?');
+  await page.click('Solve a problem'); await until('both texts', async () => /^My own words\n\nHelp me debug/.test(await typed()));
+  await page.click('css:#prompt'); await page.key('Enter');
+  await page.waitFor('Your message stays in the box'); await page.waitFor('What is an API key?'); assert.equal(await page.sees('Save changes'), false);
+  await until('the key field to have the focus', () => page.run(() => document.activeElement?.id === 'key-anthropic')); await sound();
+  await page.type('good-key-for-the-check'); await page.key('Enter'); await page.waitFor('Disconnect');
+  await page.key('Escape'); await page.waitFor('Sent straight to Anthropic with your key');
+  assert.match(await typed(), /^My own words/);
+  await page.click('Estimate the cost'); await page.waitFor('About 15.5K tokens: ');
+  await page.click('css:#prompt'); await page.key('Enter');
+  await page.waitFor('Here is a short answer', 12000); await page.waitFor('Cost of this conversation'); await page.waitFor('of your $20.00 budget');
   assert.deepEqual(page.errors, []);
 });
 

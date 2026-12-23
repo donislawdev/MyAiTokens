@@ -87,5 +87,7 @@
   .shell:not(.with-sidebar) > .sidebar { display: none; }
   .shell.with-sidebar > .veil { display: block; }
   .only-narrow { display: inline-flex; }
+  .not-narrow { display: none; }
+  .context { width: auto; min-width: var(--s7); }
   .topbar { padding-inline: var(--s2); }
 }

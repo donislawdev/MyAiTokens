@@ -11,7 +11,8 @@ export interface TurnCost { cost: number; cached: number; estimated: boolean }
 
 // On a narrow window the panel lies over the conversation, so it is never there by itself. The same width is in styles/layout.css.
 export const panelFits = matchMedia('(width >= 75rem)');
-export const panelWanted = () => readPreference('panelOpen', true, isFlag);
+// It has little to say before there is a conversation, so somebody who sees the app for the first time does not find it open.
+export const panelWanted = (usual = page.app.sessions.length > 0) => readPreference('panelOpen', usual, isFlag);
 export const page = {
   // Loaded before anything is drawn.
   app: {} as AppSummary,
@@ -34,7 +35,7 @@ export const page = {
   git: null as GitStatus | null,
   connected: true,
   sidebarOpen: false,
-  panelOpen: panelFits.matches && panelWanted(),
+  panelOpen: false,
   panelTab: 'overview' as PanelTab
 };
 

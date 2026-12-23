@@ -82,8 +82,9 @@ const safetyPage = (form: Form): Node[] => [
 ];
 
 export type SettingsPage = 'providers' | 'model' | 'spending' | 'context' | 'code' | 'safety' | 'prompts' | 'app';
-const pages: Record<SettingsPage, { icon: IconName; draw: (form: Form) => Node[]; settings: (keyof Settings)[] }> = {
-  providers: { icon: 'key', draw: providersPage, settings: [] },
+// `atOnce`: what is done on this page works right away, so there is nothing to save.
+const pages: Record<SettingsPage, { icon: IconName; draw: (form: Form) => Node[]; settings: (keyof Settings)[]; atOnce?: true }> = {
+  providers: { icon: 'key', draw: providersPage, settings: [], atOnce: true },
   model: { icon: 'model', draw: modelsPage, settings: ['systemPrompt', 'priceOverrides'] },
   spending: { icon: 'coins', draw: spendingPage, settings: ['budget', 'externalSpend', 'budgetAlert', 'dailyLimit', 'monthlyLimit', 'sessionLimit', 'turnLimit', 'maxRounds', 'maxTokens', 'webMaxUses'] },
   context: { icon: 'summary', draw: contextPage, settings: ['compactAt', 'compactKeep', 'trimTurnAt'] },
@@ -95,7 +96,8 @@ const pages: Record<SettingsPage, { icon: IconName; draw: (form: Form) => Node[]
 const names = Object.keys(pages) as SettingsPage[];
 
 let current: { dialog: Dialog; go: (name: SettingsPage) => void; refresh: () => void } | null = null, last: SettingsPage = 'providers';
-export function openSettings(start?: SettingsPage) {
+// `provider`: whose key the user has to enter now.
+export function openSettings(start?: SettingsPage, provider = '') {
   if (current) { if (start) current.go(start); return; }
   const edits = new Edits(() => page.app.settings), menu = h('div'), content = h('div', { class: 'settings-page', id: 'settings-page', role: 'tabpanel', tabIndex: -1 });
   const state = h('div', { class: 'grow', role: 'status' }), save = button({ label: t('settings.save'), kind: 'main', onclick: () => store() });
@@ -104,8 +106,8 @@ export function openSettings(start?: SettingsPage) {
 
   function refresh() {
     const locked = edits.changed && edits.waitsForTasks && page.runs.size > 0;
-    save.disabled = !edits.changed || locked;
-    state.replaceChildren(...(locked ? [note('warn', t('settings.locked'))] : edits.changed ? [h('p', { class: 'quiet' }, t('settings.unsaved'))] : []));
+    save.disabled = !edits.changed || locked; save.hidden = !edits.changed && !!pages[name].atOnce;
+    state.replaceChildren(...(locked ? [note('warn', t('settings.locked'))] : edits.changed ? [h('p', { class: 'quiet' }, t('settings.unsaved'))] : save.hidden ? [h('p', { class: 'quiet' }, t('settings.atOnce'))] : []));
   }
   function draw(again = false) {
     const at = content.scrollTop;
@@ -148,6 +150,7 @@ export function openSettings(start?: SettingsPage) {
   const dialog = openDialog({ title: t('settings.title'), size: 'wide tall', bare: true, body: h('div', { class: 'settings' }, menu, content), foot: [state, save], mayClose, onclose: () => { current = null; } });
   current = { dialog, go, refresh };
   go(name);
+  if (provider) content.querySelector<HTMLElement>(`#key-${provider}`)?.focus();
 }
 // A task that starts or ends decides whether everything can be saved.
 export const watchSettings = () => drawOn(['run', 'app'], () => current?.refresh());

@@ -8,7 +8,7 @@ import { get, messageOf, post, useToken } from './api.ts';
 import { attention } from './attention.ts';
 import { changed } from './changes.ts';
 import { switchComposer } from './composer.ts';
-import { openId, page, titleOf } from './page.ts';
+import { openId, page, summaryOf, titleOf } from './page.ts';
 
 // Events of a conversation that is being loaded wait here. Its snapshot says which of them it already contains.
 const queued = new Map<string, RunEvent[]>(), included = new Map<string, number>();
@@ -78,6 +78,8 @@ function apply(event: RunEvent) {
   if (type === 'start') {
     if (page.runs.has(id)) started(id); else page.runs.set(id, newLive(data.kind, data.startedAt));
     startTicker(); changed('run', 'app', 'open');
+    // It was started in another window. The list needs it, and what is said about it later needs its name.
+    if (!summaryOf(id)) void refreshApp().catch(() => {});
     return;
   }
   if (type === 'done') { void finish(id, data); return; }

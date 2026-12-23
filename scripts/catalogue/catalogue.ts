@@ -66,7 +66,7 @@ function lists(): HTMLElement {
   const choices = (count: number) => () => [{ label: 'Claude', choices: Array.from({ length: count }, (_, at) => ({ value: `m${at}`, label: at === 2 ? long : `Model ${at + 1}`, more: at % 2 ? 'What it is good at, in one sentence.' : undefined, side: `$${at + 1}`, disabled: at === 3 })) }];
   const choose = (count: number, extra = {}) => chooser({ label: 'Model', text: 'Model 1', value: 'm0', groups: choices(count), onpick: nothing, ...extra });
   return group('Lists that open',
-    sample('choose a value', inRow(choose(4), choose(4, { icon: 'model' }), choose(4, { alert: true, icon: 'warning' }), choose(4, { disabled: true }))),
+    sample('choose a value', inRow(choose(4), choose(4, { icon: 'model' }), choose(4, { name: 'Model: Model 1', top: 'Prices are for a million tokens' }), choose(4, { alert: true, icon: 'warning' }), choose(4, { disabled: true }))),
     sample('wide, with a search and an entry below', choose(14, { wide: true, text: long, search: 'Search', none: 'No model has this name.', foot: { label: 'All settings', icon: 'settings', run: nothing } })),
     sample('do something', inRow(menuButton('More', () => [{ items: [{ label: 'Rename', icon: 'pencil', run: nothing }, { label: long, more: long, icon: 'download', run: nothing }, { label: 'Not now', disabled: true, run: nothing }] }, { items: [{ label: 'Delete', icon: 'trash', bad: true, run: nothing }] }]))));
 }
