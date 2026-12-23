@@ -117,7 +117,11 @@ export class Page {
     await this.send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', ...event, text });
     await this.send('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
   }
-  sees(text: string) { return this.run(wanted => !!document.body?.innerText.includes(wanted), text); }
+  // For questions that are asked again and again. A page that is just being replaced by the next one has no answer yet.
+  private ask<Values extends unknown[]>(question: (...values: Values) => boolean, ...values: Values): Promise<boolean> {
+    return this.run(question, ...values).catch((error: Error) => { if (/navigated or closed|context was destroyed|Cannot find context/.test(error.message)) return false; throw error; });
+  }
+  sees(text: string) { return this.ask(wanted => !!document.body?.innerText.includes(wanted), text); }
   async waitFor(text: string, ms?: number) {
     try { await until(`"${text}" on the page`, () => this.sees(text), ms); }
     catch (error) {
@@ -127,7 +131,7 @@ export class Page {
     }
   }
   // Waits for something without touching it. `point` would scroll to it.
-  waitForPart(css: string, ms?: number) { return until(`${css} on the page`, () => this.run(wanted => [...document.querySelectorAll(wanted)].some(node => node.checkVisibility()), css), ms); }
+  waitForPart(css: string, ms?: number) { return until(`${css} on the page`, () => this.ask(wanted => [...document.querySelectorAll(wanted)].some(node => node.checkVisibility()), css), ms); }
   waitGone(text: string, ms?: number) { return until(`"${text}" to be gone`, async () => !await this.sees(text), ms); }
   async picture(file: string) {
     const { data } = await this.send('Page.captureScreenshot', { format: 'png' });
