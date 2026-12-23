@@ -1,15 +1,12 @@
 // What the checks on GitHub decide by themselves.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { decide as decideOsv, lockFiles, unread, type Report as OsvReport } from '../.github/scripts/osv-gate.ts';
 import { isNewer, missedUpdates, newestWithin, oldPrices, pinned, wix } from '../.github/scripts/outdated.ts';
 import { decide, type Report } from '../.github/scripts/semgrep-gate.ts';
-
-const root = path.join(import.meta.dirname, '..');
-const read = (file: string) => readFileSync(path.join(root, file), 'utf8');
+import { files, read, root } from './support/code.ts';
 
 test('a scan stops a change for what is serious, for what nobody knows yet, and for a rule that did not run', () => {
   const report = (severity: string | undefined, more: Report = {}): Report => ({
@@ -60,9 +57,8 @@ test('a known vulnerability stops the change that brings it, and only that one',
   // A lock file that nobody read is not the same as one without vulnerabilities.
   assert.deepEqual(unread(report('a', [])), ['scripts/lint/requirements.txt']);
   assert.deepEqual(unread({ results: [{ source: { path: 'package-lock.json' }, packages: [] }] }), lockFiles);
-  const tracked = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).split('\n');
   assert.deepEqual(
-    tracked.filter(file => /(^|\/)([\w-]+[-.]lock(\.\w+)?|requirements[\w-]*\.txt|go\.sum|npm-shrinkwrap\.json)$/.test(file)).sort(),
+    files.filter(file => /(^|\/)([\w-]+[-.]lock(\.\w+)?|requirements[\w-]*\.txt|go\.sum|npm-shrinkwrap\.json)$/.test(file)).sort(),
     [...lockFiles].sort()
   );
 });
