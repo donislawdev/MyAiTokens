@@ -22,6 +22,7 @@ You need Node.js 24.12 or newer, and Edge or Chrome for the checks of the page.
 ```
 npm ci
 npm run demo         # the app with made-up answers, no key needed
+npm run format       # puts the code into the format of the project
 npm run check        # types
 npm test             # the tests
 npm run check:page   # opens every screen in a real browser
@@ -55,6 +56,7 @@ How a release is made, signed and checked is described at the top of `packaging/
 - Texts of the page are in `public/texts/en.ts`, colours in `public/styles/themes.css`, and sizes in
   `public/styles/tokens.css`. Write them for somebody who sees the app for the first time.
 - A new component of the page is added to the catalogue in `scripts/catalogue/`.
+- [Prettier](https://prettier.io) decides where lines break, so nobody has to talk about it. GitHub checks it.
 - Comments say why the code is as it is, not what it does.
 
 ## Adding a provider

@@ -41,6 +41,8 @@
     "predemo": "node scripts/node-version.cjs",
     "demo": "node --disable-warning=ExperimentalWarning scripts/demo-server.ts",
     "check": "tsc --noEmit && tsc --noEmit -p test && tsc --noEmit -p public",
+    "format": "prettier --write --log-level warn \"**/*.{ts,cjs}\"",
+    "check:format": "prettier --check \"**/*.{ts,cjs}\"",
     "check:page": "node --disable-warning=ExperimentalWarning --test \"scripts/check-*.ts\"",
     "package": "node --disable-warning=ExperimentalWarning packaging/build.ts",
     "sign": "node --disable-warning=ExperimentalWarning packaging/sign.ts",
@@ -49,6 +51,7 @@
   },
   "devDependencies": {
     "@types/node": "24.19.5",
+    "prettier": "3.10.3",
     "typescript": "7.1.2"
   }
 }
