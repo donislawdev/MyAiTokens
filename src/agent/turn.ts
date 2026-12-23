@@ -128,7 +128,7 @@ class Turn {
   private readonly maxTokens: number;
   private readonly recovery: Recovery;
   private readonly web: Web;
-  private changes: Changes | null;
+  private readonly changes: Changes | null;
   private readonly handlers: ToolHandlers;
   constructor(context: TurnContext, code: CodeContext | null, request: RequestContext) {
     this.context = context;

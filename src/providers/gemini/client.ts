@@ -75,7 +75,7 @@ class Answer {
   private readonly saves: boolean;
   private readonly steps = new Map<number, JsonObject>();
   // The arguments of the tool calls, which arrive as pieces of JSON.
-  private written = new Map<number, string>();
+  private readonly written = new Map<number, string>();
   private readonly closed = new Set<number>();
   private end: JsonObject | null = null;
   // Why Google's rules stopped the answer, if they did.
