@@ -1,0 +1,5 @@
+{
+  "//": "The certificate that signs the packages for Windows, by its SHA-256. packaging/sign.ts picks it by this value and reads it back out of every signed file, because another certificate on the same computer would sign just as willingly. A renewed certificate is a different one, so this value changes with it. The name and address in the certificate are not repeated here.",
+  "certificate": "47b79ad3cfa53ef846cad03a59148f8c981d0b1196891e48b8c8d7982b10c148",
+  "timestamp": "http://time.certum.pl/"
+}

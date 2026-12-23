@@ -1,7 +1,8 @@
 // Starts what people download, the way they get it: nothing of this repository is used, and there is no Node.js on the search path.
 //   npm run package && npm run check:package
 // With CHECK_INSTALLER=1 it also installs, updates, and removes the app. That needs an administrator and changes the computer, so it is
-// meant for a machine that is thrown away afterwards, such as the one of the checks on GitHub.
+// meant for a machine that is thrown away afterwards, such as the one of the checks on GitHub. With CHECK_SIGNATURES=1 the packages have to be
+// signed as well.
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -14,12 +15,12 @@ import { promisify } from 'node:util';
 import manifest from '../package.json' with { type: 'json' };
 import { runningVersion } from '../src/server/open-page.ts';
 import { files, makeInstaller, packageName } from './build.ts';
+import { packageProblems, powershell, signatureOf } from './signature.ts';
 
 const work = mkdtempSync(path.join(tmpdir(), 'my-ai-tokens-package-')), windows = process.env.SystemRoot || 'C:\\Windows', system = path.join(windows, 'System32');
 const started = new Set<number>();
 const stop = async (pid: number) => { started.delete(pid); await promisify(execFile)(path.join(system, 'taskkill.exe'), ['/pid', String(pid), '/T', '/F']).catch(() => {}); };
 after(async () => { for (const pid of started) await stop(pid); rmSync(work, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
-const powershell = async (command: string, values: Record<string, string>) => (await promisify(execFile)(path.join(system, 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', command], { env: { ...process.env, ...values } })).stdout.trim();
 
 // A user of this computer who has no Node.js. `data` is where that user's programs keep their files.
 function start(program: string, data: string) {
@@ -70,6 +71,11 @@ describe('the packages', { concurrency: true, skip: process.platform !== 'win32'
     cpSync(program, alone);
     const lost = await start(alone, data).ended;
     assert.equal(lost.code, 1); assert.match(lost.said, /extract the whole ZIP first/);
+  });
+
+  test('the program and the installer are signed by us, and Node.js still by its authors', { skip: process.env.CHECK_SIGNATURES !== '1' }, async () => {
+    assert.deepEqual(await packageProblems({ program: path.join(files, 'MyAiTokens.exe'), installer: packageName('msi') }), []);
+    assert.equal((await signatureOf(path.join(files, 'runtime', 'node.exe'))).status, 'Valid');
   });
 
   test('the installer puts the app in its place, updates it while it runs, and removes it without the data', { skip: process.env.CHECK_INSTALLER !== '1' }, async () => {

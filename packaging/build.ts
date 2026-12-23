@@ -1,8 +1,7 @@
 // Makes what people download for Windows: a ZIP to extract and start, and an installer. Both hold the same files. The app is there as it
 // is in this repository, beside an unchanged Node.js from nodejs.org, so nothing has to be installed first.
 //   npm run package                        everything, into dist/
-//   node packaging/build.ts files          only the files, so that MyAiTokens.exe can be signed before the next step
-//   node packaging/build.ts packages       the ZIP and the installer, made of those files
+// packaging/sign.ts makes the same with a signature.
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -51,6 +50,11 @@ export async function makeFiles() {
   rmSync(version);
 }
 
+// The files of a ZIP that was made here or on GitHub, in the place where the installer looks for them.
+export async function extract(zip: string) {
+  rmSync(files, { recursive: true, force: true });
+  await run(tar, ['-xf', zip, '-C', dist]);
+}
 export async function makeZip(output = packageName('zip')) {
   rmSync(output, { force: true });
   await run(tar, ['-a', '-cf', output, '--options', 'zip:compression-level=9', '-C', path.dirname(files), path.basename(files)]);
@@ -58,7 +62,7 @@ export async function makeZip(output = packageName('zip')) {
 
 // Another version of WiX makes another installer from the same source. This is the last one without the maintenance fee of WiX 6 and later.
 export const wixVersion = '5.0.2';
-function findWix(): string {
+export function findWix(): string {
   const wix = path.join(homedir(), '.dotnet', 'tools', 'wix.exe'), install = `dotnet tool install --global wix --version ${wixVersion}`;
   if (!existsSync(wix)) throw new Error(`The installer is made with WiX, which is not on this computer. With the .NET SDK installed, run:\n  ${install}`);
   const version = execFileSync(wix, ['--version'], { encoding: 'utf8' }).trim().split('+')[0];
@@ -71,15 +75,10 @@ export async function makeInstaller(from = files, version = manifest.version, ou
 }
 
 if (import.meta.main) {
-  const [step = 'all', ...more] = process.argv.slice(2);
   try {
     if (process.platform !== 'win32') throw new Error('The packages for Windows are made on Windows.');
-    if (!['all', 'files', 'packages'].includes(step) || more.length) throw new Error('Say "files", "packages", or nothing for both.');
-    if (step !== 'packages') await makeFiles();
-    if (step !== 'files') {
-      if (!existsSync(path.join(files, 'MyAiTokens.exe'))) throw new Error('There are no files to pack yet. Run this with "files" first.');
-      await Promise.all([makeZip(), makeInstaller()]);
-      console.log(`\n${packageName('zip')}\n${packageName('msi')}`);
-    } else console.log(`\n${files}`);
+    await makeFiles();
+    await Promise.all([makeZip(), makeInstaller()]);
+    console.log(`\n${packageName('zip')}\n${packageName('msi')}`);
   } catch (error) { console.error(`\n${error instanceof Error ? error.message : error}\n`); process.exitCode = 1; }
 }

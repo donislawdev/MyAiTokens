@@ -1,0 +1,54 @@
+# The third part of a release: GitHub states what is in the signed packages. packaging/sign.ts starts this from the tag, after it has put the
+# packages into the draft, with the checksum of the list it wrote. It is a statement about what is inside, and not about who built it, because
+# a person has signed these files on another computer.
+name: attest-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      digest:
+        description: The SHA-256 of verify-SHA256SUMS.txt, from packaging/sign.ts
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: attest-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  attest:
+    name: state what is in the packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # to read the draft, and to add the statement to it
+      id-token: write # to sign the statement as this workflow
+      attestations: write # to keep it in this repository
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - run: node packaging/release.ts fetch "$RUNNER_TEMP/signed" "$DIGEST"
+        env:
+          DIGEST: ${{ inputs.digest }}
+      # The file has the version in its name, and the action takes no pattern for it.
+      - id: contents
+        run: echo "file=$(ls "$RUNNER_TEMP"/signed/verify-*.spdx.json)" >> "$GITHUB_OUTPUT"
+      - id: attest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/signed/MyAiTokens-*
+          sbom-path: ${{ steps.contents.outputs.file }}
+      # Also as a file of the release, for a check without a connection.
+      - run: node packaging/release.ts attach "$RUNNER_TEMP/signed" "$BUNDLE"
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}

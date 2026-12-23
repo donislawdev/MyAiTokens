@@ -1,0 +1,47 @@
+# The last part of a release: somebody has published it, and this downloads it like a user, checks it, and installs it. It can also be started
+# by hand from the tag of an older release. It changes nothing.
+name: verify-release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: download, check, and install
+    if: github.ref_type == 'tag'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - name: every file, its checksum, and the statement about it
+        run: node packaging/release.ts page published
+        env:
+          GH_TOKEN: ${{ github.token }}
+      # From here on, dist/ has what was downloaded, and not what this computer could build.
+      - name: extract the ZIP
+        run: |
+          New-Item -ItemType Directory dist | Out-Null
+          Copy-Item published/MyAiTokens-* dist
+          Expand-Archive (Get-Item dist/*.zip) -DestinationPath dist
+      # It makes a newer installer out of these files, to try an update.
+      - run: dotnet tool install --global wix --version 5.0.2
+      - name: the signatures, and the app itself
+        run: npm run check:package
+        env:
+          CHECK_INSTALLER: '1'
+          CHECK_SIGNATURES: '1'
