@@ -1,10 +1,9 @@
 // Starting programs: always directly, never through a shell, without the app's own secrets, and with limited output.
-import { promises as fs } from 'node:fs';
-import path from 'node:path';
 import { spawn, type ChildProcess } from 'node:child_process';
 import type { Readable } from 'node:stream';
 import { validateCommand } from './approval.ts';
 import { verifyRoot } from './paths.ts';
+import { nodeCommand } from './runtime.ts';
 import { errorCode } from '../values.ts';
 import type { Command } from '../types.ts';
 
@@ -81,23 +80,16 @@ export async function git(args: string[], root: string, timeout = 60000, maxByte
   return { code, output: cut ? output.slice(0, -cutNote.length) : output, cut, errors };
 }
 
-// The program and arguments that are really started. On Windows npm and npx are scripts, so they run through Node itself.
+// The program and arguments that are really started.
 export async function commandLine(input: Command, root: string): Promise<Command> {
   validateCommand(input);
   await verifyRoot(root);
-  let executable = input.executable, args = input.args;
-  if (['npm', 'npx'].includes(executable) && process.platform === 'win32') {
-    const cli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', `${executable}-cli.js`);
-    await fs.access(cli);
-    executable = process.execPath;
-    args = [cli, ...args];
-  } else if (executable === 'node') executable = process.execPath;
-  return { executable, args };
+  return nodeCommand(input);
 }
 export function notFound(error: unknown, executable: string): unknown {
   if (errorCode(error) !== 'ENOENT') return error;
   const script = process.platform === 'win32' && ['pnpm', 'yarn'].includes(executable);
-  return new Error(`${executable} was not found. ${script ? `On Windows, ${executable} installed through npm is a script that cannot run without a shell. Run it through npx instead: executable "npx", args ["${executable}", …].` : 'Check that it is installed and on PATH.'}`);
+  return new Error(`${executable} was not found. ${script ? `On Windows, ${executable} installed through npm is a script that cannot run without a shell. Run it through npx instead: executable "npx", args ["${executable}", …].` : executable === 'npm' || executable === 'npx' ? 'It comes with Node.js, which does not seem to be installed on this computer: https://nodejs.org' : 'Check that it is installed and on PATH.'}`);
 }
 // What the model receives of a command's output: all of it when short, otherwise the beginning and the end, where errors and
 // summaries are. The whole text is returned as `full` so the caller can keep it for read_command_output.

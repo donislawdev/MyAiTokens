@@ -26,10 +26,13 @@ export function openPage(address: string): Promise<boolean> {
   });
 }
 
-// Whether this app answers at an address, and not another program that has taken the port.
-export async function isThisApp(address: string, patience = 2000): Promise<boolean> {
+// The version of this app that answers at an address. Null when nothing does, or another program that has taken the port.
+export async function runningVersion(address: string, patience = 2000): Promise<string | null> {
+  const signal = AbortSignal.timeout(patience), ask = (route: string) => fetch(`${address}${route}`, { signal, redirect: 'error' });
   try {
-    const answer = await fetch(address, { signal: AbortSignal.timeout(patience), redirect: 'error' });
-    return answer.ok && (await answer.text()).includes(`<title>${appName}</title>`);
-  } catch { return false; }
+    const page = await ask('/');
+    if (!page.ok || !(await page.text()).includes(`<title>${appName}</title>`)) return null;
+    const { version } = await (await ask('/api/bootstrap')).json() as { version?: unknown };
+    return typeof version === 'string' && /^\d+\.\d+\.\d+[\w.-]{0,40}$/.test(version) ? version : null;
+  } catch { return null; }
 }

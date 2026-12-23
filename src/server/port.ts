@@ -16,6 +16,9 @@ export function readPort(text: string | undefined, usual: number): number {
   return port;
 }
 
+// Without PORT in .env, another program on the usual port is no reason to stop: the app takes the first free one of these.
+export const portsToTry = (text: string | undefined, usual: number): number[] => text?.trim() ? [readPort(text, usual)] : Array.from({ length: 10 }, (_, index) => usual + index);
+
 // Takes any free port that a browser opens. The system can hand out one of the others.
 export async function listenAnywhere(server: Server): Promise<number> {
   for (;;) {

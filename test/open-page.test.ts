@@ -4,9 +4,10 @@ import { once } from 'node:events';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import test, { type TestContext } from 'node:test';
+import manifest from '../package.json' with { type: 'json' };
 import { providers } from '../src/providers/registry.ts';
 import { desktopEnvironment } from '../src/project/commands.ts';
-import { isThisApp, openerOf } from '../src/server/open-page.ts';
+import { openerOf, runningVersion } from '../src/server/open-page.ts';
 import { appFixture } from './support/app.ts';
 import { fuzz } from './support/random.ts';
 
@@ -39,10 +40,12 @@ async function serve(t: TestContext, answer: http.RequestListener) {
 }
 test('a second start shows the page of this app, and never the one of another program on the same port', async t => {
   const app = await appFixture(t);
-  assert.equal(await isThisApp(app.base), true);
-  assert.equal(await isThisApp(await serve(t, (_, response) => response.end('<title>Something else</title>'))), false);
-  assert.equal(await isThisApp(await serve(t, (_, response) => { response.statusCode = 500; response.end('<title>My AI Tokens</title>'); })), false);
-  assert.equal(await isThisApp(await serve(t, (_, response) => { response.writeHead(302, { location: app.base }); response.end(); })), false, 'it only points to this app');
-  assert.equal(await isThisApp(await serve(t, () => {}), 200), false, 'it never answers');
-  assert.equal(await isThisApp(await serve(t, (_, response) => { response.write('<title>'); }), 200), false, 'it never finishes');
+  assert.equal(await runningVersion(app.base), manifest.version);
+  assert.equal(await runningVersion(await serve(t, (_, response) => response.end('<title>Something else</title>'))), null);
+  assert.equal(await runningVersion(await serve(t, (_, response) => { response.statusCode = 500; response.end('<title>My AI Tokens</title>'); })), null);
+  assert.equal(await runningVersion(await serve(t, (_, response) => { response.writeHead(302, { location: app.base }); response.end(); })), null, 'it only points to this app');
+  // A page with the name of this app is not enough: a version that is no version would end up in the window.
+  assert.equal(await runningVersion(await serve(t, (request, response) => response.end(request.url === '/' ? '<title>My AI Tokens</title>' : '{"version":"1.0.0\\u001b[2J"}'))), null);
+  assert.equal(await runningVersion(await serve(t, () => {}), 200), null, 'it never answers');
+  assert.equal(await runningVersion(await serve(t, (_, response) => { response.write('<title>'); }), 200), null, 'it never finishes');
 });

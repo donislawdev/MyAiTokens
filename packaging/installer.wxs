@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The installer for Windows: the same files as in the ZIP, for every account of the computer, and a shortcut in the Start menu.
+  packaging/build.ts gives it $(Version), $(Files), and $(Icon). It runs no code of its own and shows no dialogs of WiX.
+  What a person made with the app is in the folder of that person and is never touched here, not even when the app is removed.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- The UpgradeCode stands for the app and never changes. With another one, a new version would be installed beside the old one. -->
+  <Package Name="My AI Tokens" Manufacturer="DonislawDev" Version="$(Version)" UpgradeCode="1C44D30D-5800-4A23-86F5-192BF05EA188" Language="1033" Scope="perMachine">
+
+    <!--
+      afterInstallInitialize: the old version goes first. Otherwise Windows Installer keeps every program whose version did not change,
+      and a build that was made again under the same number would leave the old files in place. A failed install puts them back.
+    -->
+    <MajorUpgrade Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of [ProductName] is already installed. Uninstall it first to install this one." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!--
+      An app that is running stays open, because a model may be working in it. Its files are moved aside, and it says itself that a new
+      version waits. An update follows the setting of the version it replaces, so this has to be here from the first installer on.
+    -->
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
+
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/donislawdev/MyAiTokens" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/donislawdev/MyAiTokens/issues" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <!-- There is one feature, so there is nothing to change or to repair. -->
+    <Property Id="ARPNOREPAIR" Value="1" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Icon Id="AppIcon" SourceFile="$(Icon)" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="My AI Tokens" />
+    </StandardDirectory>
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Files Include="$(Files)\**" />
+    </ComponentGroup>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="StartMenu">
+        <Shortcut Id="AppShortcut" Name="My AI Tokens" Description="Chat and code with AI models through your own API keys" Target="[INSTALLFOLDER]MyAiTokens.exe" WorkingDirectory="INSTALLFOLDER" Icon="AppIcon" />
+        <RegistryValue Root="HKLM" Key="Software\DonislawDev\My AI Tokens" Name="Shortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+
+    <Feature Id="Everything">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentRef Id="StartMenu" />
+    </Feature>
+  </Package>
+</Wix>

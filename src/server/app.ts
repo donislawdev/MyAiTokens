@@ -1,7 +1,6 @@
 // The local server: checks who is asking, then hands the request to the page files, the preview, or a route.
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import path from 'node:path';
 import type { TakeScreenshot } from '../agent/turn-context.ts';
 import type { KeySafe } from '../data/key-safe.ts';
 import { dataFolder } from '../data/location.ts';
@@ -19,6 +18,7 @@ import { settingsRoutes } from './routes/settings.ts';
 import { taskRoutes } from './routes/tasks.ts';
 import { SavedKeys } from './saved-keys.ts';
 import { AppState } from './state.ts';
+import { appFolder } from '../project/runtime.ts';
 import { staticFiles } from './static.ts';
 
 // Tests and the demo pass simulated providers (by their id), keys, and their own folder; the real app uses the defaults.
@@ -26,7 +26,7 @@ import { staticFiles } from './static.ts';
 export interface AppOptions { dataDir?: string; environment?: Record<string, string | undefined>; clients?: Record<string, ProviderClient>; screenshot?: TakeScreenshot; safe?: (folder: string) => KeySafe; extraPages?: Record<string, string> }
 
 export function createApp(options: AppOptions = {}) {
-  const dataDir = options.dataDir || dataFolder(path.join(import.meta.dirname, '..', '..'));
+  const dataDir = options.dataDir || dataFolder(appFolder);
   const connections = new Connections(options.environment ?? process.env, options.clients, new SavedKeys(options.safe?.(dataDir) ?? null));
   const screenshot: TakeScreenshot = options.screenshot || (({ session, path: file, ...rest }) => takeScreenshot({ url: previewUrl(port(), state.session.previewToken, session.id, file), ...rest }));
   const state = new AppState({ dataDir, connections, screenshot });

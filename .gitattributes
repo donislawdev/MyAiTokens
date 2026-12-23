@@ -3,6 +3,7 @@
 *.cmd text eol=crlf
 *.webp binary
 *.png binary
+*.ico binary
 LICENSE -text
 # What damaged and unusual files look like byte by byte is what the tests are about.
 test/fixtures/** -text
