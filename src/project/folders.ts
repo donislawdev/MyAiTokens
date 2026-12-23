@@ -8,12 +8,12 @@ import type { ExtraFolder } from '../types.ts';
 // Besides its project, a Code conversation can use other folders that the user added (or allowed when the model asked for them).
 // Their files are addressed as @name/path, or by full path, and follow the same rules as the project: secrets, Git ignore
 // rules, and symbolic links stay excluded. A folder is read only unless the user allowed changes in it.
-export const maxFolders = 10;
+const maxFolders = 10;
 export function folderName(root: string, taken: string[] = []): string {
   const base = (path.basename(root) || root.replace(/[:\\/]+/g, '')).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 40) || 'folder';
   const used = new Set(taken.map(name => name.toLowerCase()));
-  let name = base;
-  for (let number = 2; used.has(name.toLowerCase()); number++) name = `${base}-${number}`;
+  let name = base, number = 1;
+  while (used.has(name.toLowerCase())) name = `${base}-${++number}`;
   return name;
 }
 // Checks a list of folders and gives each one a short name. The project itself, and folders inside it, are not added.
@@ -33,7 +33,7 @@ export async function cleanFolders(input: unknown, project: string): Promise<Ext
   return result;
 }
 interface AddedFolder extends ExtraFolder { workspace: Workspace }
-export interface Located<P = string> { workspace: Workspace; path: P; folder: AddedFolder | null }
+interface Located<P = string> { workspace: Workspace; path: P; folder: AddedFolder | null }
 export class FolderSet {
   main: Workspace;
   extras: AddedFolder[] = [];
@@ -49,11 +49,11 @@ export class FolderSet {
   locate(input: unknown): Located<unknown>;
   locate(input: unknown): Located<unknown> {
     if (typeof input !== 'string') return { workspace: this.main, path: input, folder: null };
-    const named = input.match(/^@([^\\/]+)(?:[\\/]+(.*))?$/);
+    const named = /^@([^\\/]+)(.*)$/s.exec(input);
     if (named) {
       const folder = this.extras.find(item => item.name.toLowerCase() === named[1].toLowerCase());
       if (!folder) throw new Error(`There is no added folder called @${named[1]}. ${this.describe()}`);
-      return { workspace: folder.workspace, path: named[2] || '', folder };
+      return { workspace: folder.workspace, path: named[2].replace(/^[\\/]+/, ''), folder };
     }
     if (path.isAbsolute(input)) {
       const target = path.resolve(input);

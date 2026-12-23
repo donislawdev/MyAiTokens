@@ -1,5 +1,5 @@
 # New versions, proposed as pull requests once a week. A version waits a week first, because a stolen or broken
-# release is usually found within days. Security updates do not wait.
+# release is usually found within days. Security updates do not wait. What it cannot read is checked by .github/scripts/outdated.ts.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -21,6 +21,15 @@ updates:
     commit-message: { prefix: "build" }
     groups:
       actions:
+        patterns: ["*"]
+  # The scanners that the checks run as images.
+  - package-ecosystem: docker
+    directories: ["/.github/scanners/*"]
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
+    commit-message: { prefix: "build" }
+    groups:
+      scanners:
         patterns: ["*"]
   # The tools of lint.yml.
   - package-ecosystem: pip

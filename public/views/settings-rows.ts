@@ -1,5 +1,5 @@
 // The rows that the pages of Settings are made of. Each one shows a setting, writes what the user changes into the edits, and can say what is wrong.
-import { h, icon } from '../core/dom.ts';
+import { h } from '../core/dom.ts';
 import { numberRules, type Edits, type NumberSetting, type SettingProblem } from '../logic/settings-form.ts';
 import { chooser, searchFrom, type Choice } from '../parts/menu.ts';
 import { setting, toggle, type SettingRow } from '../parts/field.ts';
@@ -17,7 +17,6 @@ export interface Form {
 }
 export const section = (title: string, text: string, ...parts: (Node | null)[]) => h('section', null, h('header', null, h('h3', null, title), text ? h('p', { class: 'quiet' }, text) : null), parts);
 // A way out of the app that is as easy to find as any other button.
-export const away = (label: string, href: string, kind = '') => h('a', { class: `button ${kind}`, href, target: '_blank', rel: 'noopener noreferrer' }, icon('external'), h('span', null, label));
 export const rowsOf = (...rows: (Node | null)[]) => h('div', null, rows);
 
 type Flag = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings];

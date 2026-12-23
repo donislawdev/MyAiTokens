@@ -58,7 +58,7 @@ const trimming = ({ from, keep }: NonNullable<ModelRequest['trimToolResults']>) 
 //  3. the last block three messages earlier. Every step adds two messages, so this is where the previous request ended.
 // Reasoning cannot carry a marker, and the API refuses one on an empty text.
 const markable = (block: ContentBlock) => ['image', 'document', 'tool_use', 'tool_result'].includes(block.type) || (block.type === 'text' && block.text.trim() !== '');
-export function markForCache(body: MessageBody, mode: CacheMode = 'off'): MessageBody {
+function markForCache(body: MessageBody, mode: CacheMode = 'off'): MessageBody {
   if (mode === 'off') return body;
   const cache_control: CacheControl = mode === '1h' ? { type: 'ephemeral', ttl: '1h' } : { type: 'ephemeral' };
   // Works on copies: the conversation itself never carries a marker.

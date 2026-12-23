@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { appName } from '../../public/core/brand.ts';
 import { capture, desktopEnvironment } from '../project/commands.ts';
+import { windowsPowerShell } from '../project/programs.ts';
 import type { SafeKind } from '../types.ts';
 import { errorCode } from '../values.ts';
 
@@ -21,17 +22,17 @@ export class NoSafe extends Error {}
 
 // Long enough for somebody who has to unlock it first.
 const patience = 60000;
-const run = (executable: string, args: string[], input = '') => capture(executable, args, homedir(), patience, 1e6, undefined, undefined, { input, errorsApart: true, env: desktopEnvironment() });
+const run = (executable: string, args: string[], input = '') => capture(executable, args, homedir(), { timeout: patience, maxBytes: 1e6, input, errorsApart: true, env: desktopEnvironment() });
 // What the program said stays out of the message: it could repeat a part of what it was given.
 const failed = (what: string, code: number | null) => new Error(`The saved keys could not be ${what} (code ${code ?? 'none'}).`);
 const encode = (text: string) => Buffer.from(text, 'utf8').toString('base64'), decode = (text: string) => Buffer.from(text.trim(), 'base64').toString('utf8');
 
 // Windows encrypts a text for the account that is signed in, and the app keeps the result in a file. On another computer or in another
-// account the file is of no use. PowerShell 5.1 is a part of Windows.
-export function windowsSafe(folder: string, windows = process.env.SystemRoot || 'C:\\Windows'): KeySafe {
-  const file = path.join(folder, 'keys.dat'), program = path.join(windows, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+// account the file is of no use.
+export function windowsSafe(folder: string, windows?: string): KeySafe {
+  const file = path.join(folder, 'keys.dat');
   const convert = async (what: string, script: string, input: string) => {
-    const { code, output } = await run(program, ['-NoProfile', '-NonInteractive', '-Command', `$ErrorActionPreference = 'Stop'; $text = @($input) -join ''; ${script}`], input);
+    const { code, output } = await run(...windowsPowerShell(`$text = @($input) -join ''; ${script}`, windows), input);
     if (code !== 0 || !output.trim()) throw failed(what, code);
     return output.trim();
   };
@@ -53,7 +54,7 @@ export function windowsSafe(folder: string, windows = process.env.SystemRoot || 
 // The Keychain. `keychain` names another one than the usual one of the account; the tests use one of their own.
 export function macSafe(keychain = ''): KeySafe {
   const program = '/usr/bin/security', item = ['-s', appName, '-a', 'keys'], place = keychain ? [keychain] : [], missing = 44;
-  const quote = (text: string) => `"${text.replace(/["\\]/g, '\\$&')}"`;
+  const escapeMark = String.raw`\$&`, quote = (text: string) => `"${text.replace(/["\\]/g, escapeMark)}"`;
   const read = async () => {
     const { code, output } = await run(program, ['find-generic-password', ...item, '-w', ...place]);
     if (code === missing) return null;

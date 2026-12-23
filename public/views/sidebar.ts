@@ -17,6 +17,7 @@ import { toast } from '../parts/toast.ts';
 import { money, t, wholeMoney } from '../texts/index.ts';
 import type { SearchHit } from '../../src/page-data.ts';
 import type { SessionSummary } from '../../src/types.ts';
+import { donateLink, gitHubLink } from './project-links.ts';
 import { openSettings } from './settings.ts';
 import { budgetTexts, openSpending } from './spending.ts';
 
@@ -78,12 +79,12 @@ function entries(): Entry[] {
   });
 }
 
-let timer = 0, latest = 0;
+let timer: ReturnType<typeof setTimeout> | undefined, latest = 0;
 function search(text: string) {
   clearTimeout(timer);
   const query = text.trim(), turn = ++latest;
   if (query.length < 2) { hits = null; changed('app'); return; }
-  timer = window.setTimeout(async () => {
+  timer = setTimeout(async () => {
     try { const found = await get<SearchHit[]>(`/api/search?q=${encodeURIComponent(query.slice(0, 200))}`); if (turn === latest) { hits = found; changed('app'); } }
     catch (error) { toast(messageOf(error), { kind: 'bad' }); }
   }, 250);
@@ -126,7 +127,8 @@ export function sidebar(): HTMLElement {
     h('div', { class: 'brand' }, h('img', { src: '/favicon.svg', alt: '' }), h('span', { class: 'grow cut' }, appName), importer, file),
     h('div', { class: 'sidebar-top' }, fresh, searchField(t('sidebar.search'), search), tags),
     list,
-    h('div', { class: 'sidebar-foot' }, money_, button({ label: t('sidebar.settings'), icon: 'settings', kind: 'plain', onclick: () => openSettings() })));
+    h('div', { class: 'sidebar-foot' }, money_, button({ label: t('sidebar.settings'), icon: 'settings', kind: 'plain', onclick: () => openSettings() }),
+      h('div', { class: 'sidebar-links' }, gitHubLink({ kind: 'plain', small: true }), donateLink({ kind: 'plain', small: true }))));
 }
 
 // Once, at the moment when the warning level is reached, and not each time the page is opened.

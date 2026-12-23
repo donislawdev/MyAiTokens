@@ -39,6 +39,10 @@
 .budget { display: grid; gap: var(--s2); width: 100%; padding: var(--s3); border-radius: var(--r2); border: var(--hair) solid var(--line); background: var(--raised); }
 .budget:hover { background: var(--hover); border-color: var(--edge); }
 .budget-left { font-size: var(--text-l); font-weight: var(--bold); font-variant-numeric: tabular-nums; }
+.sidebar-links { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
+.donate > .icon { color: var(--bad); }
+/* In a low window the conversations need the room. A click on the budget shows the rest. */
+@media (height < 40rem) { .budget > .fine { display: none; } }
 
 /* The bar above the conversation */
 .topbar { display: flex; align-items: center; gap: var(--s2); height: var(--topbar); padding-inline: var(--s2) var(--s3); flex: none; border-bottom: var(--hair) solid var(--line); }

@@ -1,13 +1,12 @@
 // A request did not fit into a limit. This finds what would: a turn with new money, a shorter answer, or a less expensive model.
-import { outputLimit } from '../conversation/thinking.ts';
 import type { ModelAccess, ModelRequest, TokenCount } from '../providers/contract.ts';
 import { modelName, providerOf } from '../providers/registry.ts';
 import type { ModelInfo, Price, Settings, WayOut } from '../types.ts';
-import { getPrice, reserveFor } from './pricing.ts';
+import { getPrice, outputLimit, reserveFor } from './pricing.ts';
 
 // An answer with less than this is hardly worth its money, because the reasoning counts as well.
 const shortest = 4000, step = 1000;
-export interface Refused {
+interface Refused {
   request: Pick<ModelRequest, 'model' | 'maxTokens' | 'cache'>; counted: TokenCount; settings: Pick<Settings, 'maxTokens' | 'priceOverrides'>;
   models: Pick<ModelAccess, 'describe' | 'siblings'>;
   // What the request may cost on top of its tokens, for example for a web search.

@@ -2,9 +2,10 @@
 import { download, get, messageOf, patch, post, remove } from '../core/api.ts';
 import { changed } from '../core/changes.ts';
 import { h } from '../core/dom.ts';
-import { clearComposer, composer, forgetDraft, keepComposerFor, switchComposer, write } from '../core/composer.ts';
+import { clearComposer, composer, forgetDraft, keepComposerFor, switchComposer, takeMessage, write } from '../core/composer.ts';
 import { busy, keyMissing, live, mode, model, openId, page, panelFits, panelWanted, project, summaryOf, titleOf } from '../core/page.ts';
-import { loadConversation, refreshApp, started, startTicker } from '../core/tasks.ts';
+import { windows } from '../core/windows.ts';
+import type { Attachment } from '../logic/attachments.ts';
 import { newLive } from '../logic/runs.ts';
 import { providerOf } from '../logic/models.ts';
 import { discarded, lastQuestion } from '../logic/turns.ts';
@@ -12,13 +13,12 @@ import { codeBox } from '../parts/code.ts';
 import { askConfirm, askText, openDialog } from '../parts/dialog.ts';
 import { toast } from '../parts/toast.ts';
 import { money, t } from '../texts/index.ts';
-import { openProjectDialog } from '../views/project-dialog.ts';
-import { openSettings } from '../views/settings.ts';
 import type { Mode, Session, StoredMessage, WayOut } from '../../src/types.ts';
+import { loadConversation, refreshApp, started, startTicker } from './tasks.ts';
 
 // --- Which one is open. The address of the page names it, so a reload, a bookmark, and the Back button lead to it. ---
 const addressOf = (id: string | null) => id ? `#/${id}` : '#/';
-export const idInAddress = () => location.hash.match(/^#\/([a-f0-9-]{8,})$/)?.[1] ?? null;
+export const idInAddress = () => /^#\/([a-f0-9-]{8,})$/.exec(location.hash)?.[1] ?? null;
 const go = (id: string | null) => { if (location.hash !== addressOf(id)) history.pushState(null, '', addressOf(id)); };
 
 export async function openConversation(id: string) {
@@ -93,34 +93,36 @@ export async function retry() {
 }
 // Without a key nothing can be sent. The window that opens instead says why it is there.
 export function askForKey() {
-  openSettings('providers', providerOf(page.app, model())?.id);
+  windows.key(providerOf(page.app, model())?.id);
   toast(t('composer.keyFirst'), { icon: 'key' });
 }
 async function start(again: boolean) {
   if (busy()) return;
   if (keyMissing()) { askForKey(); return; }
-  if (mode() === 'code' && !project()) { openProjectDialog(); return; }
-  const { text, attachments, editing } = composer, messages = page.open?.messages ?? [];
-  const replaced = editing && !again ? messages.findIndex(message => message.id === editing) : -1;
+  if (mode() === 'code' && !project()) { windows.project(); return; }
+  const { editing } = composer, replaced = editing && !again ? (page.open?.messages ?? []).findIndex(message => message.id === editing) : -1;
   if (replaced >= 0 && !await mayDiscard(replaced, false)) return;
   // Locks the box at once, so a second Enter cannot start a second turn.
   page.sending = true; page.problems = []; changed('run', 'open');
+  let taken = again ? null : takeMessage();
   let id = openId();
   try {
-    if (!id) {
-      const { mode: kind, project: repo, instructions } = page.next;
-      ({ id } = await post<Session>('/api/sessions', { mode: kind, repo, instructions: instructions.trim() || undefined }));
-      keepComposerFor(id); page.next.instructions = '';
-      await loadConversation(id); go(id);
-      // The first conversation of all brings its details along.
-      if (panelFits.matches && !page.panelOpen && panelWanted(true)) { page.panelOpen = true; changed('layout'); }
-    }
-    const files = attachments.map(file => file.kind === 'text' ? { name: file.name, text: file.text } : { name: file.name, data: file.dataUrl?.slice(file.dataUrl.indexOf(',') + 1) });
-    await launch(id, again ? { retry: true } : { text: text.trim(), attachments: files, ...(replaced >= 0 ? { editFrom: editing } : {}) });
-    if (!again) { if (openId() === id) clearComposer(); else forgetDraft(id); }
+    id ??= await create();
+    await launch(id, taken ? { text: taken.message.text.trim(), attachments: taken.message.attachments.map(sentFile), ...(replaced >= 0 ? { editFrom: editing } : {}) } : { retry: true });
+    taken = null;
     await catchUpWith(id);
-  } catch (error) { neverStarted(id, error); }
+  } catch (error) { taken?.putBack(); neverStarted(id, error); }
   finally { page.sending = false; changed('run', 'open', 'app'); }
+}
+const sentFile = ({ name, kind, text, dataUrl }: Attachment) => kind === 'text' ? { name, text } : { name, data: dataUrl?.slice(dataUrl.indexOf(',') + 1) };
+async function create(): Promise<string> {
+  const { mode: kind, project: repo, instructions } = page.next;
+  const { id } = await post<Session>('/api/sessions', { mode: kind, repo, instructions: instructions.trim() || undefined });
+  keepComposerFor(id); page.next.instructions = '';
+  await loadConversation(id); go(id);
+  // The first conversation of all brings its details along.
+  if (panelFits.matches && !page.panelOpen && panelWanted(true)) { page.panelOpen = true; changed('layout'); }
+  return id;
 }
 async function launch(id: string, message: object) {
   begin(id, 'run');

@@ -4,7 +4,7 @@ import { isObject, isText, type JsonObject } from '../values.ts';
 import type { FetchLike, RequestAuth } from './contract.ts';
 import { ProviderError, type ErrorKind } from './errors.ts';
 
-export interface Endpoint { method: 'GET' | 'POST'; path: string | RegExp; query?: string[] }
+interface Endpoint { method: 'GET' | 'POST'; path: string | RegExp; query?: string[] }
 export interface ApiDescription {
   // The company, and the page where the user manages the account, for messages.
   company: string; account: string;
@@ -34,7 +34,7 @@ export async function* parseSSE(body: AsyncIterable<Uint8Array>): AsyncGenerator
   const decoder = new TextDecoder();
   let buffer = '';
   for await (const chunk of body) {
-    buffer += decoder.decode(chunk, { stream: true }).replace(/\r/g, '');
+    buffer += decoder.decode(chunk, { stream: true }).replaceAll('\r', '');
     let boundary;
     while ((boundary = buffer.indexOf('\n\n')) >= 0) {
       const packet = buffer.slice(0, boundary);
@@ -71,7 +71,7 @@ export class ApiClient {
   private address(path: string, method: Endpoint['method']): string {
     const { base, endpoints, company } = this.api, root = new URL(`${base}/`);
     const url = path.startsWith('/') ? new URL(`${base}${path}`) : null;
-    const inside = url && url.origin === root.origin && !url.hash && !url.username && !url.password && url.pathname.startsWith(root.pathname) ? url.pathname.slice(root.pathname.length - 1) : null;
+    const inside = url?.origin === root.origin && !url.hash && !url.username && !url.password && url.pathname.startsWith(root.pathname) ? url.pathname.slice(root.pathname.length - 1) : null;
     const endpoint = inside && endpoints.find(item => item.method === method && (typeof item.path === 'string' ? item.path === inside : item.path.test(inside)));
     if (!url || !endpoint || [...url.searchParams.keys()].some(key => !endpoint.query?.includes(key))) {
       throw new Error(`This request to ${company} is blocked by the app privacy policy. Only models, messages, and token counting are allowed.`);

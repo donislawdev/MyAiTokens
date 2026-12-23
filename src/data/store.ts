@@ -10,7 +10,7 @@ import { addIndexes, readVersion, schemaVersion, upgradeSchema } from './schema.
 
 // Rows as SQLite returns them, before JSON columns are parsed.
 type Raw<T, K extends keyof T> = Omit<T, K> & Record<K, string>;
-export interface BlobRow { id: string; session_id: string; name: string; media_type: string; data: Uint8Array; created: string }
+interface BlobRow { id: string; session_id: string; name: string; media_type: string; data: Uint8Array; created: string }
 
 // What SQLite answers when a file is damaged (11), is no database at all (26), or is held by another program (5). Extended codes keep
 // these numbers in their last byte.
@@ -191,10 +191,10 @@ export class Store {
   }
   isBatchOpen(id: string) { return !!this.one("SELECT id FROM batches WHERE id=? AND status='in_progress'", id); }
   deleteBatch(id: string) { this.db.prepare('DELETE FROM batches WHERE id=?').run(id); }
-  openBatches() { return this.batches().filter(batch => batch.status === 'in_progress').reverse(); }
+  openBatches() { return this.batches().filter(batch => batch.status === 'in_progress').toReversed(); }
   updateBatch(id: string, fields: Partial<Record<'status' | 'checked' | 'ended' | 'note' | 'report', string>>) {
-    const allowed = ['status', 'checked', 'ended', 'note', 'report'];
-    for (const [key, value] of Object.entries(fields)) if (allowed.includes(key)) this.db.prepare(`UPDATE batches SET ${key}=? WHERE id=?`).run(value, id);
+    const allowed = new Set(['status', 'checked', 'ended', 'note', 'report']);
+    for (const [key, value] of Object.entries(fields)) if (allowed.has(key)) this.db.prepare(`UPDATE batches SET ${key}=? WHERE id=?`).run(value, id);
   }
   addBlob(sessionId: string, name: string, mediaType: string, bytes: Uint8Array): string {
     const id = randomUUID();

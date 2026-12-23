@@ -65,7 +65,8 @@ export class AppState {
   // Who asks while a check is running gets the result of that one.
   pollBatches(minimumMs = 0): Promise<string[]> {
     const { store, connections, runs } = this;
-    return this.polling ??= pollAll({ store, models: connections, busy: id => runs.has(id), minimumMs }).finally(() => { this.polling = null; });
+    this.polling ??= pollAll({ store, models: connections, busy: id => runs.has(id), minimumMs }).finally(() => { this.polling = null; });
+    return this.polling;
   }
   private polling: Promise<string[]> | null = null;
 

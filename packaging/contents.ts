@@ -11,7 +11,7 @@ const unknown = { licenseConcluded: 'NOASSERTION', copyrightText: 'NOASSERTION',
 const ours = { supplier: `Organization: ${manifest.author.name}`, copyrightText: 'Copyright (C) 2026 DonislawDev. Licensed under the GNU General Public License version 3.' };
 // Which Node.js is in a package, by the name of the package.
 const buildIn = (name: string): Build => /windows/.test(name) ? 'win-x64.zip' : /macos/.test(name) ? 'darwin-arm64.tar.gz' : 'linux-x64.tar.gz';
-const nodeId = (build: Build) => `SPDXRef-node-${build.replace(/\..*$/, '')}`;
+const nodeId = (build: Build) => `SPDXRef-node-${build.split('.')[0]}`;
 
 export function describeContents(digests: Record<string, string>, created = new Date()) {
   const page = `${manifest.homepage}/releases/tag/v${manifest.version}`, names = Object.keys(digests), builds = [...new Set(names.map(buildIn))];

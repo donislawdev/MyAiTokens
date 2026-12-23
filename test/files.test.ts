@@ -11,13 +11,16 @@ import * as listingModule from '../src/project/listing.ts';
 import * as outlineModule from '../src/project/outline.ts';
 import { allowedPath, rootPath } from '../src/project/paths.ts';
 import { listFiles } from '../src/project/file-list.ts';
+import { FolderSet } from '../src/project/folders.ts';
 import { readSymbol } from '../src/project/outline.ts';
+import { packageReport } from '../src/project/packages.ts';
 import { applyChange, proposeChange, replaceOnce } from '../src/project/proposal.ts';
 import { searchFiles } from '../src/project/search.ts';
 import { Workspace } from '../src/project/workspace.ts';
+import { injectionSigns, isPrivateFile } from '../src/safety.ts';
 import { errorMessage } from '../src/values.ts';
 import { fixture, loosely } from './support/app.ts';
-import { fuzz } from './support/random.ts';
+import { fuzz, type Random } from './support/random.ts';
 
 const { capture, readText } = loosely(commandsModule);
 const { formatSearch } = loosely(listingModule);
@@ -186,6 +189,31 @@ test('search filters by path, adds context, and also finds files that .gitignore
   assert.equal(formatSearch(await searchFiles(workspace, 'absent')), 'No matches in the project.');
 });
 
+test('a line or a path that was made to be slow is read like any other', async t => {
+  const root = await fixture(t), workspace = new Workspace(await rootPath(root)), slow: string[] = [];
+  const quick = (name: string, work: () => unknown) => { const started = performance.now(); work(); if (performance.now() - started > 1000) slow.push(name); };
+  // Rows of the characters that the patterns look for, and at the end something that does not fit. U+2028 ends a line for a pattern only.
+  const row = (random: Random) => `${random.pick(['', 'a', 'const a', 'public ', '# '])}${random.pick([' ', '\t', '. ', '/', '//', '/*', 'a ', '(', '[a]', '::', '=', '\u2028']).repeat(40000)}${random.pick(['!', 'a', '\u2028!', '\n!'])}`;
+  const kinds = ['ts', 'py', 'go', 'rs', 'cs', 'c', 'rb', 'php', 'md', 'css', 'html'];
+  await fuzz(random => {
+    const text = row(random), kind = random.pick(kinds), about = JSON.stringify(text.slice(0, 20));
+    quick(`outline of .${kind} ${about}`, () => outlineText(`a.${kind}`, text));
+    quick(`private file ${about}`, () => isPrivateFile(text));
+    quick(`signs ${about}`, () => injectionSigns(text.replaceAll(/[^]{4900}/g, '$&\n')));
+    quick(`listing ${about}`, () => formatListing(['a.txt'], text));
+    quick(`folder ${about}`, () => { try { new FolderSet(root).locate(`@a${text}`); } catch (error) { assert.match(errorMessage(error), /no added folder/); } });
+  }, 60);
+  assert.deepEqual(slow, []);
+  await fs.writeFile(path.join(root, 'pyproject.toml'), `${'\n'.repeat(100000)}"requests>=2"\n`);
+  const started = performance.now(), [found] = await packageReport({ executable: 'python', args: ['-m', 'pip', 'install', 'requests'] }, root);
+  assert.equal(found.status, 'used'); assert.ok(performance.now() - started < 1000);
+  for (const line of ['//', '/*', '"', "'\\"]) {
+    await fs.writeFile(path.join(root, 'slow.js'), `function slow() {\n${line.repeat(40000)}\u2028\n}\nafter();\n`);
+    const started = performance.now(), found = await readSymbol(workspace, 'slow.js', 'slow');
+    assert.match(found, /lines 1-3 of 4\]/); assert.ok(performance.now() - started < 1000, line);
+  }
+});
+
 test('a search says when the project has more files than it can search', async t => {
   const root = await fixture(t); const workspace = new Workspace(await rootPath(root));
   await fs.writeFile(path.join(root, 'small.txt'), 'needle\n');
@@ -198,7 +226,7 @@ test('a search says when the project has more files than it can search', async t
   result = await searchFiles(workspace, 'needle');
   assert.equal(result.listCapped, false);
   assert.deepEqual(result.matches.map(match => match.path), ['bulk/f1549.txt', 'small.txt']);
-  assert.match(formatSearch({ matches: [], filesSearched: 1500, truncated: false, listCapped: true }), /^No matches in 1500 files\.\n\[The project has more files than could be listed/);
+  assert.match(formatSearch({ matches: [], filesSearched: 1500, truncated: false, listCapped: true, skippedLarge: [], offset: 0 }), /^No matches in 1500 files\.\n\[The project has more files than could be listed/);
   // Without Git the listing stops early. It says so, and the same number of files without that warning is a complete list.
   assert.deepEqual((({ files, capped }) => [files.length, capped])(await listFiles(workspace)), [1601, false]);
   const { files, capped } = await listFiles(workspace, 1500);

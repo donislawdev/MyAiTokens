@@ -1,12 +1,11 @@
 // explore: a cheaper model answers a research question with read-only tools, and only its report enters the conversation.
 // Its requests are priced, reserved, and limited like any other, and appear in the usage ledger under its model.
 import { readOutcome } from '../conversation/outcome.ts';
-import { outputLimit } from '../conversation/thinking.ts';
-import { getPrice, reserveFor } from '../costs/pricing.ts';
+import { getPrice, outputLimit, reserveFor } from '../costs/pricing.ts';
 import type { ModelRequest } from '../providers/contract.ts';
 import { providerOf, smallModel } from '../providers/registry.ts';
 import { withSafety } from '../safety.ts';
-import type { ApiMessage, ContentBlock, ToolInput } from '../types.ts';
+import type { ApiMessage, ContentBlock, ToolInput, ToolUseBlock } from '../types.ts';
 import { errorMessage, isObject, isText } from '../values.ts';
 import { FileReader } from './file-tools.ts';
 import { exploreTools } from './tools.ts';
@@ -17,6 +16,13 @@ const maxSteps = 30, maxTokens = 16000;
 // What it may have read before it has to answer: enough for a large project, and still at the lower price of the small models.
 const maxInput = 90000;
 
+async function answerCall(call: ToolUseBlock, handlers: ToolHandlers, careful: CodeContext['careful']): Promise<ContentBlock> {
+  try {
+    if (!Object.hasOwn(handlers, call.name)) throw new Error(`${call.name} is not available to the explorer.`);
+    const output = String(await handlers[call.name](isObject(call.input) ? call.input : {}, call)).slice(0, 60000);
+    return { type: 'tool_result', tool_use_id: call.id, content: careful.finishResult(output, call, true).text };
+  } catch (error) { return { type: 'tool_result', tool_use_id: call.id, content: errorMessage(error) || 'Failed.', is_error: true }; }
+}
 export async function explore(context: CodeContext, input: ToolInput): Promise<string> {
   if (!isText(input.question) || !input.question.trim() || input.question.length > 4000) throw new Error('Give a question of at most 4,000 characters.');
   const { settings, provider, models, signal, emit, folders, session, requests, careful } = context;
@@ -45,13 +51,7 @@ export async function explore(context: CodeContext, input: ToolInput): Promise<s
     if (!calls.length) return report(problem ? `${text}\n[${problem}]`.trim() : text);
     if (last) return report(`${text}\n[The explorer used all its steps before finishing; this report may be incomplete.]`.trim());
     const results: ContentBlock[] = [];
-    for (const call of calls) {
-      try {
-        if (!Object.hasOwn(handlers, call.name)) throw new Error(`${call.name} is not available to the explorer.`);
-        const output = String(await handlers[call.name](isObject(call.input) ? call.input : {}, call)).slice(0, 60000);
-        results.push({ type: 'tool_result', tool_use_id: call.id, content: careful.finishResult(output, call, true).text });
-      } catch (error) { results.push({ type: 'tool_result', tool_use_id: call.id, content: errorMessage(error) || 'Failed.', is_error: true }); }
-    }
+    for (const call of calls) results.push(await answerCall(call, handlers, careful));
     last = steps >= maxSteps - 1 || inputTokens > maxInput;
     if (last) results.push({ type: 'text', text: 'This is your last step. Write your report now, without calling tools.' });
     messages.push({ role: 'user', content: results });

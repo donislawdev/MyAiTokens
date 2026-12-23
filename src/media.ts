@@ -11,7 +11,7 @@ export const mediaLimits = {
   request: 28e6 // Base64 characters of all binary content in one API request.
 };
 
-const ascii = (bytes: Uint8Array, start: number, text: string) => [...text].every((character, index) => bytes[start + index] === character.charCodeAt(0));
+const ascii = (bytes: Uint8Array, start: number, text: string) => [...text].every((character, index) => bytes[start + index] === character.codePointAt(0));
 
 // Whether the end of the file is missing, as after a download that stopped. The API refuses such a file, and because it stays in the
 // conversation, every later message would be refused with it. Damage inside the file is not noticed here.

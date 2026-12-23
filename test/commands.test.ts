@@ -45,7 +45,7 @@ test('a failed development command is returned as a tool error with its output',
 
 test('command timeout terminates the child and reports a timeout', async t => {
   const root = await fixture(t);
-  const result = await capture(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], root, 150);
+  const result = await capture(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], root, { timeout: 150 });
   assert.equal(result.timedOut, true); assert.notEqual(result.code, 0);
 });
 

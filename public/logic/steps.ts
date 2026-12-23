@@ -4,7 +4,7 @@ import type { ToolInput } from '../../src/types.ts';
 import type { TextKey } from '../texts/index.ts';
 
 type StepKey = Extract<TextKey, `step.${string}`>;
-export interface StepText { icon: IconName; key: StepKey; what: string }
+interface StepText { icon: IconName; key: StepKey; what: string }
 
 const text = (value: unknown) => typeof value === 'string' ? value : '';
 const texts = (value: unknown) => Array.isArray(value) ? value.filter(item => typeof item === 'string') : [];

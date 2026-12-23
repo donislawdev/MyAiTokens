@@ -15,7 +15,7 @@ import type { MessageResult, ModelInfo, Usage } from '../../src/types.ts';
 
 // The same functions with the same arguments, but their results are read loosely (`any`). A test looks deep into stored data, and a
 // value that is missing there fails the assertion that looks at it, so checking each step for undefined would only add noise.
-export type Loose<T> = { [K in keyof T]: T[K] extends (...args: infer A) => unknown ? (...args: A) => any : T[K] };
+type Loose<T> = { [K in keyof T]: T[K] extends (...args: infer A) => unknown ? (...args: A) => any : T[K] };
 // The functions of a module, for tests that call them with only the fields that matter there. Names are still checked, arguments are not.
 export const loosely = <T extends object>(module: T) => module as { [K in keyof T]: T[K] extends (...args: any[]) => unknown ? (...args: any[]) => any : T[K] };
 export const openStore = (folder: string): Loose<Store> => new Store(folder);
@@ -24,7 +24,7 @@ export const openStore = (folder: string): Loose<Store> => new Store(folder);
 const cleanups = new Map<string, (() => unknown)[]>();
 export const beforeCleanup = (root: string, cleanup: () => unknown) => { cleanups.get(root)?.push(cleanup); };
 // The conversations of a test, beside its project and not inside it.
-export const dataOf = (root: string) => `${root}-data`;
+const dataOf = (root: string) => `${root}-data`;
 export async function fixture(t: TestContext): Promise<string> {
   // The app keeps the real path of a project, and the temporary folder can be a link (macOS) or have a short name (Windows).
   const temporary = await fs.realpath(os.tmpdir()), root = await fs.mkdtemp(path.join(temporary, 'my-ai-tokens-test-'));
@@ -49,7 +49,7 @@ export const toolResponse = (name: string, input: any, id = 'tool-1'): any => ({
 export const defaultModel = defaults.model;
 // A model as the API lists it, with its limits changed where a test needs other ones.
 export const listed = (id: string, limits: Partial<ModelInfo> = {}): ModelInfo => ({ ...describeModel(id), ...limits });
-export interface AppFixtureOptions {
+interface AppFixtureOptions {
   count?: (request: any) => Promise<number>;
   // Every handler can be called, also when the app did not ask for it.
   message?: (request: any, auth: RequestAuth, handlers: Required<StreamHandlers>) => Promise<MessageResult>;
@@ -62,7 +62,7 @@ export interface AppFixtureOptions {
   withKey?: boolean;
   safe?: AppOptions['safe'];
 }
-export type TestApp = Awaited<ReturnType<typeof appFixture>>;
+type TestApp = Awaited<ReturnType<typeof appFixture>>;
 // The app with a scripted model: a test pushes the answers it wants into `queue`, each one a response or a function that builds it from
 // the request (an empty queue answers "Answer."), or passes its own `message`. `bodies` holds every request, and `reserves` the allowance on the ledger when each one began.
 // The requests are the app's own (see src/providers/contract.ts), not those of an API: what a provider makes of them is tested in its own file.
@@ -107,7 +107,7 @@ export async function appFixture(t: TestContext, { modelList = [listed(defaultMo
   return { ...app, store: app.store as Loose<Store>, root, base, raw, request, create, run, queue, bodies, reserves, requests: () => bodies.length, state };
 }
 
-export interface StreamEvent { type: string; id?: string; data: any }
+interface StreamEvent { type: string; id?: string; data: any }
 // The complete events in `buffer`, and what is left of it: a chunk can end in the middle of an event.
 function takeEvents(buffer: string): { events: StreamEvent[]; rest: string } {
   const packets = buffer.split('\n\n'), rest = packets.pop() ?? '';

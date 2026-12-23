@@ -91,46 +91,46 @@ export class Workspace {
   // The file is streamed in 64 KB blocks and only the requested lines are kept, so a file of any length can be read in windows
   // (up to maxStreamBytes). A single line is cut at 2,000 characters and never held whole.
   async readLines(relative: string, start?: unknown, end?: unknown): Promise<string> {
-    const filename = await this.resolve(relative);
-    const info = await fs.stat(filename);
+    const filename = await this.resolve(relative), info = await fs.stat(filename);
     if (!info.isFile()) throw new Error('Only text files can be opened.');
     if (info.size > maxStreamBytes) throw new Error(`This file is ${(info.size / 1e6).toFixed(0)} MB, above the ${maxStreamBytes / 1e6} MB limit. Search it with search_files or use a command such as head or tail.`);
-    const label = `${this.prefix}${relative}`;
-    const first = isInteger(start) && start >= 1 ? start : 1;
-    const last = isInteger(end) && end >= first ? Math.min(end, first + 1499) : first + 799;
-    const rows: string[] = []; let size = 0, shown = first - 1, total = 0, full = false, carry = '';
-    const take = (text: string) => {
-      total++;
-      if (total < first || total > last || full) return;
-      const row = `${total}\t${text.length > 2000 ? `${text.slice(0, 2000)}… [line truncated]` : text}`;
-      if (rows.length && size + row.length > 80000) { full = true; return; }
-      rows.push(row); size += row.length + 1; shown = total;
-    };
-    const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-    const handle = await fs.open(filename, 'r');
-    try {
-      const buffer = Buffer.alloc(65536);
-      for (;;) {
-        const { bytesRead } = await handle.read(buffer, 0, buffer.length, null);
-        if (!bytesRead) break;
-        const chunk = buffer.subarray(0, bytesRead);
-        if (chunk.includes(0)) throw new Error('Binary files cannot be opened.');
-        const pieces = decoder.decode(chunk, { stream: true }).split('\n');
-        for (let index = 0; index < pieces.length; index++) {
-          carry += pieces[index];
-          if (carry.length > 4000) carry = carry.slice(0, 4000); // The rest of a very long line is never shown.
-          if (index < pieces.length - 1) { take(carry.endsWith('\r') ? carry.slice(0, -1) : carry); carry = ''; }
-        }
-      }
-      carry += decoder.decode();
-      if (carry !== '') take(carry);
-    } catch (error) {
-      if (error instanceof TypeError) throw notUtf8();
-      throw error;
-    } finally { await handle.close(); }
+    const first = isInteger(start) && start >= 1 ? start : 1, last = isInteger(end) && end >= first ? Math.min(end, first + 1499) : first + 799;
+    const { rows, shown, total } = await numberedLines(filename, first, last), label = `${this.prefix}${relative}`;
     if (!total) return `[${label} is empty]`;
     if (first > total) throw new Error(`start_line ${first} is beyond the end of the file (${total} lines).`);
     const more = shown < total ? `\n[Showing lines ${first}-${shown} of ${total}. Call read_file again with start_line=${shown + 1} to continue.]` : '';
     return `[${label} · lines ${first}-${shown} of ${total}]\n${rows.join('\n')}${more}`;
   }
+}
+// The lines from `first` to `last` with their numbers, as far as they fit, the number of the last one shown, and how many the file has.
+async function numberedLines(filename: string, first: number, last: number): Promise<{ rows: string[]; shown: number; total: number }> {
+  const rows: string[] = [];
+  let size = 0, shown = first - 1, total = 0, full = false;
+  for await (const lines of streamedLines(filename)) for (const line of lines) {
+    total++;
+    if (total < first || total > last || full) continue;
+    const text = line.length > 2000 ? `${line.slice(0, 2000)}… [line truncated]` : line, row = `${total}\t${text}`;
+    if (rows.length && size + row.length > 80000) { full = true; continue; }
+    rows.push(row); size += row.length + 1; shown = total;
+  }
+  return { rows, shown, total };
+}
+// The lines of a file, many at once, because a step of its own for every line of a large file takes seconds.
+async function* streamedLines(filename: string): AsyncGenerator<string[]> {
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }), buffer = Buffer.alloc(65536), handle = await fs.open(filename, 'r');
+  const decode = (chunk?: Uint8Array) => { try { return decoder.decode(chunk, { stream: !!chunk }); } catch { throw notUtf8(); } };
+  let carry = '';
+  try {
+    for (;;) {
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, null);
+      if (!bytesRead) break;
+      const chunk = buffer.subarray(0, bytesRead);
+      if (chunk.includes(0)) throw new Error('Binary files cannot be opened.');
+      const lines = (carry + decode(chunk)).split('\n');
+      carry = (lines.pop() ?? '').slice(0, 4000); // The rest of a very long line is never shown.
+      yield lines.map(line => line.endsWith('\r') ? line.slice(0, -1) : line);
+    }
+    carry += decode();
+    if (carry) yield [carry];
+  } finally { await handle.close(); }
 }

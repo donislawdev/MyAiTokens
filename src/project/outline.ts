@@ -2,6 +2,8 @@
 import type { Workspace } from './workspace.ts';
 
 const maxParseBytes = 8e6; // These functions read a file whole.
+// A longer line was made by a program, and one made to be slow would keep the patterns below busy for hours.
+const maxLine = 1000;
 
 // Lines that start a function, class, type, or heading, per kind of file. A simple pattern match, not a parser:
 // cheap, and good enough to know where to read.
@@ -21,36 +23,43 @@ const outlinePatterns: [RegExp, RegExp[]][] = [
   [/\.(html?|vue|svelte)$/i, [/^\s*<(script|style|template|header|main|nav|section|footer|form|dialog)\b/, /^\s*(export\s+)?(async\s+)?function\s+\w/]]
 ];
 const notDeclarations = /^\s*(if|for|while|switch|catch|return|else|do|try|with|await|new|typeof|delete|throw|case|elif|except)\b/;
+const markdownFile = /\.(md|markdown|mdx)$/i;
 // Where a declaration that starts at line `start` (1-based) ends. Markdown: at the next heading of the same or a higher level.
 // Python and Ruby-like files: where the indentation returns. Everything else: where its braces balance again.
-export function symbolEnd(name: string, lines: string[], start: number): number {
-  const first = lines[start - 1];
-  if (/\.(md|markdown|mdx)$/i.test(name)) {
-    const depth = (line: string) => line.match(/^#+/)?.[0].length ?? 0, level = depth(first);
-    for (let index = start; index < lines.length; index++) if (/^#{1,6}\s/.test(lines[index]) && depth(lines[index]) <= level) return index;
-    return lines.length;
+function symbolEnd(name: string, lines: string[], start: number): number {
+  if (markdownFile.test(name)) return sectionEnd(lines, start);
+  return /\.(pyi?)$/i.test(name) ? indentedEnd(lines, start) : bracesEnd(lines, start, /\.rb$/i.test(name));
+}
+function sectionEnd(lines: string[], start: number): number {
+  const level = (line: string) => /^#{1,6}(?=\s)/.exec(line)?.[0].length ?? Infinity, own = level(lines[start - 1]);
+  const next = lines.findIndex((line, index) => index >= start && level(line) <= own);
+  return next < 0 ? lines.length : next;
+}
+const indentOf = (line: string) => (/^\s*/.exec(line)?.[0] ?? '').replaceAll('\t', '    ').length;
+function indentedEnd(lines: string[], start: number): number {
+  const own = indentOf(lines[start - 1]);
+  let last = start;
+  for (let index = start; index < lines.length; index++) {
+    const line = lines[index];
+    if (!line.trim()) continue;
+    if (indentOf(line) <= own && !/^\s*[)\]}]/.test(line)) break;
+    last = index + 1;
   }
-  const indent = (line: string) => (line.match(/^\s*/)?.[0] ?? '').replace(/\t/g, '    ').length;
-  if (/\.(pyi?)$/i.test(name)) {
-    let last = start;
-    for (let index = start; index < lines.length; index++) {
-      if (!lines[index].trim()) continue;
-      if (indent(lines[index]) <= indent(first) && !/^\s*[)\]}]/.test(lines[index])) break;
-      last = index + 1;
-    }
-    return last;
-  }
-  // Strings and comments are removed before counting, roughly, so a brace inside them does not count.
+  return last;
+}
+// Strings and comments are removed, roughly, so a brace inside them does not count.
+const codeOf = (line: string) => line.length > maxLine ? line : line.replace(/\\./g, '').replace(/(['"`])(?:(?!\1).)*\1/g, '').replace(/\/\/[^]*/, '').replace(/\/\*.*?\*\//g, '');
+function bracesEnd(lines: string[], start: number, ruby: boolean): number {
+  const own = indentOf(lines[start - 1]);
   let depth = 0, opened = false;
   for (let index = start - 1; index < lines.length; index++) {
-    const code = lines[index].replace(/\\./g, '').replace(/(['"`])(?:(?!\1).)*\1/g, '').replace(/\/\/.*$/, '').replace(/\/\*.*?\*\//g, '');
+    const code = codeOf(lines[index]);
     for (const char of code) {
       if (char === '{') { depth++; opened = true; } else if (char === '}') depth--;
     }
-    if (opened && depth <= 0) return index + 1;
     // A declaration without a body (const x = () => y;, a type alias) ends at its semicolon.
-    if (!opened && /;\s*$/.test(code)) return index + 1;
-    if (/\.rb$/i.test(name) && index >= start && /^\s*end\b/.test(lines[index]) && indent(lines[index]) <= indent(first)) return index + 1;
+    if (opened ? depth <= 0 : code.trimEnd().endsWith(';')) return index + 1;
+    if (ruby && index >= start && /^\s*end\b/.test(lines[index]) && indentOf(lines[index]) <= own) return index + 1;
   }
   return Math.min(lines.length, start + 200);
 }
@@ -70,11 +79,11 @@ export function projectMap(files: string[], limit = 6000): { text: string; cut: 
       node.dirs.set(part, next);
       node = next; node.total++;
     }
-    node.files.push(parts[parts.length - 1]);
+    node.files.push(parts.at(-1)!);
   }
   const kinds = (names: string[]) => {
     const counts = new Map<string, number>();
-    for (const name of names) { const ext = (name.match(/\.[^.]+$/) || ['(none)'])[0]; counts.set(ext, (counts.get(ext) || 0) + 1); }
+    for (const name of names) { const ext = /\.[^.]+$/.exec(name)?.[0] ?? '(none)'; counts.set(ext, (counts.get(ext) || 0) + 1); }
     return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([ext, count]) => `${ext} ×${count}`).join(', ');
   };
   let out: string[] = [], size = 0, cut = false;
@@ -103,7 +112,7 @@ export function outlineText(name: string, text: string): { rows: string[]; total
   for (let index = 0; index < lines.length && rows.length < 400; index++) {
     const line = lines[index];
     if (/^\s*(```|~~~)/.test(line)) fenced = !fenced; // Code blocks in Markdown are not headings.
-    if (fenced || !line.trim() || notDeclarations.test(line) || !patterns.some(pattern => pattern.test(line))) continue;
+    if (fenced || line.length > maxLine || !line.trim() || notDeclarations.test(line) || !patterns.some(pattern => pattern.test(line))) continue;
     rows.push(`${index + 1}\t${line.trimEnd().slice(0, 160)}`);
   }
   return { rows, total: lines.length };
@@ -126,14 +135,14 @@ export async function readSymbol(workspace: Workspace, relative: string, name: u
   const result = outlineText(relative, text);
   if (!result) throw new Error('read_symbol works on the same kinds of files as file_outline. Use read_file with a line range instead.');
   const lines = text.split(/\r?\n/), wanted = name.trim();
-  const escaped = wanted.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const word = new RegExp(`(^|[^\\w$])${escaped}([^\\w$]|$)`, /\.(md|markdown|mdx)$/i.test(relative) ? 'i' : '');
+  const escaped = RegExp.escape(wanted);
+  const word = new RegExp(String.raw`(^|[^\w$])${escaped}([^\w$]|$)`, markdownFile.test(relative) ? 'i' : '');
   const found = result.rows.map(row => Number(row.split('\t')[0])).filter(line => word.test(lines[line - 1]));
   if (!found.length) throw new Error(`No function, class, or heading named "${wanted}" in ${workspace.prefix}${relative}. Use file_outline to see what it contains.`);
   const start = found[0], end = symbolEnd(relative, lines, start);
   let from = start;
   // Comments, docblocks, decorators, and attributes directly above belong to it.
-  while (from > 1 && start - from < 30 && /^\s*(\/\/|\/\*|\*|@|\[|#(?!#)|""")/.test(lines[from - 2]) && !/\.(md|markdown|mdx)$/i.test(relative)) from--;
+  while (from > 1 && start - from < 30 && /^\s*(\/\/|\/\*|\*|@|\[|#(?!#)|""")/.test(lines[from - 2]) && !markdownFile.test(relative)) from--;
   const shown = await workspace.readLines(relative, from, Math.min(end, from + 1499));
   const others = found.slice(1, 6);
   return `${shown}${end > from + 1499 ? `\n[${wanted} continues to line ${end}. Read the rest with read_file.]` : ''}${others.length ? `\n[Other declarations matching "${wanted}" start at line${others.length === 1 ? '' : 's'} ${others.join(', ')}.]` : ''}`;

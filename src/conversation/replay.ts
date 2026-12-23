@@ -44,7 +44,7 @@ function leaveOutMedia(history: HistoryMessage[], model: ModelInfo): number {
   return count;
 }
 
-export interface StartOptions { provider: Provider; model: ModelInfo; shorten: boolean }
+interface StartOptions { provider: Provider; model: ModelInfo; shorten: boolean }
 // `next` is a message that is not saved yet. `leftOut` counts the images and PDFs that the model cannot read.
 export function startingHistory(store: Pick<Store, 'messages' | 'compaction' | 'blob'>, sessionId: string, { provider, model, shorten }: StartOptions, next?: ContentBlock[]): { history: HistoryMessage[]; leftOut: number } {
   const bound = provider.reasoningScope === 'conversation';

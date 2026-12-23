@@ -40,7 +40,7 @@ export function fold(key: string, title: (Node | string)[], body: () => Node, { 
   return node;
 }
 
-export interface Tab<T extends string> { value: T; label: string; count?: number }
+interface Tab<T extends string> { value: T; label: string; count?: number }
 export function tabs<T extends string>(name: string, list: Tab<T>[], value: T, onpick: (value: T) => void, { panel = '', class: extra = 'tabs', icons = {} as Partial<Record<T, IconName>>, vertical = false } = {}): HTMLElement {
   const nodes = list.map(tab => {
     const picture = icons[tab.value];

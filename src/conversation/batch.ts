@@ -3,15 +3,15 @@
 // reads the results when they are ready, and one report is added to the conversation.
 //
 // Batch requests have no tools and no conversation history, so each one only contains the instruction and one file's content.
-import { getPrice, calculateCost, reserveCost } from '../costs/pricing.ts';
+import { calculateCost, getPrice, outputLimit, reserveCost } from '../costs/pricing.ts';
 import { guardMessage, money } from '../costs/budget.ts';
 import { readOutcome } from './outcome.ts';
-import { outputLimit, sessionSettings } from './thinking.ts';
+import { sessionSettings } from './thinking.ts';
 import { listFiles } from '../project/file-list.ts';
 import { Workspace } from '../project/workspace.ts';
 import { gitChanges } from '../project/git.ts';
 import { withSafety } from '../safety.ts';
-import { errorMessage, errorStatus, isInteger, isText } from '../values.ts';
+import { chunks, errorMessage, errorStatus, isInteger, isText } from '../values.ts';
 import type { BatchRequest, ModelAccess } from '../providers/contract.ts';
 import { findProvider, providerOf } from '../providers/registry.ts';
 import type { BatchPreview, ChangedFile } from '../page-data.ts';
@@ -20,14 +20,14 @@ import type { Store } from '../data/store.ts';
 
 interface ReviewItem { path: string; kind: BatchFile['kind']; text: string }
 interface Skipped { path: string; reason: string }
-export interface BatchScope { mode?: unknown; filter?: unknown }
+interface BatchScope { mode?: unknown; filter?: unknown }
 
 // How the lower price is called on the screen: "half price", "80% of the normal price".
 const rateText = (rate: number) => rate === 0.5 ? 'half price' : `${Math.round(rate * 100)}% of the normal price`;
 // A batch can cover a whole project: up to 3,000 files. The conversation only gets a digest of the results when there are more than
 // digestFiles of them; every review is kept in full and read on demand with read_batch_report.
-export const batchLimits = { files: 3000, fileChars: 120000, totalChars: 80e6, maxTokens: 8000, readBytes: 2e6, digestFiles: 30, digestChars: 60000, digestLines: 150, savedChars: 20000 };
-export const severities = ['critical', 'high', 'medium', 'low', 'none'];
+const batchLimits = { files: 3000, fileChars: 120000, totalChars: 80e6, maxTokens: 8000, readBytes: 2e6, digestFiles: 30, digestChars: 60000, digestLines: 150, savedChars: 20000 };
+const severities = ['critical', 'high', 'medium', 'low', 'none'];
 const severityRank = (severity: string) => { const index = severities.indexOf(severity); return index < 0 ? 2.5 : index; }; // Unrated reviews sort after medium.
 // What a whole-project review leaves out: lock files, minified and generated bundles, images, archives, fonts, binaries, databases.
 const notReviewed = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|composer\.lock|Cargo\.lock|poetry\.lock|Pipfile\.lock|go\.sum|bun\.lockb?)$|\.min\.(js|css)$|\.(map|lock|png|jpe?g|gif|webp|ico|svg|pdf|zip|gz|tgz|tar|7z|rar|woff2?|ttf|otf|eot|mp[34]|mov|avi|wasm|exe|dll|so|dylib|class|jar|pyc|sqlite3?|db|bin|dat)$/i;
@@ -39,63 +39,83 @@ export function parseSeverity(text: string): { severity: string; summary: string
 
 const clipText = (text: string) => text.length > batchLimits.fileChars ? `${text.slice(0, batchLimits.fileChars)}\n[Truncated after ${batchLimits.fileChars.toLocaleString('en-US')} characters.]` : text;
 
-// What to review: the changed files of the project (their diffs; new files in full), or the text files whose path contains a given string.
-export async function gatherItems(session: Pick<Session, 'repo'>, scope: BatchScope = {}): Promise<{ items: ReviewItem[]; skipped: Skipped[] }> {
-  const workspace = new Workspace(session.repo);
-  const items: ReviewItem[] = [], skipped: Skipped[] = [];
-  let total = 0;
-  const add = (path: string, kind: BatchFile['kind'], text: string) => {
-    if (items.length >= batchLimits.files) { skipped.push({ path, reason: `more than ${batchLimits.files} files` }); return; }
-    if (total + text.length > batchLimits.totalChars) { skipped.push({ path, reason: 'too much text in total' }); return; }
-    total += text.length; items.push({ path, kind, text: clipText(text) });
-  };
-  if (scope.mode === 'changed') {
-    const { files, diffOf } = await gitChanges(session.repo), wanted: ChangedFile[] = [];
-    for (const file of files) {
-      if (file.sensitive) skipped.push({ path: file.path, reason: 'looks like a secret file' });
-      else if (file.status.includes('D')) skipped.push({ path: file.path, reason: 'deleted' });
-      else wanted.push(file);
-    }
-    // Git is started once for each file, so a few of them run at the same time.
-    const textOf = (file: ChangedFile) => file.status === '??' ? workspace.read(file.path) : diffOf(file);
-    for (let start = 0; start < wanted.length; start += 6) {
-      const chunk = wanted.slice(start, start + 6), texts = await Promise.allSettled(chunk.map(textOf));
-      texts.forEach((text, index) => {
-        const { path, status } = chunk[index];
-        if (text.status === 'rejected') skipped.push({ path, reason: errorMessage(text.reason) });
-        else if (text.value.trim() || status === '??') add(path, status === '??' ? 'new file' : 'diff', text.value);
-      });
-    }
-  } else if (scope.mode === 'filter' || scope.mode === 'all') {
-    const { files, capped } = await listFiles(workspace);
-    if (capped) skipped.push({ path: 'more files', reason: `only the first ${files.length.toLocaleString('en-US')} files of the project could be listed` });
-    let wanted: string[];
-    if (scope.mode === 'filter') {
-      const needle = typeof scope.filter === 'string' ? scope.filter.trim().toLowerCase().replace(/\\/g, '/') : '';
-      if (needle.length < 2 || needle.length > 200) throw new Error('Enter at least two characters of the path to review, for example src/ or .ts.');
-      wanted = files.filter(file => file.toLowerCase().includes(needle));
-    } else {
-      let left = 0;
-      wanted = files.filter(file => { if (notReviewed.test(file)) { left++; return false; } return true; });
-      if (left) skipped.push({ path: `${left} file${left === 1 ? '' : 's'}`, reason: 'lock files, minified or generated bundles, images, archives, and binaries are not reviewed' });
-    }
-    // Files are read a few at a time; reading stops as soon as the limits are reached.
-    for (let start = 0; start < wanted.length; start += 16) {
-      if (items.length >= batchLimits.files || total >= batchLimits.totalChars) {
-        const rest = wanted.length - start;
-        skipped.push({ path: `${rest} more file${rest === 1 ? '' : 's'}`, reason: items.length >= batchLimits.files ? `more than ${batchLimits.files} files` : 'too much text in total' });
-        break;
-      }
-      const chunk = wanted.slice(start, start + 16);
-      const texts = await Promise.all(chunk.map(file => workspace.read(file, true, batchLimits.readBytes).catch(() => null)));
-      chunk.forEach((file, index) => { const text = texts[index]; if (text === null) skipped.push({ path: file, reason: 'not a text file the model may read' }); else add(file, 'file', text); });
-    }
-  } else throw new Error('Choose what to review: the changed files, the whole project, or files by path.');
-  if (!items.length) throw new Error(skipped.length ? 'There is nothing to review: every matching file was skipped.' : 'There is nothing to review: no changed files, or no file matches.');
-  return { items, skipped };
+// What is collected for a review, up to its limits, and what is left out, each with the reason.
+class Basket {
+  readonly items: ReviewItem[] = [];
+  readonly skipped: Skipped[] = [];
+  private total = 0;
+  // Why a text of this size does not fit any more, or null.
+  full(size = 0): string | null {
+    if (this.items.length >= batchLimits.files) return `more than ${batchLimits.files} files`;
+    return this.total + size > batchLimits.totalChars ? 'too much text in total' : null;
+  }
+  skip(path: string, reason: string) { this.skipped.push({ path, reason }); }
+  add(path: string, kind: BatchFile['kind'], text: string) {
+    const reason = this.full(text.length);
+    if (reason) { this.skip(path, reason); return; }
+    this.total += text.length; this.items.push({ path, kind, text: clipText(text) });
+  }
 }
 
-export function buildRequests(items: ReviewItem[], { model, maxTokens, system, instruction }: { model: string; maxTokens: number; system: string; instruction: string }): BatchRequest[] {
+// The changed files of the project: their diffs, and new files in full.
+async function addChanges(basket: Basket, workspace: Workspace) {
+  const { files, diffOf } = await gitChanges(workspace.root), wanted: ChangedFile[] = [];
+  for (const file of files) {
+    if (file.sensitive) basket.skip(file.path, 'looks like a secret file');
+    else if (file.status.includes('D')) basket.skip(file.path, 'deleted');
+    else wanted.push(file);
+  }
+  const isNew = ({ status }: ChangedFile) => status === '??';
+  for (const chunk of chunks(wanted, 6)) {
+    const texts = await Promise.allSettled(chunk.map(file => isNew(file) ? workspace.read(file.path) : diffOf(file)));
+    texts.forEach((text, index) => {
+      const file = chunk[index];
+      if (text.status === 'rejected') basket.skip(file.path, errorMessage(text.reason));
+      else if (isNew(file)) basket.add(file.path, 'new file', text.value);
+      else if (text.value.trim()) basket.add(file.path, 'diff', text.value);
+    });
+  }
+}
+
+// The files whose path contains the given text, or everything that a person would write.
+function chooseFiles(basket: Basket, files: string[], { mode, filter }: BatchScope): string[] {
+  if (mode === 'all') {
+    const wanted = files.filter(file => !notReviewed.test(file)), left = files.length - wanted.length;
+    if (left) basket.skip(`${left} file${left === 1 ? '' : 's'}`, 'lock files, minified or generated bundles, images, archives, and binaries are not reviewed');
+    return wanted;
+  }
+  const needle = isText(filter) ? filter.trim().toLowerCase().replaceAll('\\', '/') : '';
+  if (needle.length < 2 || needle.length > 200) throw new Error('Enter at least two characters of the path to review, for example src/ or .ts.');
+  return files.filter(file => file.toLowerCase().includes(needle));
+}
+async function addFiles(basket: Basket, workspace: Workspace, scope: BatchScope) {
+  const { files, capped } = await listFiles(workspace);
+  if (capped) basket.skip('more files', `only the first ${files.length.toLocaleString('en-US')} files of the project could be listed`);
+  const wanted = chooseFiles(basket, files, scope);
+  let left = wanted.length;
+  // Reading stops as soon as the limits are reached.
+  for (const chunk of chunks(wanted, 16)) {
+    const reason = basket.full(1);
+    if (reason) { basket.skip(`${left} more file${left === 1 ? '' : 's'}`, reason); return; }
+    const texts = await Promise.all(chunk.map(file => workspace.read(file, true, batchLimits.readBytes).catch(() => null)));
+    chunk.forEach((file, index) => {
+      const text = texts[index];
+      if (text === null) basket.skip(file, 'not a text file the model may read'); else basket.add(file, 'file', text);
+    });
+    left -= chunk.length;
+  }
+}
+
+async function gatherItems(session: Pick<Session, 'repo'>, scope: BatchScope = {}): Promise<Pick<Basket, 'items' | 'skipped'>> {
+  const workspace = new Workspace(session.repo), basket = new Basket(), { mode } = scope;
+  if (mode === 'changed') await addChanges(basket, workspace);
+  else if (mode === 'filter' || mode === 'all') await addFiles(basket, workspace, scope);
+  else throw new Error('Choose what to review: the changed files, the whole project, or files by path.');
+  if (!basket.items.length) throw new Error(basket.skipped.length ? 'There is nothing to review: every matching file was skipped.' : 'There is nothing to review: no changed files, or no file matches.');
+  return basket;
+}
+
+function buildRequests(items: ReviewItem[], { model, maxTokens, system, instruction }: { model: string; maxTokens: number; system: string; instruction: string }): BatchRequest[] {
   const label = { diff: 'Changes to review (git diff against the last commit):', 'new file': 'New file to review:', file: 'File to review:' };
   return items.map((item, index) => ({
     id: `f${index}`,
@@ -105,7 +125,7 @@ export function buildRequests(items: ReviewItem[], { model, maxTokens, system, i
 }
 
 // Everything a batch needs before anything is sent: the files, the requests, and what it will probably cost.
-export interface BatchInput { store: Store; session: Session; models: Pick<ModelAccess, 'describe'>; instruction: unknown; scope?: BatchScope }
+interface BatchInput { store: Store; session: Session; models: Pick<ModelAccess, 'describe'>; instruction: unknown; scope?: BatchScope }
 async function prepareBatch({ store, session, models, instruction, scope }: BatchInput) {
   if (session.mode !== 'code') throw new Error('Batch review works in Code conversations.');
   if (typeof instruction !== 'string' || !instruction.trim() || instruction.length > 4000) throw new Error('Write what to check, in 1–4,000 characters.');
@@ -153,7 +173,7 @@ export async function submitBatch(input: BatchInput & { models: Pick<ModelAccess
 
 // A report for a large project: the most serious reviews in full (within a size limit), the rest as one line each, and a count of files
 // without findings. This is what keeps hundreds of reviews readable in one conversation.
-export function digestReport(entries: BatchEntry[], batchId: string): string[] {
+function digestReport(entries: BatchEntry[], batchId: string): string[] {
   const counts: Record<string, number> = {};
   for (const entry of entries) counts[entry.severity] = (counts[entry.severity] || 0) + 1;
   const ranked = entries.filter(entry => entry.ok && entry.severity !== 'none').sort((a, b) => severityRank(a.severity) - severityRank(b.severity) || a.path.localeCompare(b.path));

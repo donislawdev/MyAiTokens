@@ -1,17 +1,15 @@
-// Versions that are written down by hand, where Dependabot does not look. Runs once a week, in .github/workflows/weekly.yml.
+// What is written down by hand and becomes old where Dependabot does not look. Runs once a week, in .github/workflows/weekly.yml.
 //   node .github/scripts/outdated.ts
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import runtime from '../../packaging/runtime.json' with { type: 'json' };
+import { providers } from '../../src/providers/registry.ts';
 import { errorMessage } from '../../src/values.ts';
 
-export interface NodeRelease { version: string; date: string; security: boolean }
-export interface Tool { name: string; repository: string; file: string; pattern: RegExp }
-// WiX is missing here on purpose: packaging/windows.ts says why it stays at its version.
-export const tools: Tool[] = [
-  { name: 'actionlint', repository: 'rhysd/actionlint', file: '.github/workflows/lint.yml', pattern: /actionlint@v([\d.]+)/ },
-  { name: 'Semgrep', repository: 'semgrep/semgrep', file: '.github/workflows/security.yml', pattern: /semgrep:([\d.]+)@sha256/ }
-];
+interface NodeRelease { version: string; date: string; security: boolean }
+interface Release { tag_name: string; published_at: string; prerelease: boolean }
+// packaging/windows.ts says why WiX stays within version 5. A correction of that version would still be welcome.
+export const wix = { repository: 'wixtoolset/wix', major: 5, files: ['packaging/windows.ts', '.github/workflows/ci.yml', '.github/workflows/release.yml', '.github/workflows/verify-release.yml'], pattern: /(?:wixVersion = '|wix --version )(\d+\.\d+\.\d+)/ };
 const numbers = (version: string) => version.replace(/^v/, '').split('.').map(Number);
 export function isNewer(one: string, other: string): boolean {
   const a = numbers(one), b = numbers(other), at = a.findIndex((part, index) => part !== b[index]);
@@ -26,10 +24,25 @@ export function missedUpdates(used: string, releases: NodeRelease[]): { security
   const names = (security: boolean) => newer.filter(release => release.security === security).map(({ version, date }) => `${version} of ${date}`);
   return { security: names(true), other: names(false) };
 }
-export function pinned({ name, pattern }: Tool, text: string): string {
-  const found = pattern.exec(text)?.[1];
-  if (!found) throw new Error(`The version of ${name} is not where it should be.`);
-  return found;
+// The version that all of these texts agree on.
+export function pinned(pattern: RegExp, texts: string[]): string {
+  const found = new Set(texts.map(text => pattern.exec(text)?.[1])), [version] = found;
+  if (found.size !== 1 || !version) throw new Error(`These places should say the same version: ${[...found].map(item => item ?? 'none').join(', ')}.`);
+  return version;
+}
+// A stolen or broken release is usually found within days, so nobody has to hurry.
+const week = 7 * 86400000;
+export function newestWithin(major: number, releases: Release[], now = Date.now()): string {
+  const settled = releases.filter(({ tag_name: tag, prerelease, published_at: date }) => !prerelease && numbers(tag)[0] === major && now - Date.parse(date) > week).map(release => release.tag_name);
+  if (!settled.length) throw new Error(`No release of version ${major} was found.`);
+  return settled.reduce((best, tag) => isNewer(tag, best) ? tag : best, settled[0]);
+}
+// The app counts with the prices that it has inside, and a limit is worth nothing with an old one.
+export function oldPrices(now = Date.now(), list: { company: string; checked: string; pricingPage: string }[] = [...providers], days = 60): string[] {
+  // A date that cannot be read is not a recent one.
+  const recent = (checked: string) => now - Date.parse(checked) <= days * 86400000;
+  return list.filter(({ checked }) => !recent(checked))
+    .map(({ company, checked, pricingPage }) => `The models and prices of ${company} were compared with the official page on ${checked}, more than ${days} days ago: ${pricingPage}`);
 }
 
 async function read<T>(url: string, headers: Record<string, string> = {}): Promise<T> {
@@ -40,20 +53,18 @@ async function read<T>(url: string, headers: Record<string, string> = {}): Promi
 async function checkNode(): Promise<string[]> {
   const { security, other } = missedUpdates(runtime.version, await read<NodeRelease[]>('https://nodejs.org/dist/index.json'));
   if (other.length) console.log(`Node.js ${runtime.version} in the packages: newer without security fixes are ${other.join(', ')}.`);
-  return security.length ? [`Node.js ${runtime.version} in the Windows packages misses security fixes: ${security.join(', ')}. Change packaging/runtime.json and make a release.`] : [];
+  return security.length ? [`Node.js ${runtime.version} in the packages misses security fixes: ${security.join(', ')}. Change packaging/runtime.json and make a release.`] : [];
 }
-async function checkTool(tool: Tool): Promise<string[]> {
-  const used = pinned(tool, readFileSync(path.join(import.meta.dirname, '..', '..', tool.file), 'utf8'));
-  const token = process.env.GH_TOKEN, { tag_name: newest, published_at: date } = await read<{ tag_name: string; published_at: string }>(`https://api.github.com/repos/${tool.repository}/releases/latest`, token ? { authorization: `Bearer ${token}` } : {});
-  // A stolen or broken release is usually found within days, so nobody has to hurry.
-  const isSettled = Date.now() - Date.parse(date) > 7 * 86400000;
-  return isNewer(newest, used) && isSettled ? [`${tool.name} ${used} in ${tool.file} is old. The newest is ${newest} of ${date.slice(0, 10)}.`] : [];
+async function checkWix(): Promise<string[]> {
+  const used = pinned(wix.pattern, wix.files.map(file => readFileSync(path.join(import.meta.dirname, '..', '..', file), 'utf8'))), token = process.env.GH_TOKEN;
+  const newest = newestWithin(wix.major, await read<Release[]>(`https://api.github.com/repos/${wix.repository}/releases?per_page=100`, token ? { authorization: `Bearer ${token}` } : {}));
+  return isNewer(newest, used) ? [`WiX ${used} is old, ${newest} is there. It is written in ${wix.files.join(', ')}.`] : [];
 }
 
 if (import.meta.main) {
-  const answers = await Promise.allSettled([checkNode(), ...tools.map(checkTool)]);
-  const problems = answers.flatMap(answer => answer.status === 'fulfilled' ? answer.value : [errorMessage(answer.reason)]);
+  const answers = await Promise.allSettled([checkNode(), checkWix()]);
+  const problems = [...answers.flatMap(answer => answer.status === 'fulfilled' ? answer.value : [errorMessage(answer.reason)]), ...oldPrices()];
   for (const problem of problems) console.log(problem);
-  if (!problems.length) console.log('Everything that is pinned by hand is up to date.');
+  if (!problems.length) console.log('Everything that is written down by hand is up to date.');
   process.exitCode = problems.length ? 1 : 0;
 }

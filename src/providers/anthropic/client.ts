@@ -16,7 +16,7 @@ const api: ApiDescription = {
     { method: 'POST', path: '/messages' },
     { method: 'POST', path: '/messages/count_tokens' },
     { method: 'POST', path: '/messages/batches' },
-    { method: 'GET', path: /^\/messages\/batches\/[A-Za-z0-9_]{1,100}(\/results)?$/ }
+    { method: 'GET', path: /^\/messages\/batches\/\w{1,100}(\/results)?$/ }
   ],
   headers({ key, workspace }, body) {
     const betas = isObject(body) ? betasFor(body as Partial<MessageBody>) : [];
@@ -38,14 +38,14 @@ const stopReasons: Record<string, StopReason> = {
 };
 // How an answer ended, and what follows from it. A refusal reports its tokens whether or not they are billed, so that has to be worked
 // out: a refusal before any output is free in these categories, and in a category without a name.
-const freeCategories = ['cyber', 'cryptanalysis', 'general_harms'];
+const freeCategories = new Set<unknown>([undefined, null, 'cyber', 'cryptanalysis', 'general_harms']);
 interface Ending { stop_reason?: unknown; stop_details?: unknown }
 function ending({ stop_reason, stop_details }: Ending, content: ContentBlock[], usage: Usage): Pick<MessageResult, 'stop_reason' | 'refusal' | 'cost'> {
   const reason = typeof stop_reason === 'string' && Object.hasOwn(stopReasons, stop_reason) ? stopReasons[stop_reason] : null;
   if (reason !== 'refusal') return { stop_reason: reason };
   const { category, explanation } = isObject(stop_details) ? stop_details : {};
   const refusal: Refusal = { ...(typeof explanation === 'string' && explanation ? { explanation } : {}), ...(category === 'reasoning_extraction' ? { rephrase: true } : {}) };
-  const free = !content.length && !usage.output_tokens && (category === undefined || category === null || freeCategories.includes(String(category)));
+  const free = !content.length && !usage.output_tokens && freeCategories.has(category);
   return { stop_reason: reason, refusal, ...(free ? { cost: 0 } : {}) };
 }
 

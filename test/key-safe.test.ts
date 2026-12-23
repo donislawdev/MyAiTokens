@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { promises as fs, readdirSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { linuxSafe, macSafe, NoSafe, windowsSafe, type KeySafe } from '../src/data/key-safe.ts';
+import { linuxSafe, macSafe, NoSafe, windowsSafe, type KeySafe } from '../src/server/key-safe.ts';
+import { windowsPowerShell } from '../src/project/programs.ts';
 import { providers } from '../src/providers/registry.ts';
 import { Connections } from '../src/server/connection.ts';
 import { SavedKeys } from '../src/server/saved-keys.ts';
@@ -123,6 +124,9 @@ test('Windows encrypts the keys, and a damaged file is reported', { skip: proces
     const other = path.join(folder, String(index)); await fs.mkdir(other); await fs.writeFile(path.join(other, 'keys.dat'), text);
     await assert.rejects(windowsSafe(other).read(), error => error instanceof Error && !(error instanceof NoSafe) && !error.message.includes('stolen'), text.slice(0, 20));
   }));
+  // Modules that somebody installed are not even looked at: one of them could have the name of a command that gets the keys.
+  const [program, args] = windowsPowerShell('"$env:PSModulePath|$((Get-Command ConvertTo-SecureString).Module.ModuleBase)|$PSHOME"'), [searched, used, home] = execFileSync(program, args, { encoding: 'utf8' }).trim().toLowerCase().split('|');
+  assert.equal(searched, `${home}\\modules`); assert.ok(used.startsWith(home), used);
 });
 test('the Keychain keeps the keys', { skip: process.platform !== 'darwin' && 'only on macOS' }, async t => {
   // One of its own, so the test never sees the keychain of the person who runs it.

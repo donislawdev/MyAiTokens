@@ -10,12 +10,13 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import manifest from '../package.json' with { type: 'json' };
+import { findProgram } from '../src/project/programs.ts';
 import { errorMessage } from '../src/values.ts';
 import { nameOf } from './files.ts';
 
 const root = path.join(import.meta.dirname, '..');
 export const repository = manifest.homepage.replace('https://github.com/', ''), tag = `v${manifest.version}`;
-export const statementType = 'https://spdx.dev/Document/v2.3';
+const statementType = 'https://spdx.dev/Document/v2.3';
 // The names that start with "verify" are only for checking a download, and GitHub lists the files of a release by their names.
 export const releaseFiles = (version: string) => ({
   msi: nameOf('windows-x64.msi', version), zip: nameOf('windows-x64.zip', version), macos: nameOf('macos-arm64.tar.gz', version), linux: nameOf('linux-x64.tar.gz', version),
@@ -24,7 +25,7 @@ export const releaseFiles = (version: string) => ({
 export const files = releaseFiles(manifest.version);
 export const packages = [files.msi, files.zip, files.macos, files.linux];
 
-export const gh = (...args: string[]) => execFileSync('gh', args, { encoding: 'utf8', env: { ...process.env, GH_REPO: repository }, stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 5e7 });
+export const gh = (...args: string[]) => execFileSync(findProgram('gh'), args, { encoding: 'utf8', env: { ...process.env, GH_REPO: repository }, stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 5e7 });
 export const digestOf = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex');
 export const refuse = (problems: string[]) => { if (problems.length) throw new Error(problems.join('\n')); };
 
@@ -78,7 +79,7 @@ async function checkRuns() {
 
 // --- The page of the release ---
 interface Asset { name: string; digest?: string | null }
-export interface ReleasePage { isDraft: boolean; assets: Asset[] }
+interface ReleasePage { isDraft: boolean; assets: Asset[] }
 export function readPage(): ReleasePage | null {
   // "Not found" and "no connection" look the same to a program that asks for one release, so this asks for the list.
   const known = JSON.parse(gh('release', 'list', '--limit', '200', '--json', 'tagName')) as { tagName: string }[];
@@ -162,7 +163,7 @@ const steps: Record<string, (folder: string, value: string) => unknown> = {
     checkStatements(folder, path.join(folder, files.statement));
     const commands = readmeCommands(readFileSync(path.join(root, 'README.md'), 'utf8'), manifest.version);
     if (!commands.length) throw new Error('The README has no command that checks a download.');
-    for (const command of commands) execFileSync('gh', command, { cwd: folder, stdio: 'inherit' });
+    for (const command of commands) execFileSync(findProgram('gh'), command, { cwd: folder, stdio: 'inherit' });
   }
 };
 

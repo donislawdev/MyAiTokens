@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { after, test } from 'node:test';
+import { projectPage, supportPage } from '../public/core/brand.ts';
 import { openBrowser, until, type Page } from './browser.ts';
 import { startDemo } from './demo.ts';
 import { faults } from './faults.ts';
@@ -74,6 +75,28 @@ test('an answer can be stopped right after it was asked for, and the next messag
   assert.equal(await page.run(() => fetch('/api/state').then(answer => answer.json()).then(state => state.activeSessions.length)), 0);
   assert.equal(await page.run(() => document.querySelector<HTMLTextAreaElement>('#prompt')!.value), 'The next one');
   assert.deepEqual(page.errors, []);
+});
+
+test('what is typed while a message is still on its way stays, and a message that could not be sent comes back in front of it', async () => {
+  const page = await browser.page(), box = () => page.run(() => document.querySelector<HTMLTextAreaElement>('#prompt')!.value);
+  await page.before(`const ask = fetch; fetch = async (...request) => { if (!String(request[0]).endsWith('/run')) return ask(...request); await new Promise(resolve => { globalThis.letGo = resolve; }); if (globalThis.refuse) throw new TypeError('Failed to fetch'); return ask(...request); };`);
+  await page.open(demo.address);
+  const onItsWay = () => until('the message to be on its way', () => page.run(() => 'letGo' in globalThis));
+  const letGo = (refuse: boolean) => page.run(refused => { const held = globalThis as { letGo?: () => void; refuse?: boolean }; held.refuse = refused; held.letGo?.(); delete held.letGo; }, refuse);
+  await send(page, 'The first one'); await onItsWay();
+  assert.equal(await box(), '');
+  await page.type('The next one'); await letGo(false);
+  await page.waitGone('Stop', 12000);
+  assert.equal(await box(), 'The next one');
+  await page.key('Enter'); await onItsWay(); await page.type('And one more'); await letGo(true);
+  await until('the message to come back', async () => (await box()).startsWith('The next one'));
+  assert.equal(await box(), 'The next one\n\nAnd one more');
+});
+
+test('GitHub and Donate lead to the page of the app and to the support page, in a new tab', async () => {
+  const page = await person();
+  const links = await page.run(() => [...document.querySelectorAll<HTMLAnchorElement>('.sidebar-links a')].map(({ textContent, href, target, rel }) => [textContent, href, target, rel]));
+  assert.deepEqual(links, [['GitHub', projectPage, '_blank', 'noopener noreferrer'], ['Donate', supportPage, '_blank', 'noopener noreferrer']]);
 });
 
 test('a wrong key is refused with a reason, a good one brings its models, and a limit is kept', async () => {

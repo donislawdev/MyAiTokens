@@ -38,7 +38,7 @@ const alive = (id: number) => { try { process.kill(id, 0); return true; } catch 
 const parent = (after: string, detached = false) => `const child = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: ${detached}, stdio: ['ignore', 'inherit', 'inherit'] }); console.log('child ' + child.pid); child.unref(); ${after}`;
 
 test('stopping a command also stops what it has started', async t => {
-  const result = await capture(process.execPath, ['-e', parent('setInterval(() => {}, 1000);')], await fixture(t), 1500);
+  const result = await capture(process.execPath, ['-e', parent('setInterval(() => {}, 1000);')], await fixture(t), { timeout: 1500 });
   assert.equal(result.timedOut, true);
   const child = Number(/child (\d+)/.exec(result.output)?.[1]);
   assert.ok(child); await until(() => !alive(child), 'the end of the program that the command started');

@@ -2,7 +2,7 @@
 import { fork } from 'node:child_process';
 import path from 'node:path';
 
-export interface Demo { address: string; project: string; stop: () => Promise<void> }
+interface Demo { address: string; project: string; stop: () => Promise<void> }
 // `first`: the way the app is when somebody starts it for the first time.
 export function startDemo({ first = false } = {}): Promise<Demo> {
   const child = fork(path.join(import.meta.dirname, 'demo-server.ts'), first ? ['--new'] : [], { env: { ...process.env, PORT: '0' }, execArgv: ['--disable-warning=ExperimentalWarning'], silent: true });

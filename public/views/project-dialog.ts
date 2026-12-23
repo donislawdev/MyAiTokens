@@ -12,7 +12,7 @@ import { button } from '../parts/button.ts';
 import { openDialog } from '../parts/dialog.ts';
 import { toggle } from '../parts/field.ts';
 import { t } from '../texts/index.ts';
-import { folderPicker } from './folder-picker.ts';
+import { FolderPicker } from './folder-picker.ts';
 
 // Projects taken off the list of recent ones. Opening one again brings it back.
 const hidden = () => readPreference('hiddenRecent', [], isTexts);
@@ -32,7 +32,7 @@ export function openProjectDialog({ add = false }: { add?: boolean } = {}) {
   };
   const verb = (folder: string) => t(add ? 'open.add' : 'open.open', { name: folder ? baseName(folder) : '' });
   const yes = button({ label: verb(''), kind: 'main', disabled: true, onclick: () => take(target) });
-  const picker = folderPicker(folder => { target = folder; yes.disabled = !folder; yes.lastElementChild?.replaceChildren(verb(folder)); yes.dataset.tip = folder; }, take);
+  const picker = new FolderPicker(folder => { target = folder; yes.disabled = !folder; yes.lastElementChild?.replaceChildren(verb(folder)); yes.dataset.tip = folder; }, take);
 
   const drawRecent = () => {
     // The project itself and the folders already added are not offered again.

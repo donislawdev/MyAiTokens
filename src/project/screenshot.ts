@@ -43,7 +43,7 @@ export async function takeScreenshot({ url, width, height, signal, browser }: { 
   try {
     const result = await capture(executable, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--mute-audio',
       ...onlyFrom(url), '--force-device-scale-factor=1', `--user-data-dir=${path.join(directory, 'profile')}`, `--window-size=${size.width},${size.height}`, '--virtual-time-budget=4000', `--screenshot=${file}`, url],
-    directory, 45000, 20000, signal);
+    directory, { timeout: 45000, maxBytes: 20000, signal });
     signal?.throwIfAborted();
     // The browser may linger after it has written the file; what counts is the picture.
     const bytes = await fs.readFile(file).catch(() => null);

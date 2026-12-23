@@ -9,7 +9,7 @@ import { difference, money, t } from '../texts/index.ts';
 import type { Comparison } from '../../src/page-data.ts';
 
 const name = ({ name: text, used, ready }: Compared) => h('div', { class: 'row wrap near' }, text, used ? label(t('compare.used'), 'good') : null, ready ? null : label(t('compare.noKey')));
-export function comparisonTable(data: Comparison, period: 'compare.recent' | 'compare.conversation'): HTMLElement {
+function comparisonTable(data: Comparison, period: 'compare.recent' | 'compare.conversation'): HTMLElement {
   if (!data.requests) return h('p', { class: 'quiet' }, t('compare.empty'));
   return h('div', { class: 'stack' }, h('p', null, t(period, { count: data.requests, paid: money(data.paid) })),
     table([{ name: t('usage.column.model') }, { name: t('compare.cost'), right: true }, { name: t('compare.change'), right: true }],

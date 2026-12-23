@@ -56,7 +56,7 @@ function userRequest(history: ApiMessage[]): string {
 // 'commands': after web search results (the provider fetches the pages, so they cannot be checked here), commands, notes, and
 //   project checks wait for the rest of this turn; file changes follow the approval mode as usual (files that decide what
 //   commands run are always reviewed anyway). The setting webCareful chooses this level, 'all', or nothing.
-export type CarefulLevel = 'all' | 'commands';
+type CarefulLevel = 'all' | 'commands';
 export class CarefulMode {
   private reason: string | null;
   private level: CarefulLevel | null;

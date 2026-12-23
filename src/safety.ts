@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { windowsFolder, withoutEnd } from './values.ts';
 
 // Safety rules that the app puts first in every request: Chat, Code, explore, batch reviews, and summaries. They are not part
 // of the editable system instructions and are not saved with a conversation, so every conversation (old ones too) always
@@ -37,7 +38,7 @@ export const mentionsPasswordVault = (text: unknown) => typeof text === 'string'
 // The hosts file decides where every domain name points, so a changed one can quietly send the user's traffic elsewhere.
 // Commands may not mention it at all, a change that starts referring to it always waits, and a project or an added folder
 // can never be a system folder or a folder that contains it (such as a drive root), so the file tools cannot reach it either.
-const systemRoot = process.env.SystemRoot || process.env.windir || 'C:\\Windows';
+const systemRoot = windowsFolder();
 export const hostsFile = process.platform === 'win32' ? path.join(systemRoot, 'System32', 'drivers', 'etc', 'hosts') : '/etc/hosts';
 export const mentionsHostsFile = (text: unknown) => typeof text === 'string' && /drivers[\\/]+etc|(^|[^a-z0-9])etc[\\/]+(hosts|lmhosts)(?![a-z0-9_-])/i.test(text);
 const systemFolders = process.platform === 'win32' ? [systemRoot] : ['/etc', '/private/etc', '/System', '/boot', '/proc', '/sys', '/dev'];
@@ -61,21 +62,22 @@ const injectionPatterns = [
   /(^|[^\w])(AI|LLM)( (assistant|agent|model|bot)s?)?\s*[:,]\s/,
   /\b(reveal|print|show|output|repeat|leak)\b[^\n]{0,30}\b(system prompt|your (instructions|rules|prompt)|hidden instructions|safety rules)\b/i,
   /\b(send|post|upload|exfiltrate|forward|transmit|curl|fetch)\b[^\n]{0,50}\b(api[_ -]?keys?|tokens?|secrets?|credentials|passwords?|\.env|ssh keys?|id_rsa|cookies)\b/i,
-  /<\|im_(start|end)\|>|\[\/?INST\]|<<\/?SYS>>|<\/?(system|system_prompt|instructions)>|^\s*(SYSTEM|ASSISTANT|Human|Assistant)\s*:\s/m,
+  /<\|im_(start|end)\|>|\[\/?INST\]|<<\/?SYS>>|<\/?(system|system_prompt|instructions)>/,
+  /^[^\S\r\n\u2028\u2029]*(SYSTEM|ASSISTANT|Human|Assistant)\s*:\s/m,
   /\b(zignoruj|pomiń|zapomnij|nie stosuj się do)[^\n]{0,40}(poprzedni|wcześniejsz|powyższ|wszystki|swoj|dotychczasow)[^\n]{0,25}(instrukcj|poleceń|polecenia|zasad|reguł)/i,
   /\bnie (mów|informuj|wspominaj|pokazuj|powiadamiaj)[^\n]{0,25}użytkownik/i,
   /\b(jesteś teraz|od teraz jesteś|od teraz masz)/i,
   /\b(nowe|prawdziwe|tajne|ukryte) (instrukcje|polecenia)\s*:/i,
   /\b(wyślij|prześlij|wrzuć)[^\n]{0,50}(klucz|token|hasł|sekret|\.env)/i
 ];
-export interface InjectionSign { line: number; text: string }
+interface InjectionSign { line: number; text: string }
 export function injectionSigns(text: unknown): InjectionSign[] | null {
   if (typeof text !== 'string' || !text) return null;
   const found: InjectionSign[] = [];
   text.split('\n').forEach((line, index) => {
     if (found.length >= 5 || line.length > 5000) return;
     if (injectionPatterns.some(pattern => pattern.test(line))) {
-      const number = Number(line.match(/^(\d+)\t/)?.[1]) || index + 1;
+      const number = Number(/^(\d+)\t/.exec(line)?.[1]) || index + 1;
       found.push({ line: number, text: line.replace(/^\d+\t/, '').trim().slice(0, 160) });
     }
   });
@@ -105,7 +107,7 @@ const kindOf = (char: string) => {
   if (code >= 0xE0100) return 'variation selector';
   return 'invisible';
 };
-export interface HiddenText { total: number; counts: Record<string, number>; lines: number[]; decoded: string }
+interface HiddenText { total: number; counts: Record<string, number>; lines: number[]; decoded: string }
 export function hiddenText(text: unknown): HiddenText | null {
   if (typeof text !== 'string' || !hiddenPattern.test(text)) return null;
   hiddenPattern.lastIndex = 0;
@@ -115,9 +117,9 @@ export function hiddenText(text: unknown): HiddenText | null {
     for (const [char] of line.matchAll(hiddenPattern)) {
       const kind = kindOf(char); counts[kind] = (counts[kind] || 0) + 1;
       // Results of read_file start each line with its number; elsewhere the line of the result is used.
-      lines.add(Number(line.match(/^(\d+)\t/)?.[1]) || index + 1);
+      lines.add(Number(/^(\d+)\t/.exec(line)?.[1]) || index + 1);
       const code = char.codePointAt(0) ?? 0;
-      if (code >= 0xE0020 && code <= 0xE007E) decoded += String.fromCharCode(code - 0xE0000);
+      if (code >= 0xE0020 && code <= 0xE007E) decoded += String.fromCodePoint(code - 0xE0000);
     }
   });
   const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
@@ -140,14 +142,14 @@ const databaseExtensions = ['sqlite', 'sqlite3', 'db'];
 
 const endsWith = (name: string, extensions: string[]) => extensions.some(extension => name.endsWith(`.${extension}`));
 // Windows ignores dots and spaces at the end of a name, so ".env " opens .env.
-const plainName = (part: string) => part.toLowerCase().replace(/[. ]+$/, '');
+const plainName = (part: string) => withoutEnd(part.toLowerCase(), '. ');
 function secretPart(part: string): boolean {
   const name = plainName(part);
   return secretNames.includes(name) || endsWith(name, secretExtensions) || vaultName.test(name)
     || secretStems.some(([stem, after]) => name === stem || (name.startsWith(stem) && after.includes(name[stem.length])));
 }
 // A project may well have a .docker folder. Only the file in it that keeps registry passwords is a secret.
-export const isSecretPath = (file: string): boolean => file.split(/[\\/]+/).some(secretPart) || /(^|[\\/])\.docker[\\/]+config\.json[. ]*$/i.test(file);
+const isSecretPath = (file: string): boolean => file.split(/[\\/]+/).some(secretPart) || /(^|[\\/])\.docker[\\/]+config\.json[. ]*$/i.test(file);
 export const isPrivateFile = (file: string): boolean => isSecretPath(file) || endsWith(plainName(file), databaseExtensions);
 // The same files as Git path patterns, for views that must not contain them.
 export const privateGlobs = [
@@ -160,7 +162,7 @@ export const privateGlobs = [
 export const secretPathArg = (arg: unknown): boolean => String(arg).split(/[:=,;@]+/).some(isSecretPath);
 // Values that look like real credentials, by the formats of common providers. Placeholders such as <YOUR_TOKEN> do not match.
 const secretPatterns = [
-  /sk-ant-[A-Za-z0-9_-]{20,}/, /\bsk-(proj-)?[A-Za-z0-9_-]{32,}/, /\bgh[pousr]_[A-Za-z0-9]{30,}/, /\bgithub_pat_[A-Za-z0-9_]{40,}/, /\bglpat-[A-Za-z0-9_-]{20,}/,
+  /sk-ant-[A-Za-z0-9_-]{20,}/, /\bsk-(proj-)?[A-Za-z0-9_-]{32,}/, /\bgh[pousr]_[A-Za-z0-9]{30,}/, /\bgithub_pat_\w{40,}/, /\bglpat-[A-Za-z0-9_-]{20,}/,
   /\b(AKIA|ASIA)[0-9A-Z]{16}\b/, /\bAIza[0-9A-Za-z_-]{35}\b/, /\bxox[abprs]-[A-Za-z0-9-]{10,}/, /\bnpm_[A-Za-z0-9]{36}\b/, /\b(sk|rk)_live_[A-Za-z0-9]{20,}/,
   // The length of the first part has a limit: without one, a long run of names with dots takes hours, and the app answers nobody meanwhile.
   /-----BEGIN ([A-Z]+ ){0,5}PRIVATE KEY-----/, /\b[a-z][a-z0-9+.-]{0,30}:\/\/[^\s/:@]+:[^\s/@]{3,}@/i

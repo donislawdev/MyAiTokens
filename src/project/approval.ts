@@ -77,18 +77,19 @@ function outsidePath(command: ReviewedCommand): string | null {
     const text = String(arg), equals = text.indexOf('=');
     // dotnet writes options with a slash on every system: /p:Name=value. One with another slash can hold a path and is checked as usual.
     if (command.executable === 'dotnet' && /^\/[a-z]+:[^\\/]*$/i.test(text)) continue;
-    for (const value of text.startsWith('-') && equals > 0 ? [text, text.slice(equals + 1)] : [text]) {
-      const home = /^~([\\/]|$)/.test(value);
-      // On Windows a single leading slash is usually an option (dotnet /p:Name=value), unless a whole folder name follows (/Users/me).
-      const absolute = home || /^[A-Za-z]:/.test(value) || /^[\\/]{2}/.test(value) || (process.platform === 'win32' ? /^[\\/][^\\/:=]+[\\/]/ : /^\//).test(value);
-      const climbs = value.split(/[\\/]/).includes('..');
-      if (!absolute && !climbs) continue;
-      if (!roots.length) return value;
-      const target = home ? path.join(os.homedir(), value.slice(1)) : path.resolve(roots[0], value);
-      if (!roots.some(root => isInside(root, target))) return value;
-    }
+    const outside = (text.startsWith('-') && equals > 0 ? [text, text.slice(equals + 1)] : [text]).find(value => leaves(roots, value));
+    if (outside !== undefined) return outside;
   }
   return null;
+}
+// On Windows a single leading slash is usually an option (dotnet /p:Name=value), unless a whole folder name follows (/Users/me).
+const rootSlash = process.platform === 'win32' ? /^[\\/][^\\/:=]+[\\/]/ : /^\//;
+function leaves(roots: string[], value: string): boolean {
+  const home = /^~([\\/]|$)/.test(value), absolute = home || /^([A-Za-z]:|[\\/]{2})/.test(value) || rootSlash.test(value);
+  if (!absolute && !value.split(/[\\/]/).includes('..')) return false;
+  if (!roots.length) return true;
+  const target = home ? path.join(os.homedir(), value.slice(1)) : path.resolve(roots[0], value);
+  return !roots.some(root => isInside(root, target));
 }
 // Why a command must be read by a person even in "Auto-accept all" mode, or null. This reduces risk but cannot make
 // auto-run safe: `node script.js` or `npm test` can still execute whatever code the model has just written.
@@ -130,7 +131,7 @@ export function sensitiveFile(relative: unknown): boolean {
   const parts = relative.toLowerCase().split(/[\\/]+/).filter(Boolean), name = parts.at(-1) ?? '';
   return parts.slice(0, -1).some(part => sensitiveFolders.has(part)) || sensitiveNames.has(name) || sensitiveExtensions.test(name);
 }
-export function fileReviewReason(payload: Partial<FilePayload> | undefined): string | null {
+function fileReviewReason(payload: Partial<FilePayload> | undefined): string | null {
   const file = [payload?.path, payload?.renameTo].find(sensitiveFile);
   if (file) return `${file} can change what commands, tests, or tools run, so changes to it are always reviewed.`;
   // A credential written into a file is one commit away from being published. Only new ones count, not those already there.

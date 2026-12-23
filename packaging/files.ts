@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import manifest from '../package.json' with { type: 'json' };
+import { windowsFolder } from '../src/values.ts';
 import runtime from './runtime.json' with { type: 'json' };
 
 const root = path.join(import.meta.dirname, '..');
@@ -16,7 +17,7 @@ export const packageFile = (kind: Kind) => path.join(dist, nameOf(kind));
 export const nodeAddress = (build: Build) => `https://nodejs.org/dist/v${runtime.version}/node-v${runtime.version}-${build}`;
 
 // Windows has a tar of its own that also reads ZIP files. The one of Git, which can come first in PATH, does not.
-export const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
+export const tar = process.platform === 'win32' ? path.join(windowsFolder(), 'System32', 'tar.exe') : 'tar';
 export const run = (program: string, args: string[], env = process.env) => new Promise<void>((resolve, reject) => {
   const child = spawn(program, args, { env, stdio: ['ignore', 'inherit', 'inherit'] });
   child.once('error', reject);

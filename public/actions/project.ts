@@ -1,7 +1,6 @@
 // What the user can do with a project: decide about changes and commands, undo changes, and choose which folders may be used.
 import { messageOf, post } from '../core/api.ts';
 import { openId, page } from '../core/page.ts';
-import { loadConversation, refreshApp } from '../core/tasks.ts';
 import type { FileAction } from '../logic/turns.ts';
 import { askConfirm } from '../parts/dialog.ts';
 import { toast } from '../parts/toast.ts';
@@ -9,6 +8,7 @@ import { t } from '../texts/index.ts';
 import type { ActionView } from '../../src/page-data.ts';
 import type { Command, ExtraFolder } from '../../src/types.ts';
 import { change } from './conversations.ts';
+import { loadConversation, refreshApp } from './tasks.ts';
 
 export const commandText = ({ executable, args }: Command) => [executable, ...args.map(arg => /^[\w@%+=:,./\\-]+$/.test(arg) ? arg : JSON.stringify(arg))].join(' ');
 export const sameCommand = (a: Command | undefined, b: Command) => !!a && JSON.stringify([a.executable, ...a.args]) === JSON.stringify([b.executable, ...b.args]);
@@ -47,7 +47,7 @@ async function reload() { const id = openId(); if (id) await loadConversation(id
 // --- More folders for the open conversation ---
 const folders = () => page.open?.session.folders ?? [];
 const mayWrite = (path: string, assistant: string) => askConfirm({ title: t('project.allowTitle'), text: t('project.allowText', { path, assistant }), yes: t('project.allow') });
-export async function setFolders(next: ExtraFolder[]) { const id = openId(); if (id) await change(id, { folders: next }); }
+async function setFolders(next: ExtraFolder[]) { const id = openId(); if (id) await change(id, { folders: next }); }
 export async function switchFolder(folder: ExtraFolder, assistant: string) {
   if (!folder.write && !await mayWrite(folder.path, assistant)) return;
   await setFolders(folders().map(item => item.path === folder.path ? { ...item, write: !item.write } : item));

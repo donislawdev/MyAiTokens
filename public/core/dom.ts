@@ -19,7 +19,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props?: (Proper
 export type IconName = 'plus' | 'close' | 'check' | 'search' | 'chat' | 'code' | 'folder' | 'folder-plus' | 'file' | 'image' | 'pin' | 'pencil' | 'tag' | 'trash'
   | 'download' | 'upload' | 'settings' | 'more' | 'menu' | 'panel' | 'right' | 'down' | 'up' | 'stop' | 'attach' | 'template' | 'thinking' | 'shield' | 'web' | 'coins'
   | 'copy' | 'retry' | 'undo' | 'fork' | 'terminal' | 'info' | 'warning' | 'error' | 'done' | 'todo' | 'now' | 'busy' | 'question' | 'summary' | 'external' | 'home'
-  | 'notes' | 'plan' | 'theme' | 'key' | 'model' | 'database' | 'git' | 'camera' | 'idea';
+  | 'notes' | 'plan' | 'theme' | 'key' | 'model' | 'database' | 'git' | 'camera' | 'idea' | 'heart';
 const svg = 'http://www.w3.org/2000/svg';
 // An icon says nothing to a screen reader: the button or the text around it does.
 export function icon(name: IconName, style = ''): SVGSVGElement {

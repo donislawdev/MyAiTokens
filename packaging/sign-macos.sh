@@ -14,14 +14,14 @@ security unlock-keychain "$HOME/Library/Keychains/login.keychain-db" || stop 'Th
 
 # codesign finds a certificate by its SHA-1, and this project knows it by its SHA-256.
 identity=$(security find-certificate -a -c 'Developer ID Application' -Z | awk -v wanted="$wanted" '/^SHA-256 hash:/ { found = $3 } /^SHA-1 hash:/ { if (found == wanted) { print $3; exit } }')
-[ -n "$identity" ] || stop 'The certificate of packaging/codesign.json is not on this Mac. After a renewal, the value in that file has to change too.'
+[[ -n "$identity" ]] || stop 'The certificate of packaging/codesign.json is not on this Mac. After a renewal, the value in that file has to change too.'
 xcrun notarytool history --keychain-profile "$profile" > /dev/null || stop "The service of Apple does not answer for the profile \"$profile\". In the terminal of this Mac, make it again: xcrun notarytool store-credentials \"$profile\""
 
 work=$folder/work
 rm -rf "$work" "$folder/signed.tar.gz"; mkdir "$work"
 tar -xzf "$folder/app.tar.gz" -C "$work"
 app="$work/My AI Tokens.app"
-[ -d "$app" ] || stop 'The app is not in the archive.'
+[[ -d "$app" ]] || stop 'The app is not in the archive.'
 
 # Node.js inside of it keeps the signature of its authors. The "runtime" option is what Apple asks for, and the timestamp keeps the signature
 # good after the certificate has ended.

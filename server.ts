@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util';
 import manifest from './package.json' with { type: 'json' };
 import { appName } from './public/core/brand.ts';
 import { createApp } from './src/server/app.ts';
-import { systemSafe } from './src/data/key-safe.ts';
+import { systemSafe } from './src/server/key-safe.ts';
 import { DataInUse } from './src/data/store.ts';
 import { isFromDock, terminalPath } from './src/project/terminal-path.ts';
 import { openPage, runningVersion } from './src/server/open-page.ts';

@@ -4,7 +4,7 @@
 //   app        the server's settings, conversations, models, and money       open      which conversation is open, its messages and actions
 //   run        what the running conversations are doing                      composer  the message that is being written
 //   files, git the project of the open conversation                          layout    which side panels are shown, and the connection
-export type Topic = 'app' | 'open' | 'run' | 'composer' | 'files' | 'git' | 'layout';
+type Topic = 'app' | 'open' | 'run' | 'composer' | 'files' | 'git' | 'layout';
 
 const views: { topics: Topic[]; draw: () => void }[] = [];
 let waiting = new Set<Topic>();

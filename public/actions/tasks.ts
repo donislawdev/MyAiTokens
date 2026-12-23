@@ -4,15 +4,16 @@ import type { ActionView, ActiveRun, AppSummary, Bootstrap, ConversationView, Mo
 import { follow, fromSnapshot, newLive } from '../logic/runs.ts';
 import { toast } from '../parts/toast.ts';
 import { money, t } from '../texts/index.ts';
-import { get, messageOf, post, useToken } from './api.ts';
-import { attention } from './attention.ts';
-import { changed } from './changes.ts';
-import { switchComposer } from './composer.ts';
-import { openId, page, summaryOf, titleOf } from './page.ts';
+import { get, messageOf, post, useToken } from '../core/api.ts';
+import { attention } from '../core/attention.ts';
+import { changed } from '../core/changes.ts';
+import { switchComposer } from '../core/composer.ts';
+import { openId, page, summaryOf, titleOf } from '../core/page.ts';
 
 // Events of a conversation that is being loaded wait here. Its snapshot says which of them it already contains.
 const queued = new Map<string, RunEvent[]>(), included = new Map<string, number>();
-let source: EventSource | null = null, retry = 0, lastSeq = 0, wasConnected = false, catchingUp = false, ticker = 0;
+let source: EventSource | null = null, lastSeq = 0, wasConnected = false, catchingUp = false;
+let retry: ReturnType<typeof setTimeout> | undefined, ticker: ReturnType<typeof setInterval> | undefined;
 
 const applyMoney = (totals: Partial<Money>) => {
   for (const name of ['spent', 'inFlight', 'spentToday', 'spentMonth'] as const) { const amount = totals[name]; if (typeof amount === 'number') page.app[name] = amount; }
@@ -22,7 +23,7 @@ export async function refreshApp() { page.app = await get<AppSummary>('/api/stat
 // Once a second, so that the time and the estimated cost move even when nothing arrives.
 export function startTicker() {
   if (ticker) return;
-  ticker = window.setInterval(() => { if (page.runs.size) changed('run'); else { clearInterval(ticker); ticker = 0; } }, 1000);
+  ticker = setInterval(() => { if (page.runs.size) changed('run'); else { clearInterval(ticker); ticker = undefined; } }, 1000);
 }
 
 // --- Opening a conversation ---
@@ -74,29 +75,33 @@ export function started(id: string) {
   if (live.stopping) post(`/api/sessions/${id}/stop`).catch(error => toast(messageOf(error), { kind: 'bad' }));
 }
 function apply(event: RunEvent) {
-  const { sessionId: id, type, data } = event, here = id === openId() ? page.open : null;
-  if (type === 'start') {
-    if (page.runs.has(id)) started(id); else page.runs.set(id, newLive(data.kind, data.startedAt));
-    startTicker(); changed('run', 'app', 'open');
-    // It was started in another window. The list needs it, and what is said about it later needs its name.
-    if (!summaryOf(id)) void refreshApp().catch(() => {});
-    return;
-  }
+  const { sessionId: id, type, data } = event;
+  if (type === 'start') { begun(id, data); return; }
   if (type === 'done') { void finish(id, data); return; }
   const live = page.runs.get(id);
   if (!live) return; // Its start was missed. The next time the page catches up, it is there.
   follow(live, event);
   changed('run');
-  if (type === 'message') { if (here && !here.messages.some(message => message.id === data.id)) { here.messages.push(data); changed('open'); } }
-  else if (type === 'estimate') { applyMoney(data); if (here) here.contextTokens = data.inputTokens; changed('app'); }
-  else if (type === 'usage') {
-    const cost = data.cost || 0, summary = page.app.sessions.find(session => session.id === id);
-    applyMoney(data);
-    if (summary) summary.cost += cost;
-    changed('app');
+  const here = id === openId() ? page.open : null;
+  switch (type) {
+    case 'message': if (here && !here.messages.some(message => message.id === data.id)) { here.messages.push(data); changed('open'); } break;
+    case 'estimate': applyMoney(data); if (here) here.contextTokens = data.inputTokens; changed('app'); break;
+    case 'usage': {
+      const summary = summaryOf(id);
+      applyMoney(data);
+      if (summary) summary.cost += data.cost || 0;
+      changed('app');
+      break;
+    }
+    case 'output': page.outputs.set(data.id, `${page.outputs.get(data.id) ?? ''}${data.text}`.slice(-64000)); break;
+    case 'action': actionChanged(id, data, here); break;
   }
-  else if (type === 'output') page.outputs.set(data.id, `${page.outputs.get(data.id) ?? ''}${data.text}`.slice(-64000));
-  else if (type === 'action') actionChanged(id, data, here);
+}
+function begun(id: string, { kind, startedAt }: Extract<RunEvent, { type: 'start' }>['data']) {
+  if (page.runs.has(id)) started(id); else page.runs.set(id, newLive(kind, startedAt));
+  startTicker(); changed('run', 'app', 'open');
+  // It was started in another window. The list needs it, and what is said about it later needs its name.
+  if (!summaryOf(id)) void refreshApp().catch(() => {});
 }
 // The address names the open conversation, so changing it opens another one (see app.ts).
 const show = (id: string) => { location.hash = `#/${id}`; };
@@ -116,7 +121,7 @@ function actionChanged(id: string, action: ActionView, here: ConversationView | 
 }
 
 // The server says that the task ended, or this page finds out that it ended while it was away. Calling it twice does no harm.
-export async function finish(id: string, totals: Partial<Money> = {}) {
+async function finish(id: string, totals: Partial<Money> = {}) {
   const live = page.runs.get(id);
   if (!live) return;
   page.runs.delete(id); applyMoney(totals);
@@ -135,7 +140,7 @@ function matchRuns(active: ActiveRun[]) {
   for (const [id, live] of [...page.runs]) if (!live.sending && !active.some(run => run.id === id)) void finish(id);
   startTicker(); changed('run', 'app');
 }
-export async function catchUp() {
+async function catchUp() {
   if (catchingUp) return;
   catchingUp = true;
   try {
@@ -164,7 +169,7 @@ export function connect() {
   stream.onerror = () => {
     setConnected(false);
     // A restarted server does not know this page any more, and the browser stops trying.
-    if (stream.readyState === EventSource.CLOSED) retry = window.setTimeout(startAgain, 2000);
+    if (stream.readyState === EventSource.CLOSED) retry = setTimeout(startAgain, 2000);
   };
 }
 export async function begin() {
@@ -173,7 +178,7 @@ export async function begin() {
 }
 async function startAgain() {
   try { await begin(); included.clear(); lastSeq = 0; changed('app'); connect(); }
-  catch { retry = window.setTimeout(startAgain, 3000); }
+  catch { retry = setTimeout(startAgain, 3000); }
 }
 // The browser can also say that it is online, or that the page is visible, before the page has started. The server does not know it yet then.
 const wake = (missed: boolean) => {
@@ -188,5 +193,5 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); return; }
   wake(Date.now() - hiddenAt > 3000);
 });
-window.addEventListener('online', () => wake(true));
-window.addEventListener('pageshow', event => { if (event.persisted) { connect(); void catchUp(); } });
+globalThis.addEventListener('online', () => wake(true));
+globalThis.addEventListener('pageshow', event => { if (event.persisted) { connect(); void catchUp(); } });

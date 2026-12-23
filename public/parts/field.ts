@@ -33,7 +33,7 @@ function radios<T extends string>(node: HTMLElement, buttons: HTMLButtonElement[
   });
   return node;
 }
-export interface Segment<T extends string> { value: T; label: string; icon?: IconName }
+interface Segment<T extends string> { value: T; label: string; icon?: IconName }
 export function segments<T extends string>(label: string, choices: Segment<T>[], value: T, onpick: (value: T) => void): HTMLElement {
   const buttons = choices.map(choice => h('button', { type: 'button', role: 'radio' }, choice.icon && icon(choice.icon), choice.label));
   return radios(h('div', { class: 'segments', role: 'radiogroup', 'aria-label': label }, buttons), buttons, choices.map(choice => choice.value), value, onpick);

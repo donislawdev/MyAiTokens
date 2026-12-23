@@ -3,9 +3,9 @@
 import type { ActionOf, Compaction, ContentBlock, StoredMessage, ToolInput } from '../../src/types.ts';
 import type { ActionView } from '../../src/page-data.ts';
 
-export interface Step { id: string; tool: string; input: ToolInput; state: 'done' | 'failed' | 'open' }
+interface Step { id: string; tool: string; input: ToolInput; state: 'done' | 'failed' | 'open' }
 export type Work = { step: Step } | { thinking: string; id: string };
-export interface Source { url: string; title: string }
+interface Source { url: string; title: string }
 export type Item =
   | { type: 'question'; id: string; message: StoredMessage; text: string; attached: number }
   // Who wrote the answer that follows: the model's name as it is saved, or empty when that is not known.
@@ -44,49 +44,67 @@ export function sourcesOf(content: ContentBlock[]): Source[] {
   return [...found].map(([url, title]) => ({ url, title }));
 }
 
-export function conversationItems(messages: StoredMessage[], { compaction = null }: { compaction?: Pick<Compaction, 'from_id'> | null } = {}): Item[] {
-  const items: Item[] = [], results = new Map<string, boolean>();
+// Which calls of a tool have a result, and whether it was a failure.
+function failures(messages: StoredMessage[]): Map<string, boolean> {
+  const failed = new Map<string, boolean>();
   for (const { content } of messages) for (const block of content) {
-    if (block.type === 'tool_result') results.set(block.tool_use_id, block.is_error === true);
-    if (block.type === 'web_search_tool_result' || block.type === 'web_fetch_tool_result') results.set(block.tool_use_id, !Array.isArray(block.content) && !!block.content?.error_code);
+    if (block.type === 'tool_result') failed.set(block.tool_use_id, block.is_error === true);
+    if (block.type === 'web_search_tool_result' || block.type === 'web_fetch_tool_result') failed.set(block.tool_use_id, !Array.isArray(block.content) && !!block.content?.error_code);
   }
-  let author: string | null = null;
-  const signed = (message: StoredMessage) => {
-    const model = writtenBy(message);
-    if (author !== model) items.push({ type: 'author', id: `author-${message.id}`, model });
-    author = model;
-  };
-  const work = (message: StoredMessage, part: Work, index: number) => {
-    signed(message);
-    const last = items.at(-1);
-    if (last?.type === 'work') last.work.push(part); else items.push({ type: 'work', id: `work-${message.id}-${index}`, work: [part] });
-  };
-  for (const message of messages) {
-    if (compaction?.from_id === message.id) items.push({ type: 'summarized', id: 'summarized' });
-    if (message.role === 'user') {
-      const texts = message.content.filter(block => block.type === 'text');
-      if (!isQuestion(message) || !texts.length) continue;
-      items.push({ type: 'question', id: message.id, message, text: texts[0].text, attached: texts.filter(block => block.text.startsWith(attachedText)).length });
-      author = null;
-      continue;
+  return failed;
+}
+// What one piece of an answer did, or null for one that is not shown here.
+function workOf(block: ContentBlock, id: string, failed: Map<string, boolean>): Work | null {
+  if (block.type === 'thinking') { const thinking = block.thinking?.trim(); return thinking ? { thinking, id } : null; }
+  if ((block.type !== 'tool_use' && block.type !== 'server_tool_use') || hidden.has(block.name)) return null;
+  return { step: { id: block.id, tool: block.name, input: block.input ?? {}, state: stateOf(failed.get(block.id)) } };
+}
+function stateOf(failed: boolean | undefined): Step['state'] {
+  if (failed === undefined) return 'open';
+  return failed ? 'failed' : 'done';
+}
+type Answer = Extract<Item, { type: 'answer' }>;
+class ItemList {
+  readonly items: Item[] = [];
+  private author: string | null = null;
+  private readonly failed: Map<string, boolean>;
+  constructor(failed: Map<string, boolean>) { this.failed = failed; }
+  addQuestion(message: StoredMessage) {
+    const texts = message.content.filter(block => block.type === 'text');
+    if (!isQuestion(message) || !texts.length) return;
+    this.items.push({ type: 'question', id: message.id, message, text: texts[0].text, attached: texts.filter(block => block.text.startsWith(attachedText)).length });
+    this.author = null;
+  }
+  addAnswer(message: StoredMessage) {
+    let answer: Answer | null = null;
+    for (const [index, block] of message.content.entries()) {
+      const id = `${message.id}-${index}`, work = workOf(block, id, this.failed);
+      if (work) { this.sign(message); this.addWork(work, id); }
+      if (block.type !== 'text' || !block.text.trim()) continue;
+      this.sign(message);
+      if (answer && this.items.at(-1) === answer) answer.text += `\n\n${block.text}`;
+      else { answer = { type: 'answer', id, message, text: block.text, sources: [] }; this.items.push(answer); }
     }
-    let answer: Extract<Item, { type: 'answer' }> | null = null;
-    message.content.forEach((block, index) => {
-      if (block.type === 'thinking' && block.thinking?.trim()) work(message, { thinking: block.thinking.trim(), id: `${message.id}-${index}` }, index);
-      else if ((block.type === 'tool_use' || block.type === 'server_tool_use') && !hidden.has(block.name)) {
-        const failed = results.get(block.id);
-        work(message, { step: { id: block.id, tool: block.name, input: block.input ?? {}, state: failed === undefined ? 'open' : failed ? 'failed' : 'done' } }, index);
-      } else if (block.type === 'text' && block.text.trim()) {
-        signed(message);
-        if (answer && items.at(-1) === answer) answer.text += `\n\n${block.text}`;
-        else items.push(answer = { type: 'answer', id: `${message.id}-${index}`, message, text: block.text, sources: [] });
-      }
-    });
-    // TypeScript does not see that the loop above sets it.
-    const written = answer as Extract<Item, { type: 'answer' }> | null;
-    if (written) written.sources = sourcesOf(message.content);
+    if (answer) answer.sources = sourcesOf(message.content);
   }
-  return items;
+  private addWork(work: Work, id: string) {
+    const last = this.items.at(-1);
+    if (last?.type === 'work') last.work.push(work); else this.items.push({ type: 'work', id: `work-${id}`, work: [work] });
+  }
+  // Names the model where another one than before goes on writing.
+  private sign(message: StoredMessage) {
+    const model = writtenBy(message);
+    if (this.author !== model) this.items.push({ type: 'author', id: `author-${message.id}`, model });
+    this.author = model;
+  }
+}
+export function conversationItems(messages: StoredMessage[], { compaction = null }: { compaction?: Pick<Compaction, 'from_id'> | null } = {}): Item[] {
+  const list = new ItemList(failures(messages));
+  for (const message of messages) {
+    if (compaction?.from_id === message.id) list.items.push({ type: 'summarized', id: 'summarized' });
+    if (message.role === 'user') list.addQuestion(message); else list.addAnswer(message);
+  }
+  return list.items;
 }
 
 // --- The plan and the changes of a turn ---

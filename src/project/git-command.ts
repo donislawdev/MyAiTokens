@@ -8,15 +8,15 @@ import { capture, cutNote } from './commands.ts';
 import { verifyRoot } from './paths.ts';
 import { isInside } from '../safety.ts';
 
-export interface GitAnswer { code: number | null; output: string; cut: boolean; errors: string }
-export interface GitOptions { timeout?: number; maxBytes?: number; input?: string }
+interface GitAnswer { code: number | null; output: string; cut: boolean; errors: string }
+interface GitOptions { timeout?: number; maxBytes?: number; input?: string }
 
 // The app reads a few of Git's messages, and without a UTF-8 locale Git does not know that "Ż" and "ż" are one letter.
 const language = { LC_ALL: process.platform === 'darwin' ? 'en_US.UTF-8' : 'C.UTF-8' };
 // `output` is only what Git answered, without its warnings, where one could end up in the middle of a list of files. `cut` says whether
 // there was more of it.
 async function run(args: string[], root: string, { timeout = 60000, maxBytes = 2e6, input }: GitOptions, env: Record<string, string>): Promise<GitAnswer> {
-  const { code, output, cut, errors } = await capture('git', args, root, timeout, maxBytes, undefined, undefined, { errorsApart: true, env: { ...language, ...env }, input });
+  const { code, output, cut, errors } = await capture('git', args, root, { timeout, maxBytes, errorsApart: true, env: { ...language, ...env }, input });
   return { code, output: cut ? output.slice(0, -cutNote.length) : output, cut, errors };
 }
 
@@ -34,7 +34,7 @@ export const readGit = (args: string[], root: string, options: GitOptions = {}):
 export const commitGit = (args: string[], root: string, options: GitOptions = {}): Promise<GitAnswer> => run(args, root, options, {});
 
 // Filters change the text of a file on its way into the repository, so Git runs them to see whether a file has changed.
-const looked = '^(filter\\..+\\.(clean|smudge|process|required)|lfs\\.extension\\..+|core\\.worktree)$';
+const looked = String.raw`^(filter\..+\.(clean|smudge|process|required)|lfs\.extension\..+|core\.worktree)$`;
 // Git LFS with the settings that it writes by itself.
 const lfs: Record<string, string> = { clean: 'git-lfs clean -- %f', smudge: 'git-lfs smudge -- %f', process: 'git-lfs filter-process', required: 'true' };
 export interface Entry { scope: string; key: string; value: string }

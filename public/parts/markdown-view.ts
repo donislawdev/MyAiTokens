@@ -9,10 +9,10 @@ import { codeBox } from './code.ts';
 import { askConfirm } from './dialog.ts';
 
 // A link that looks as if it could carry something out asks first (see logic/links.ts).
-export async function follow(address: string) {
+async function follow(address: string) {
   const risks = linkRisks(address, knownHosts(page.open?.messages ?? []));
   const text = h('div', { class: 'stack' }, h('p', null, t('link.why')), codeBox(address, { wrap: true, copyable: false }), h('ul', { class: 'bullets' }, risks.map(risk => h('li', null, t(`link.risk.${risk}`)))));
-  if (!risks.length || await askConfirm({ title: t('link.title'), text, yes: t('link.open'), danger: true })) window.open(address, '_blank', 'noopener,noreferrer');
+  if (!risks.length || await askConfirm({ title: t('link.title'), text, yes: t('link.open'), danger: true })) globalThis.open(address, '_blank', 'noopener,noreferrer');
 }
 export function outside(text: string | Node, address: string): HTMLAnchorElement {
   const ask = (event: MouseEvent) => { if (event.button > 1) return; event.preventDefault(); void follow(address); };

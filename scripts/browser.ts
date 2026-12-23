@@ -9,6 +9,7 @@ import { findBrowser } from '../src/project/screenshot.ts';
 // Waiting longer takes time only when something is really missing. A computer that also does other work needs it, and the machines of the CI
 // have a fraction of its speed.
 const patience = process.env.CI ? 4 : 2;
+const longest = 15000 * patience;
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 export async function until<T>(what: string, check: () => Promise<T> | T, ms = 8000): Promise<NonNullable<T>> {
   const most = ms * patience;
@@ -40,7 +41,17 @@ class Connection {
   send(method: string, params: object = {}, sessionId?: string): Promise<any> {
     const id = ++this.last;
     this.socket.send(JSON.stringify({ id, method, params, sessionId }));
-    return new Promise((resolve, reject) => this.waiting.set(id, { resolve, reject }));
+    // A page that is busy for ever answers nothing, and then a check would neither pass nor say what is wrong.
+    return new Promise((resolve, reject) => {
+      const late = setTimeout(() => {
+        this.waiting.delete(id);
+        reject(new Error(`The browser has not answered for ${longest / 1000} s: ${method}`));
+      }, longest);
+      this.waiting.set(id, {
+        resolve: value => { clearTimeout(late); resolve(value); },
+        reject: error => { clearTimeout(late); reject(error); }
+      });
+    });
   }
   on(method: string, handler: Handler) { this.handlers.set(method, [...this.handlers.get(method) ?? [], handler]); }
 }
@@ -48,10 +59,18 @@ class Connection {
 // Runs in the page. Finds what a person would point at: something with this text or this name, or with a CSS selector ("css:...").
 function locate(wanted: string): { x: number; y: number } | string {
   const css = wanted.startsWith('css:'), dialogs = [...document.querySelectorAll('dialog[open], .popup:popover-open')], root = dialogs.at(-1) ?? document;
-  const nameOf = (node: Element) => (node.getAttribute('aria-label') ?? node.textContent ?? '').replace(/\s+/g, ' ').trim();
+  // The parts of a name stand below or beside each other, so they are not one word.
+  const textOf = (node: Node): string => node.childNodes.length ? [...node.childNodes].map(textOf).join(' ') : node.textContent ?? '';
+  const nameOf = (node: Element) => (node.getAttribute('aria-label') ?? textOf(node)).replace(/\s+/g, ' ').trim();
   const visible = (node: Element) => node.checkVisibility({ opacityProperty: false, visibilityProperty: true });
   const all = [...root.querySelectorAll(css ? wanted.slice(4) : 'button, a[href], summary, [role="option"], [role="menuitem"], [role="tab"], [role="radio"], label, input, textarea')].filter(visible);
-  const node = css ? all[0] : all.find(item => nameOf(item) === wanted) ?? all.find(item => nameOf(item).startsWith(wanted)) ?? all.find(item => nameOf(item).includes(wanted));
+  // A name may go on after the text ("Git 3"), but not in the middle of a word: "Git" is never "GitHub".
+  const whole = (name: string, from: number) => !/^\p{L}/u.test(name.slice(from + wanted.length)) && !/\p{L}$/u.test(name.slice(0, from));
+  const has = (name: string) => {
+    for (let from = name.indexOf(wanted); from >= 0; from = name.indexOf(wanted, from + 1)) if (whole(name, from)) return true;
+    return false;
+  };
+  const node = css ? all[0] : all.find(item => nameOf(item) === wanted) ?? all.find(item => nameOf(item).startsWith(wanted) && whole(nameOf(item), 0)) ?? all.find(item => has(nameOf(item)));
   if (!node) return `nothing with "${wanted}" is visible`;
   const box = node.getBoundingClientRect(), seen = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
   if (!seen || !node.contains(seen)) node.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
@@ -112,7 +131,7 @@ export class Page {
   }
   type(text: string) { return this.send('Input.insertText', { text }); }
   async key(name: string, { ctrl = false, shift = false } = {}) {
-    const { code, keyCode, text } = keys[name] ?? { code: `Key${name.toUpperCase()}`, keyCode: name.toUpperCase().charCodeAt(0), text: ctrl ? undefined : name };
+    const { code, keyCode, text } = keys[name] ?? { code: `Key${name.toUpperCase()}`, keyCode: name.toUpperCase().codePointAt(0), text: ctrl ? undefined : name };
     const event = { key: name, code, windowsVirtualKeyCode: keyCode, modifiers: (ctrl ? 2 : 0) + (shift ? 8 : 0) };
     await this.send('Input.dispatchKeyEvent', { type: text ? 'keyDown' : 'rawKeyDown', ...event, text });
     await this.send('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
@@ -122,16 +141,22 @@ export class Page {
     return this.run(question, ...values).catch((error: Error) => { if (/navigated or closed|context was destroyed|Cannot find context/.test(error.message)) return false; throw error; });
   }
   sees(text: string) { return this.ask(wanted => !!document.body?.innerText.includes(wanted), text); }
-  async waitFor(text: string, ms?: number) {
-    try { await until(`"${text}" on the page`, () => this.sees(text), ms); }
+  // What the app itself says about it is usually the reason, or else what is there instead.
+  private async explained(waiting: Promise<unknown>) {
+    try { await waiting; }
     catch (error) {
-      // What the app itself says about it is usually the reason.
-      const said = await this.run(() => [...document.querySelectorAll('.note, .toast, .live-head')].map(node => node.textContent).join(' | '));
-      throw new Error(`${error instanceof Error ? error.message : error}${said ? `. The page says: ${said}` : ''}`);
+      const said = await this.run(() => [...document.querySelectorAll<HTMLElement>('.note, .toast, .live-head, dialog[open], .panel:not([hidden])')].map(node => node.innerText.replace(/\s+/g, ' ').slice(0, 300)).join(' | ')).catch(() => ''); // A page that is just being replaced has nothing to say.
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new Error(said ? `${reason}. The page says: ${said}` : reason);
     }
   }
+  async waitFor(text: string, ms?: number) {
+    await this.explained(until(`"${text}" on the page`, () => this.sees(text), ms));
+  }
   // Waits for something without touching it. `point` would scroll to it.
-  waitForPart(css: string, ms?: number) { return until(`${css} on the page`, () => this.ask(wanted => [...document.querySelectorAll(wanted)].some(node => node.checkVisibility()), css), ms); }
+  waitForPart(css: string, ms?: number) {
+    return this.explained(until(`${css} on the page`, () => this.ask(wanted => [...document.querySelectorAll(wanted)].some(node => node.checkVisibility()), css), ms));
+  }
   waitGone(text: string, ms?: number) { return until(`"${text}" to be gone`, async () => !await this.sees(text), ms); }
   async picture(file: string) {
     const { data } = await this.send('Page.captureScreenshot', { format: 'png' });
@@ -140,13 +165,15 @@ export class Page {
 }
 
 // Every page is a window of its own, and macOS puts a window to sleep when another one covers it.
+// The checks stay on this computer, also when one of them clicks a link that leads away.
+const atHome = '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE localhost';
 const awake = ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'];
 
 export async function openBrowser() {
   const executable = await findBrowser();
   if (!executable) throw new Error('No browser was found. Install Microsoft Edge or Google Chrome, or set SCREENSHOT_BROWSER to the path of one.');
   const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'browser-check-'));
-  const child = spawn(executable, ['--headless=new', '--remote-debugging-port=0', ...awake, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--mute-audio', '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' });
+  const child = spawn(executable, ['--headless=new', '--remote-debugging-port=0', ...awake, atHome, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--mute-audio', '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' });
   const close = async () => {
     child.kill();
     await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => {});

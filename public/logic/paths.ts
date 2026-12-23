@@ -1,5 +1,5 @@
 // Paths as text, for a page that does not know which system the server runs on.
-export const baseName = (folder: string) => folder.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || folder;
+export const baseName = (folder: string) => folder.split(/[\\/]/).findLast(Boolean) ?? folder;
 
 // The parts of a path, each with the path that leads to it: C:\ > Users > me, or / > home > me.
 export function pathParts(full: string): { name: string; path: string }[] {

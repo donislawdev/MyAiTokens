@@ -57,7 +57,7 @@ export function packageNames(command: Command): NamedPackage[] {
       continue;
     }
     if (/^(\.|\/|[a-z]:|~|file:|git[+:]|https?:|github:)/i.test(arg) || arg.includes('/') && !arg.startsWith('@')) { names.push({ raw: arg, name: arg, source: true }); continue; }
-    const name = isPipInstall(command) ? arg.split(/[<>=!~;\[ ]/)[0] : arg.replace(/^(@?[^@]+)@.*$/, '$1');
+    const name = isPipInstall(command) ? arg.split(/[<>=!~;[ ]/)[0] : arg.replace(/^(@?[^@]+)@.*$/, '$1');
     if (name) names.push({ raw: arg, name });
   }
   return names;
@@ -68,8 +68,8 @@ async function projectDependencies(root: string, python: boolean) {
   const names = new Set<string>();
   const read = async (file: string) => { try { return await fs.readFile(path.join(root, file), 'utf8'); } catch { return ''; } };
   if (python) {
-    for (const line of (await read('requirements.txt')).split(/\r?\n/)) { const name = line.trim().split(/[<>=!~;\[ #]/)[0]; if (name && !name.startsWith('-')) names.add(normalizePip(name)); }
-    for (const match of (await read('pyproject.toml')).matchAll(/^\s*["']?([A-Za-z0-9][A-Za-z0-9._-]*)["']?\s*(?:[<>=!~\[;,"']|=\s*["{])/gm)) names.add(normalizePip(match[1]));
+    for (const line of (await read('requirements.txt')).split(/\r?\n/)) { const name = line.trim().split(/[<>=!~;[ #]/)[0]; if (name && !name.startsWith('-')) names.add(normalizePip(name)); }
+    for (const match of (await read('pyproject.toml')).matchAll(/^[ \t]*["']?([A-Za-z0-9][A-Za-z0-9._-]*)["']?\s*(?:[<>=!~[;,"']|=\s*["{])/gm)) names.add(normalizePip(match[1]));
   } else {
     try {
       const manifest = JSON.parse(await read('package.json') || '{}');
@@ -99,7 +99,7 @@ streamlit gradio openpyxl xlrd python-dateutil pytz arrow pendulum marshmallow a
 // Edit distance with swapped neighbours counted as one change (Damerau-Levenshtein, restricted).
 function distance(a: string, b: string): number {
   if (Math.abs(a.length - b.length) > 2) return 3;
-  const rows = Array.from({ length: a.length + 1 }, (_, i): number[] => [i, ...Array<number>(b.length).fill(0)]);
+  const rows = Array.from({ length: a.length + 1 }, (_, i): number[] => [i, ...new Array<number>(b.length).fill(0)]);
   for (let j = 1; j <= b.length; j++) rows[0][j] = j;
   for (let i = 1; i <= a.length; i++) {
     for (let j = 1; j <= b.length; j++) {
