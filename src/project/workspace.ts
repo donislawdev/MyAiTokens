@@ -1,0 +1,136 @@
+// A folder the model may use: which paths in it are allowed, and reading files.
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import { cutOffMessage, isCutOff, mediaLimits, sniffMedia } from '../media.ts';
+import { allowedPath, verifyRoot } from './paths.ts';
+import { errorCode, isInteger, isObject } from '../values.ts';
+
+// The largest file that is held whole: to be changed, or to be opened in the Files tab. About 25,000 lines of code. Both versions of every
+// change are saved, so it can be undone, and a higher limit would make the database grow quickly.
+export const maxTextFile = 1e6;
+export const textFileSize = '1 MB';
+// The largest file read_file will stream through (the model still sees at most 1,500 lines per call).
+const maxStreamBytes = 200e6;
+const notUtf8 = () => new Error('This file is not valid UTF-8 text. It may be damaged, or saved in another encoding such as Windows-1250 or UTF-16.');
+
+export class Workspace {
+  root: string; prefix: string;
+  // prefix is how the model names this folder in results: '' for the project, '@name/' for a folder added to the conversation.
+  constructor(root: string, prefix = '') { this.root = root; this.prefix = prefix; }
+  // The model (or the user) may give a full path such as C:\project\assets\logo.png. Inside the workspace it is the same as the relative path.
+  relativize<T>(input: T): T | string {
+    if (typeof input !== 'string' || !path.isAbsolute(input)) return input;
+    const relative = path.relative(this.root, path.resolve(input));
+    return relative && relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative) ? relative.split(path.sep).join('/') : input;
+  }
+  relativeInput<T>(input: T): T {
+    if (!isObject(input)) return input;
+    const result: Record<string, unknown> = { ...input };
+    for (const key of ['path', 'new_path', 'directory']) if (typeof result[key] === 'string') result[key] = this.relativize(result[key]);
+    return result as T;
+  }
+  async resolve(relative: unknown, allowNew = false, checkIgnored = true): Promise<string> {
+    await verifyRoot(this.root);
+    if (!allowedPath(relative)) throw new Error('This path is outside the workspace or is excluded from model access.');
+    const segments = relative.split(/[\\/]/);
+    let current = this.root, existing = this.root;
+    for (let index = 0; index < segments.length; index++) {
+      current = path.join(current, segments[index]);
+      try {
+        const info = await fs.lstat(current);
+        if (info.isSymbolicLink()) throw new Error('Symbolic links and directory junctions are excluded.');
+        if (index < segments.length - 1 && !info.isDirectory()) throw new Error('A parent path is not a directory.');
+        existing = current;
+      } catch (error) {
+        if (errorCode(error) === 'ENOENT' && allowNew) break;
+        throw error;
+      }
+    }
+    if (checkIgnored) {
+      // A path that comes from outside (the model, an approved proposal) must pass the rules under its canonical spelling too:
+      // on Windows a protected file can also be reached by its 8.3 short name (such as ENV~1 for .env). Paths from the project
+      // listing are real names already, so the extra lookup is skipped for them.
+      const canonical = path.relative(this.root, await fs.realpath(existing));
+      if (canonical && (canonical === '..' || canonical.startsWith(`..${path.sep}`) || path.isAbsolute(canonical) || !allowedPath(canonical))) throw new Error('This path is outside the workspace or is excluded from model access.');
+      // Files that .gitignore hides (docs, tools, local scripts) are still project files and can be read; only the fixed exclusions above apply.
+    }
+    return path.join(this.root, ...segments);
+  }
+  // limit is the largest file read whole into memory. read_file is not bound by it: readLines streams the file.
+  async read(relative: unknown, checkIgnored = true, limit = maxTextFile): Promise<string> {
+    const filename = await this.resolve(relative, false, checkIgnored);
+    const info = await fs.stat(filename);
+    if (!info.isFile()) throw new Error('Only text files can be opened.');
+    if (info.size > limit) throw new Error(`This file is ${(info.size / 1e6).toFixed(1)} MB. Only text files up to ${limit / 1e6} MB can be opened whole. The model can read it in parts and search it.`);
+    const data = await fs.readFile(filename);
+    if (data.includes(0)) throw new Error('Binary files cannot be opened.');
+    try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data); } catch { throw notUtf8(); }
+  }
+  // An image or PDF inside the project, or null for anything else (the caller then reads it as text).
+  // The type comes from the file's bytes, so a renamed file is not taken for an image. The usual path rules apply.
+  async media(relative: unknown): Promise<{ type: string; pdf: boolean; bytes: Buffer } | null> {
+    if (typeof relative !== 'string' || !/\.(png|jpe?g|gif|webp|pdf)$/i.test(relative)) return null;
+    const filename = await this.resolve(relative);
+    const handle = await fs.open(filename, 'r');
+    try {
+      const info = await handle.stat();
+      if (!info.isFile()) return null;
+      const head = Buffer.alloc(12);
+      const { bytesRead } = await handle.read(head, 0, 12, 0);
+      const type = sniffMedia(head.subarray(0, bytesRead));
+      if (!type) return null;
+      const pdf = type === 'application/pdf';
+      const limit = pdf ? mediaLimits.pdf : mediaLimits.image;
+      if (info.size > limit) throw new Error(`${relative} is ${(info.size / 1e6).toFixed(1)} MB. ${pdf ? 'PDF files' : 'Images'} above ${limit / 1e6} MB cannot be opened.`);
+      const bytes = await handle.readFile();
+      if (isCutOff(bytes, type)) throw new Error(cutOffMessage(relative));
+      return { type, pdf, bytes };
+    } finally { await handle.close(); }
+  }
+  // A numbered, bounded window of a file, so one large file cannot flood the conversation.
+  // The file is streamed in 64 KB blocks and only the requested lines are kept, so a file of any length can be read in windows
+  // (up to maxStreamBytes). A single line is cut at 2,000 characters and never held whole.
+  async readLines(relative: string, start?: unknown, end?: unknown): Promise<string> {
+    const filename = await this.resolve(relative);
+    const info = await fs.stat(filename);
+    if (!info.isFile()) throw new Error('Only text files can be opened.');
+    if (info.size > maxStreamBytes) throw new Error(`This file is ${(info.size / 1e6).toFixed(0)} MB, above the ${maxStreamBytes / 1e6} MB limit. Search it with search_files or use a command such as head or tail.`);
+    const label = `${this.prefix}${relative}`;
+    const first = isInteger(start) && start >= 1 ? start : 1;
+    const last = isInteger(end) && end >= first ? Math.min(end, first + 1499) : first + 799;
+    const rows: string[] = []; let size = 0, shown = first - 1, total = 0, full = false, carry = '';
+    const take = (text: string) => {
+      total++;
+      if (total < first || total > last || full) return;
+      const row = `${total}\t${text.length > 2000 ? `${text.slice(0, 2000)}… [line truncated]` : text}`;
+      if (rows.length && size + row.length > 80000) { full = true; return; }
+      rows.push(row); size += row.length + 1; shown = total;
+    };
+    const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
+    const handle = await fs.open(filename, 'r');
+    try {
+      const buffer = Buffer.alloc(65536);
+      for (;;) {
+        const { bytesRead } = await handle.read(buffer, 0, buffer.length, null);
+        if (!bytesRead) break;
+        const chunk = buffer.subarray(0, bytesRead);
+        if (chunk.includes(0)) throw new Error('Binary files cannot be opened.');
+        const pieces = decoder.decode(chunk, { stream: true }).split('\n');
+        for (let index = 0; index < pieces.length; index++) {
+          carry += pieces[index];
+          if (carry.length > 4000) carry = carry.slice(0, 4000); // The rest of a very long line is never shown.
+          if (index < pieces.length - 1) { take(carry.endsWith('\r') ? carry.slice(0, -1) : carry); carry = ''; }
+        }
+      }
+      carry += decoder.decode();
+      if (carry !== '') take(carry);
+    } catch (error) {
+      if (error instanceof TypeError) throw notUtf8();
+      throw error;
+    } finally { await handle.close(); }
+    if (!total) return `[${label} is empty]`;
+    if (first > total) throw new Error(`start_line ${first} is beyond the end of the file (${total} lines).`);
+    const more = shown < total ? `\n[Showing lines ${first}-${shown} of ${total}. Call read_file again with start_line=${shown + 1} to continue.]` : '';
+    return `[${label} · lines ${first}-${shown} of ${total}]\n${rows.join('\n')}${more}`;
+  }
+}

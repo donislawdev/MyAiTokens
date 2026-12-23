@@ -1,0 +1,94 @@
+/* A theme is only this list of colours. Every theme has the same names, and test/themes.test.ts checks the contrast of each one.
+   Adding a theme: a block here, a line in core/theme.ts, and its name in the texts.
+
+   bg, surface, raised   three levels: the page, side panels, cards and fields. hover: a row or a button under the pointer.
+   text, soft, faint     three levels of text.
+   line, edge            a quiet divider, and the edge of something that can be used.
+   accent                the main action; on-accent is the text on it. link: accent used as text. tint: something that is selected.
+   good, warn, bad       a result, each with a -tint for the background behind it.
+   spent, unsure         the two parts of a bar in the chart of spending. They are told apart also by people who see fewer colours.
+   A button with data-theme wears the colours of that theme, so the choice in Settings shows what it leads to. */
+:root, [data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f1117;
+  --surface: #151821;
+  --raised: #1c202b;
+  --hover: #272c3a;
+  --text: #eceef5;
+  --soft: #b4bacb;
+  --faint: #9299ad;
+  --line: #2a2f3d;
+  --edge: #6a7288;
+  --accent: #5563e8;
+  --accent-hover: #4653d4;
+  --on-accent: #ffffff;
+  --link: #a5b1ff;
+  --tint: #262c4f;
+  --focus: #a5b1ff;
+  --good: #62d49c;
+  --good-tint: #17322a;
+  --warn: #f1bd62;
+  --warn-tint: #382c17;
+  --bad: #ff9191;
+  --bad-tint: #40202a;
+  --spent: #6f7df0;
+  --unsure: #c98500;
+  --backdrop: #05060acc;
+  --shadow: #00000080;
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f8f9fc;
+  --surface: #eff1f7;
+  --raised: #ffffff;
+  --hover: #e2e6f0;
+  --text: #1a1d27;
+  --soft: #474e60;
+  --faint: #5a6275;
+  --line: #d9deea;
+  --edge: #7d869b;
+  --accent: #4452d8;
+  --accent-hover: #3642b8;
+  --on-accent: #ffffff;
+  --link: #3441bd;
+  --tint: #dfe3ff;
+  --focus: #4452d8;
+  --good: #12633b;
+  --good-tint: #d9f2e4;
+  --warn: #7a4d00;
+  --warn-tint: #fcecc8;
+  --bad: #a3211b;
+  --bad-tint: #fde2df;
+  --spent: #4452d8;
+  --unsure: #b26a00;
+  --backdrop: #1a1d2780;
+  --shadow: #1a1d2733;
+}
+[data-theme="dusk"] {
+  color-scheme: dark;
+  --bg: #17111f;
+  --surface: #1e1729;
+  --raised: #281f37;
+  --hover: #362a49;
+  --text: #f5eefa;
+  --soft: #c9bdd8;
+  --faint: #a99bba;
+  --line: #372b49;
+  --edge: #7f7096;
+  --accent: #c23f7a;
+  --accent-hover: #9f2c5e;
+  --on-accent: #ffffff;
+  --link: #ffa6cb;
+  --tint: #4b2340;
+  --focus: #ffa6cb;
+  --good: #7edbab;
+  --good-tint: #1c3a36;
+  --warn: #f6c274;
+  --warn-tint: #432f22;
+  --bad: #ff9c93;
+  --bad-tint: #4f2130;
+  --spent: #d9558f;
+  --unsure: #b98a1d;
+  --backdrop: #0a0610cc;
+  --shadow: #00000080;
+}

@@ -1,0 +1,11 @@
+/* Only the frame of the catalogue. What it shows is styled by the app itself. */
+body { overflow: auto; }
+.catalogue { max-width: calc(var(--reading) * 1.3); margin-inline: auto; padding: var(--s5) var(--s4) calc(var(--s6) * 2); }
+.catalogue > header { padding-bottom: var(--s5); }
+.catalogue section { padding-block: var(--s5); border-top: var(--hair) solid var(--line); }
+.case { display: grid; grid-template-columns: minmax(0, var(--labels)) minmax(0, 1fr); gap: var(--s4); align-items: start; padding-block: var(--s3); }
+.case > .fine { padding-top: var(--s1); }
+.swatches { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--labels) * .6), 1fr)); gap: var(--s3); }
+.swatch { display: grid; gap: var(--s1); }
+.swatch > span:first-child { height: var(--control); border: var(--hair) solid var(--edge); border-radius: var(--r1); }
+@media (width < 40rem) { .case { grid-template-columns: minmax(0, 1fr); gap: var(--s2); } }

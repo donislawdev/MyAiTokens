@@ -1,0 +1,150 @@
+// The box to write in, with the choices that apply to the next message.
+import { cancelEdit, focusPrompt, send, stop } from '../actions/conversations.ts';
+import { chooseApprovals, chooseModel, chooseThinking, chooseWeb, savedPrompts, saveSettings } from '../actions/choices.ts';
+import { messageOf, post } from '../core/api.ts';
+import { drawOn } from '../core/changes.ts';
+import { composer, write } from '../core/composer.ts';
+import { h, icon, show, showOne } from '../core/dom.ts';
+import { busy, company, keyMissing, live, mode, model, openId, page } from '../core/page.ts';
+import { attachmentKind, attachmentProblem, messageLimit, readText, type Attachment } from '../logic/attachments.ts';
+import { presets } from '../logic/presets.ts';
+import { note } from '../parts/bits.ts';
+import { button } from '../parts/button.ts';
+import { askText } from '../parts/dialog.ts';
+import { chooser, menuButton, searchFrom, type Choice } from '../parts/menu.ts';
+import { toast } from '../parts/toast.ts';
+import { compact, money, t } from '../texts/index.ts';
+import type { TurnEstimate } from '../../src/page-data.ts';
+import type { ApprovalMode, WebAccess } from '../../src/types.ts';
+import { modelChoices, modelLabel, thinkingChoices, thinkingName, thinkingNote } from './model-choice.ts';
+import { openSettings } from './settings.ts';
+
+// --- Files ---
+const readUrl = (file: File) => new Promise<string>((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error);
+  reader.readAsDataURL(file);
+});
+async function read(file: File): Promise<Attachment | null> {
+  const kind = attachmentKind(file), { name, size } = file;
+  if (kind !== 'text') return { name, size, kind, dataUrl: await readUrl(file) };
+  const text = readText(await file.arrayBuffer());
+  return text === null ? null : { name, size, kind, text };
+}
+async function attach(files: Iterable<File>) {
+  // The files go to the message that was open when they were chosen, also when the user moves on while they are being read.
+  const draft = composer;
+  for (const file of files) {
+    const problem = attachmentProblem(file, draft.attachments), { name } = file;
+    if (problem) { toast(problem === 'tooMany' ? t('attach.tooMany') : t(`attach.${problem}`, { name }), { kind: 'bad' }); if (problem === 'tooMany') return; continue; }
+    try {
+      const attachment = await read(file);
+      if (!attachment) toast(t('attach.notText', { name }), { kind: 'bad' });
+      // Something else may have been attached while this file was being read.
+      else if (attachmentProblem(file, draft.attachments)) toast(t('attach.tooMany'), { kind: 'bad' });
+      else { draft.attachments = [...draft.attachments, attachment]; if (draft === composer) write({}); }
+    } catch { toast(t('attach.unreadable', { name }), { kind: 'bad' }); }
+  }
+}
+const chip = (item: Attachment) => h('div', { class: 'attachment' }, item.kind === 'image' && item.dataUrl ? h('img', { src: item.dataUrl, alt: '' }) : icon('file', 'small'), h('span', { class: 'cut' }, item.name),
+  button({ label: t('attach.remove', { name: item.name }), icon: 'close', only: 'icon', kind: 'plain', small: true, onclick: () => { write({ attachments: composer.attachments.filter(other => other !== item) }); focusPrompt(); } }));
+
+// --- Saved prompts ---
+// A prompt is added to what is already written, never put in its place.
+const insert = (text: string) => { write({ text: composer.text.trim() ? `${composer.text.trimEnd()}\n\n${text}` : text }); focusPrompt(); };
+async function savePrompt() {
+  const text = composer.text.trim();
+  if (!text) { toast(t('composer.templateEmpty')); focusPrompt(); return; }
+  const name = await askText({ title: t('composer.templateTitle'), label: t('composer.templateName'), yes: t('conversation.save'), maxLength: 60 });
+  if (!name) return;
+  await saveSettings({ templates: [...savedPrompts(), { name, text }] });
+  toast(t('composer.templateSaved'), { kind: 'good' });
+}
+const promptMenu = () => menuButton(t('composer.templates'), () => [
+  { label: t('composer.templatesOwn'), items: savedPrompts().map(({ name, text }) => ({ label: name, run: () => insert(text) })) },
+  { label: t('composer.templatesReady'), items: mode() === 'code' ? presets.map(({ name, text }) => ({ label: t(name), run: () => insert(text) })) : [] },
+  { items: [{ label: t('composer.templateSave'), icon: 'plus', run: savePrompt }] }
+], { name: 'template', tip: t('composer.templatesHint') });
+
+// --- The choices ---
+const modes: ApprovalMode[] = ['manual', 'edits', 'all'], webs: WebAccess[] = ['off', 'ask', 'on'];
+function choices(): HTMLElement[] {
+  const { settings } = page.app, name = model(), running = busy(), groups = () => modelChoices({ also: name }), count = groups().reduce((sum, group) => sum + group.choices.length, 0);
+  const levels = (): { label?: string; choices: Choice<typeof settings.thinkingLevel>[] }[] => [{ label: thinkingNote(name) || undefined, choices: thinkingChoices(name) }];
+  return [
+    chooser({ label: t('model.label'), tip: t(openId() ? 'model.hint' : 'model.hintNew'), text: modelLabel(name), value: name, icon: 'model', class: 'model', alert: keyMissing(), disabled: running, groups, search: searchFrom(count, t('model.search')), none: t('model.none'),
+      foot: { label: t('model.connect'), icon: 'key', more: t('model.priceNote'), run: () => openSettings('providers') }, onpick: chooseModel }),
+    chooser({ label: t('thinking.label'), tip: t('thinking.hint'), text: thinkingName(name, settings.thinkingLevel), value: settings.thinkingLevel, icon: 'thinking', disabled: running, groups: levels, onpick: chooseThinking }),
+    chooser({ label: t('web.label'), tip: t('web.hint'), text: t('web.value', { choice: t(`web.${settings.webAccess}`) }), value: settings.webAccess, icon: 'web', groups: () => [{ choices: webs.map(value => ({ value, label: t(`web.${value}`), more: t(`web.about.${value}`) })) }], onpick: chooseWeb }),
+    ...(mode() === 'code' ? [chooser({ label: t('approvals.label'), tip: t('approvals.hint'), text: t(`approvals.${settings.autoApprove}`), value: settings.autoApprove, icon: 'shield', alert: settings.autoApprove === 'all',
+      groups: () => [{ choices: modes.map(value => ({ value, label: t(`approvals.${value}`), more: t(`approvals.about.${value}`) })) }], onpick: chooseApprovals })] : [])
+  ];
+}
+
+// --- What the message would cost ---
+let estimate = { of: '', text: '' };
+const estimated = () => `${openId()} ${composer.text}`;
+async function count() {
+  const id = openId(), of = estimated();
+  if (!id) { toast(t('composer.estimateFirst')); return; }
+  if (!composer.text.trim()) { toast(t('composer.sendFirst')); focusPrompt(); return; }
+  try {
+    const { inputTokens, newTokens, costWarm, costCold, outputPer1k, cacheMode } = await post<TurnEstimate>(`/api/sessions/${id}/estimate`, { text: composer.text });
+    const cold = cacheMode !== 'off' && costWarm < costCold ? ` ${t('composer.estimateCold', { cost: money(costCold) })}` : '';
+    estimate = { of, text: t('composer.estimateResult', { tokens: compact(inputTokens), fresh: compact(newTokens), cost: money(costWarm), output: money(outputPer1k) }) + cold };
+  } catch (error) { toast(messageOf(error), { kind: 'bad' }); }
+  write({}, false);
+}
+function footer(): HTMLElement {
+  const last = page.lastTurn.get(openId() ?? ''), known = estimate.of === estimated() ? estimate.text : '';
+  const turn = last ? [t(last.estimated ? 'composer.turnCostEstimated' : 'composer.turnCost', { cost: money(last.cost) }), last.cached ? t('composer.turnSaved', { tokens: compact(last.cached) }) : ''].filter(Boolean).join(', ') : '';
+  return h('div', { class: 'composer-foot' }, h('span', { class: known ? 'soft' : '' }, known || t('composer.privacy', { company: company() })), h('span', { class: 'row' }, turn && h('span', { class: 'number' }, turn),
+    button({ label: t('composer.estimate'), small: true, kind: 'plain', tip: t('composer.estimateHint'), onclick: count })));
+}
+
+export function composerView(): HTMLElement {
+  const text = h('textarea', { id: 'prompt', rows: 1, 'aria-label': t('composer.label'), maxLength: messageLimit }), file = h('input', { type: 'file', multiple: true, hidden: true });
+  const editing = h('div'), files = h('div', { class: 'attachments' }), options = h('div', { class: 'composer-options' }), act = h('div'), foot = h('div');
+  const place = h('div', { class: 'composer' }, editing, files, text, h('div', { class: 'composer-bar' },
+    button({ label: t('composer.attach'), icon: 'attach', only: 'icon', kind: 'plain', tip: t('composer.attachHint'), onclick: () => file.click() }), promptMenu(), options, act), file, h('div', { class: 'composer-drop', 'aria-hidden': 'true' }, icon('attach'), t('composer.dropHere')));
+  const grow = () => { text.style.height = 'auto'; text.style.height = `${text.scrollHeight}px`; };
+  const submit = () => { if (!busy()) void send(); };
+
+  text.addEventListener('input', () => { write({ text: text.value }); });
+  text.addEventListener('keydown', event => {
+    // Enter that finishes a word in a Japanese or Chinese keyboard does not send the message.
+    if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); submit(); }
+    else if (event.key === 'Escape' && composer.editing) { event.preventDefault(); cancelEdit(); }
+  });
+  text.addEventListener('paste', event => { const pasted = [...event.clipboardData?.files ?? []]; if (pasted.length) { event.preventDefault(); void attach(pasted); return; }
+    // The browser would cut the text without a word.
+    const size = text.value.length - (text.selectionEnd - text.selectionStart) + (event.clipboardData?.getData('text/plain').length ?? 0);
+    if (size > messageLimit) { event.preventDefault(); toast(t('composer.tooLong', { most: messageLimit }), { kind: 'bad' }); }
+  });
+  file.addEventListener('change', () => { void attach([...file.files ?? []]); file.value = ''; focusPrompt(); });
+  // Files can be dropped anywhere on the page. Without this, the browser would leave the page and open the file.
+  const carries = (event: DragEvent) => !!event.dataTransfer?.types.includes('Files');
+  document.addEventListener('dragover', event => { if (carries(event)) { event.preventDefault(); place.classList.add('dropping'); } });
+  document.addEventListener('dragleave', event => { if (!event.relatedTarget) place.classList.remove('dropping'); });
+  document.addEventListener('drop', event => { place.classList.remove('dropping'); if (carries(event)) { event.preventDefault(); void attach([...event.dataTransfer?.files ?? []]); } });
+  // The box has another width after the window or a side panel changed, so the text has other lines.
+  new ResizeObserver(grow).observe(place);
+
+  drawOn(['composer', 'open', 'app', 'run'], () => {
+    const running = !!live(), asked = !!page.open?.messages.length;
+    if (text.value !== composer.text) { text.value = composer.text; }
+    text.placeholder = running ? t('composer.busy') : asked ? t('composer.next') : t(mode() === 'code' ? 'composer.code' : 'composer.chat');
+    grow();
+    showOne(editing, String(!!composer.editing), () => composer.editing ? note('', t('composer.editing'), button({ label: t('composer.editCancel'), small: true, onclick: cancelEdit })) : null);
+    editing.hidden = !composer.editing;
+    show(files, composer.attachments.map((item, index) => ({ key: `${index} ${item.name}`, draw: () => chip(item) })));
+    files.hidden = !composer.attachments.length;
+    const { settings, models, catalogue, providers } = page.app;
+    showOne(options, JSON.stringify([model(), mode(), busy(), settings.thinkingLevel, settings.webAccess, settings.autoApprove, models.length, catalogue.length, providers.map(provider => provider.configured)]), () => h('div', { class: 'contents' }, choices()));
+    showOne(act, `${running} ${page.sending} ${!!composer.text.trim()}`, () => running
+      ? button({ label: t('composer.stop'), icon: 'stop', tip: t('composer.stopHint'), onclick: stop })
+      : button({ label: t('composer.send'), icon: 'up', kind: 'main', tip: t('composer.sendHint'), disabled: page.sending || !composer.text.trim(), onclick: submit }));
+    showOne(foot, JSON.stringify([company(), estimate.of === estimated(), estimate.text, page.lastTurn.get(openId() ?? '')]), footer);
+  });
+  return h('div', { class: 'composer-place' }, h('div', { class: 'reading' }, place, foot));
+}

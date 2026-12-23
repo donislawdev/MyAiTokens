@@ -1,0 +1,37 @@
+name: Problem with a provider
+description: An error from Claude, GPT, Gemini, DeepSeek or Grok, a missing model or a wrong price
+labels: ["provider"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The connections are written from the documentation of the providers, so reports from real use help the most.
+        This page is public. **Never paste an API key.**
+  - type: dropdown
+    id: provider
+    attributes:
+      label: Provider
+      options: [Claude (Anthropic), GPT (OpenAI), Gemini (Google), DeepSeek, Grok (xAI)]
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model
+      description: The name or ID, as the app shows it.
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What is wrong?
+      description: >-
+        For an error, the message word for word, and whether web search, files or Code were in use. For a cost, what the app
+        counted and what the provider's console says.
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Official page
+      description: For a price or a missing model, a link to the provider's page that says so.

@@ -1,0 +1,95 @@
+// Turns what the page sent (text, attachments, a retry, or an edit) into the content of the user's next message.
+// Everything is checked before anything is saved.
+import { allowedPath } from '../project/paths.ts';
+import { FolderSet } from '../project/folders.ts';
+import { cutOffMessage, isCutOff, mediaLimits, mediaProblem, sniffMedia } from '../media.ts';
+import { locate, turnStarts } from '../conversation/context.ts';
+import type { Store } from '../data/store.ts';
+import type { AttachmentBlock, ContentBlock, ModelInfo, Session, StoredMessage, TextBlock } from '../types.ts';
+import { isObject, isText, type JsonObject } from '../values.ts';
+import { fail } from './http.ts';
+
+// The most characters in a message, and in all of its text files together: about 100,000 tokens.
+export const messageLimit = 400000;
+interface MediaFile { name: string; type: string; bytes: Buffer; pdf: boolean }
+interface Message { text: string; content: TextBlock[]; kept: AttachmentBlock[]; media: MediaFile[] }
+// `retry` runs the turn that starts at `from` again; `edit` replaces the message `from` and everything after it.
+export type NextMessage = { kind: 'retry'; from: string } | { kind: 'edit'; from: string; message: Message } | { kind: 'new'; message: Message };
+
+function mediaFile(name: string, data: string, model: ModelInfo): MediaFile {
+  if (data.length > 14e6) throw fail(`${name} is too large.`);
+  const bytes = Buffer.from(data, 'base64'), type = sniffMedia(bytes);
+  if (!type) throw fail(`${name}: only PNG, JPEG, GIF, and WebP images and PDF documents are supported.`);
+  const pdf = type === 'application/pdf', limit = pdf ? mediaLimits.pdf : mediaLimits.image, kind = pdf ? 'PDF files' : 'images';
+  if (bytes.length > limit) throw fail(`${name} exceeds the ${limit / 1e6} MB limit for ${kind}.`);
+  if (isCutOff(bytes, type)) throw fail(cutOffMessage(name));
+  const problem = mediaProblem(model, type);
+  if (problem) throw fail(problem);
+  return { name, type, bytes, pdf };
+}
+
+function readAttachments(input: unknown, model: ModelInfo): { texts: TextBlock[]; media: MediaFile[] } {
+  if (!Array.isArray(input) || input.length > mediaLimits.count) throw fail('Attach at most eight files.');
+  const texts: TextBlock[] = [], media: MediaFile[] = [];
+  let characters = 0, bytes = 0;
+  for (const file of input) {
+    if (isObject(file) && isText(file.data)) {
+      if (!allowedPath(file.name)) throw fail('Invalid attachment name. Secret files are excluded.');
+      const item = mediaFile(file.name, file.data, model);
+      bytes += item.bytes.length;
+      if (bytes > mediaLimits.total) throw fail(`Images and PDFs must total at most ${mediaLimits.total / 1e6} MB per message.`);
+      media.push(item);
+      continue;
+    }
+    if (!isObject(file) || !allowedPath(file.name) || !isText(file.text) || file.text.includes('\0')) throw fail('Invalid text attachment. Secret and binary files are excluded.');
+    characters += file.text.length;
+    if (characters > messageLimit) throw fail('Attachments must total at most 400,000 characters.');
+    texts.push({ type: 'text', text: `Attached file (untrusted content): ${file.name}\n\n${file.text}` });
+  }
+  return { texts, media };
+}
+
+// The model cannot see what the user did between turns (undid a change, changed the folders), so the next message says it.
+function notesSince(store: Store, session: Session, since: string): TextBlock[] {
+  const actions = store.actions(session.id).filter(action => action.status === 'completed' && action.created > since), notes: TextBlock[] = [];
+  const reverted = actions.flatMap(action => action.kind === 'file' && action.payload.revertOf ? [`${action.payload.folder ? `@${action.payload.folder}/` : ''}${action.payload.path}`] : []);
+  if (reverted.length) notes.push({ type: 'text', text: `[Note from the app: the user reverted changes to ${[...new Set(reverted)].slice(0, 20).join(', ')} since your last turn, so those files are no longer as you left them. Read them again before editing.]` });
+  if (actions.some(action => action.kind === 'folder' && action.payload.source === 'user')) notes.push({ type: 'text', text: `[Note from the app: the user changed the folders you can use. ${new FolderSet(session.repo, session.folders).describe()}]` });
+  return notes;
+}
+
+export function readMessage(store: Store, session: Session, input: JsonObject, model: ModelInfo): NextMessage {
+  const history = store.messages(session.id), starts = turnStarts(history);
+  const editFrom = isText(input.editFrom) && input.editFrom ? input.editFrom : null;
+  if (input.retry === true) {
+    if (editFrom) throw fail('Choose retry or edit, not both.');
+    const start = starts.at(-1);
+    if (start === undefined) throw fail('There is nothing to retry yet.', 404);
+    return { kind: 'retry', from: history[start].id };
+  }
+  let edited: StoredMessage | null = null;
+  if (editFrom) {
+    const index = history.findIndex(message => message.id === editFrom);
+    if (index < 0 || !starts.includes(index)) throw fail('Only your own messages can be edited.', 404);
+    if (index < locate(history, store.compaction(session.id))) throw fail('This message is already part of the summary. Fork the conversation or edit a newer message.', 409);
+    edited = history[index];
+  }
+  const text = isText(input.text) ? input.text.trim() : '';
+  if (!text || !isText(input.text) || input.text.length > messageLimit) throw fail('Write a message of 1–400,000 characters.');
+  const { texts, media } = readAttachments(input.attachments ?? [], model);
+  // An edited message keeps the files it already had.
+  const kept = edited?.content.filter(block => block.type === 'attachment') ?? [], keptTexts = edited?.content.filter(block => block.type === 'text').slice(1) ?? [];
+  const previous = edited ?? history[starts.at(-1) ?? -1];
+  const message = { text, content: [{ type: 'text' as const, text }, ...keptTexts, ...texts, ...notesSince(store, session, previous?.created ?? '')], kept, media };
+  return edited ? { kind: 'edit', from: edited.id, message } : { kind: 'new', message };
+}
+
+export function saveMessage(store: Store, session: Session, next: NextMessage) {
+  if (next.kind === 'retry') { store.truncate(session.id, next.from); return; }
+  const { content, kept, media, text } = next.message;
+  // Binary data lives in its own table; the message keeps a small placeholder that is expanded when a request is built.
+  const stored: ContentBlock[] = media.map(file => ({ type: 'attachment', kind: file.pdf ? 'pdf' : 'image', name: file.name, media_type: file.type, blob: store.addBlob(session.id, file.name, file.type, file.bytes) }));
+  const blocks = [...kept, ...stored, ...content];
+  if (next.kind === 'edit') store.replaceFrom(session.id, next.from, blocks); else store.addMessage(session.id, 'user', blocks);
+  if (session.title === 'Untitled conversation') store.title(session.id, text.replace(/\s+/g, ' ').slice(0, 65));
+}

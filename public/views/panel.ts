@@ -1,0 +1,120 @@
+// The panel on the right: figures of the conversation, everything the model did, and the files and Git of the project.
+import { loadFile } from '../actions/conversations.ts';
+import { stopProcess } from '../actions/project.ts';
+import { get, messageOf } from '../core/api.ts';
+import { changed, drawOn } from '../core/changes.ts';
+import { h, icon, show, showOne, type Entry } from '../core/dom.ts';
+import { live, mode, model, modelName, openId, page, summaryOf, waitingActions, type PanelTab } from '../core/page.ts';
+import { empty, fold, label, loaded, loading, note, pathText, tabs } from '../parts/bits.ts';
+import { button } from '../parts/button.ts';
+import { codeBox } from '../parts/code.ts';
+import { openDialog } from '../parts/dialog.ts';
+import { searchField } from '../parts/field.ts';
+import { dateTime, money, plainNumber, t } from '../texts/index.ts';
+import type { ActionView, ProcessOutput, ProcessView } from '../../src/page-data.ts';
+import type { ActionStatus } from '../../src/types.ts';
+import { isCheck, nameOf, showDetails } from './action-details.ts';
+import { gitPanel } from './git-panel.ts';
+import { isPage, isPicture, openPage } from './page-preview.ts';
+import { togglePanel } from './topbar.ts';
+
+const shown = (tab: PanelTab) => () => page.panelOpen && page.panelTab === tab;
+
+// --- Overview ---
+function overview(): HTMLElement {
+  const facts = h('div'), rules = h('div'), box = h('div', { class: 'stack far' }, facts, rules);
+  drawOn(['open', 'app', 'layout', 'run'], () => {
+    if (!shown('overview')()) return;
+    const { open } = page, id = openId(), cost = id ? summaryOf(id)?.cost ?? 0 : 0, answers = open?.messages.filter(message => message.role === 'assistant').length ?? 0;
+    const list: [string, string][] = [
+      ...(open ? [[t('overview.cost'), money(cost)], [t('overview.answers'), plainNumber(answers)]] as [string, string][] : []),
+      ...(open?.contextTokens ? [[t('overview.context'), plainNumber(open.contextTokens)]] as [string, string][] : []),
+      ...(open?.cacheSaved ? [[t('overview.saved'), money(open.cacheSaved)]] as [string, string][] : []),
+      [t('overview.model'), modelName(model())], ...(open ? [[t('overview.started'), dateTime(open.session.created)]] as [string, string][] : [])
+    ];
+    showOne(facts, JSON.stringify(list), () => h('dl', { class: 'facts' }, list.flatMap(([name, value]) => [h('dt', null, name), h('dd', null, value)])));
+    showOne(rules, JSON.stringify([id, open?.session.instructions]), () => {
+      if (open) return h('div', { class: 'stack near' }, h('h3', { class: 'panel-title' }, t('overview.instructions')), h('p', { class: 'fine' }, t('overview.instructionsFixed')), open.session.instructions ? codeBox(open.session.instructions, { wrap: true }) : null);
+      const text = h('textarea', { class: 'input area', rows: 5, maxLength: 16000, value: page.next.instructions, placeholder: t('overview.instructionsPlaceholder'), 'aria-label': t('overview.instructions') });
+      text.addEventListener('input', () => { page.next.instructions = text.value; });
+      return h('div', { class: 'stack near' }, h('h3', { class: 'panel-title' }, t('overview.instructions')), text, h('p', { class: 'fine' }, t('overview.instructionsNew')),
+        page.app.settings.systemPrompt ? fold('usual-instructions', [t('overview.instructionsUsual')], () => codeBox(page.app.settings.systemPrompt, { wrap: true })) : null);
+    });
+  });
+  return box;
+}
+
+// --- Activity ---
+const levels: Record<ActionStatus, '' | 'good' | 'warn' | 'bad' | 'link'> = { pending: 'warn', running: 'link', completed: 'good', failed: 'bad', rejected: '', interrupted: '', reverted: '' };
+function actionRow(action: ActionView): Entry {
+  const { id, status } = action, check = isCheck(action), { icon: name, text } = nameOf(action);
+  return { key: id, stamp: `${status} ${check}`, draw: () => h('div', { class: `list-row${status === 'reverted' ? ' off' : ''}` }, icon(name, 'small'), h('button', { type: 'button', onclick: () => showDetails(action), 'data-tip': text }, h('span', { class: 'cut' }, text)),
+    check ? label(t('activity.isCheck'), 'link') : null, label(t(`action.status.${status}`), levels[status])) };
+}
+function showOutput({ id, command }: ProcessView) {
+  openDialog({ title: t('activity.outputOf', { command }), body: loaded(() => get<ProcessOutput>(`/api/processes/${id}`), ({ output, dropped }) => h('div', { class: 'stack' }, dropped ? h('p', { class: 'fine' }, t('activity.outputDropped', { count: dropped })) : null, codeBox(output || t('activity.outputNone'), { wrap: true }))) });
+}
+const processRow = (item: ProcessView): Entry => ({ key: item.id, stamp: `${item.running} ${item.code}`, draw: () => h('div', { class: 'list-row' }, h('span', { class: item.running ? 'live-dot' : '' }),
+  h('button', { type: 'button', 'data-tip': item.command, onclick: () => showOutput(item) }, h('span', { class: 'mono cut' }, item.command)),
+  item.running ? button({ label: t('action.stop'), icon: 'stop', small: true, onclick: () => stopProcess(item.id) }) : h('span', { class: 'fine' }, t('activity.processEnded', { code: String(item.code ?? '?') }))) });
+function activity(): HTMLElement {
+  const processes = h('div', { class: 'list' }), list = h('div', { class: 'list' }), title = h('h3', { class: 'panel-title' }, t('activity.processes')), box = h('div', { class: 'stack' }, title, processes, list);
+  drawOn(['open', 'layout', 'app'], () => {
+    if (!shown('activity')()) return;
+    const running = page.open?.processes ?? [], actions = page.open?.actions ?? [];
+    title.hidden = processes.hidden = !running.length;
+    show(processes, running.map(processRow));
+    show(list, actions.length ? actions.toReversed().map(actionRow) : [{ key: '', draw: () => empty(t('activity.empty'), 'terminal') }]);
+  });
+  return box;
+}
+
+// --- Files ---
+const most = 500;
+function files(): HTMLElement {
+  let query = '', asking = '', problem = '', of = '';
+  const list = h('div', { class: 'list' }), hint = h('p', { class: 'fine' }), find = searchField(t('files.filter'), value => { query = value; changed('files'); });
+  const read = async (path: string) => {
+    if (isPicture(path)) return openPage(path);
+    openDialog({ title: path, size: 'wide', body: loaded(() => loadFile(path), text => codeBox(text)) });
+  };
+  const row = (path: string): Entry => ({ key: path, draw: () => h('div', { class: 'list-row' }, icon(isPicture(path) ? 'image' : 'file', 'small'), h('button', { type: 'button', onclick: () => read(path) }, pathText(path)),
+    isPage(path) ? button({ label: t('files.page'), icon: 'web', only: 'icon', kind: 'plain', small: true, onclick: () => openPage(path) }) : null) });
+  const load = async () => {
+    const id = openId();
+    if (!id || asking === id) return;
+    asking = id; problem = '';
+    try { const found = await get<{ files: string[]; capped: boolean }>(`/api/sessions/${id}/files`); if (id === openId()) page.files = found; }
+    catch (error) { problem = messageOf(error); }
+    finally { asking = ''; changed('files'); }
+  };
+  drawOn(['files', 'open', 'layout'], () => {
+    if (!shown('files')()) return;
+    const id = openId() ?? '';
+    if (of !== id) { of = id; problem = ''; }
+    if (id && !page.files && !problem) void load();
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean), all = page.files?.files ?? [], found = all.filter(path => words.every(word => path.toLowerCase().includes(word)));
+    find.hidden = !all.length;
+    hint.textContent = [found.length > most ? t('files.first', { count: most, total: found.length }) : '', page.files?.capped ? t('files.capped') : ''].filter(Boolean).join(' ');
+    show(list, !id ? [{ key: '', stamp: 'closed', draw: () => empty(t('files.closed'), 'folder') }] : problem ? [{ key: '', stamp: problem, draw: () => note('bad', problem, button({ label: t('start.retry'), small: true, onclick: load })) }]
+      : !page.files ? [{ key: '', stamp: 'loading', draw: loading }] : found.length ? found.slice(0, most).map(row) : [{ key: '', stamp: String(!!all.length), draw: () => empty(all.length ? t('files.none') : t('files.empty'), 'folder') }]);
+  });
+  return h('div', { class: 'stack' }, find, list, hint);
+}
+
+export function panel(): HTMLElement {
+  const bodies: Record<PanelTab, HTMLElement> = { overview: overview(), activity: activity(), files: files(), git: gitPanel(shown('git')) }, bar = h('div', { class: 'contents' });
+  const body = h('div', { class: 'panel-body', id: 'panel-body', role: 'tabpanel' }, Object.values(bodies)), box = h('aside', { class: 'panel', 'aria-label': t('panel.label') },
+    h('div', { class: 'panel-head' }, bar, button({ label: t('topbar.panelHide'), icon: 'close', only: 'icon', kind: 'plain', onclick: togglePanel })), body);
+  const pick = (tab: PanelTab) => { page.panelTab = tab; changed('layout'); };
+  drawOn(['layout', 'open', 'run', 'app'], () => {
+    box.hidden = !page.panelOpen;
+    const names: PanelTab[] = mode() === 'code' ? ['overview', 'activity', 'files', 'git'] : ['overview'];
+    if (!names.includes(page.panelTab)) { page.panelTab = 'overview'; changed('layout'); }
+    const waiting = live() ? waitingActions().length : 0;
+    showOne(bar, JSON.stringify([names, page.panelTab, waiting]), () => names.length > 1 ? tabs(t('panel.label'), names.map(value => ({ value, label: t(`panel.${value}`), count: value === 'activity' ? waiting : 0 })), page.panelTab, pick, { panel: body.id }) : h('h2', null, t('panel.overview')));
+    body.setAttribute('aria-label', t(`panel.${page.panelTab}`));
+    for (const [name, node] of Object.entries(bodies)) node.hidden = name !== page.panelTab;
+  });
+  return box;
+}

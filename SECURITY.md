@@ -1,0 +1,45 @@
+# Security policy
+
+## Reporting a vulnerability
+
+**Please do not open a public issue for a security problem.** A public report tells everybody about the
+flaw before there is anything to update to.
+
+Use GitHub's private vulnerability reporting: open the
+[Security tab](https://github.com/donislawdev/MyAiTokens/security/advisories/new) of this repository and
+choose **Report a vulnerability**. Please include the version or commit, your operating system, the smallest
+steps to reproduce it and the impact you see. Never send a real API key, not even an old one.
+
+This is a one-person project. Reports are read and answered, but an answer may take days rather than hours.
+
+## Supported versions
+
+Only the newest version on `main`, or the latest release once there is one. There are no backports.
+
+## What is in scope
+
+My AI Tokens holds API keys, spends money, changes files and runs commands. Worth reporting is anything that
+breaks one of these promises:
+
+- **Keys stay where they are.** A key never appears in the page, the database, an export, a log or a command,
+  and goes only to the provider it belongs to.
+- **Nothing is spent past a limit.** No request leaves without the app setting its highest cost aside first.
+- **Nothing happens without the approval you chose.** No way for a model, a web page or a file to change a
+  file or run a command that should have waited for you.
+- **Files stay in the project.** No way for the file tools to leave the folders you opened, to follow a link
+  out of them, or to show a file with secrets.
+- **Other websites cannot use the app.** No way for a page in your browser to read from the app or send it
+  requests, and nothing a model writes becomes a working part of the page.
+- **The app connects only to providers you gave a key for.**
+
+## What is not in scope
+
+These are known limits, written down so that you do not spend time on them:
+
+- **Commands are not in a sandbox.** A command that you or your approval mode allowed runs with your
+  permissions. The settings that keep the internet away from it can be bypassed by a program that wants to.
+- **A model can still be fooled** by text it reads. The app limits what can happen afterwards. A way around
+  those limits is in scope, a wrong answer is not.
+- **Programs with access to your account on the computer** can read `.env` and the database. Neither is
+  encrypted.
+- **What a provider does** with messages it receives. Its own terms apply.

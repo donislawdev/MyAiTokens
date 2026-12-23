@@ -1,0 +1,24 @@
+# New versions, proposed as pull requests once a week. A version waits a week first, because a stolen or broken
+# release is usually found within days. Security updates do not wait.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
+    commit-message: { prefix: "build" }
+    groups:
+      tools:
+        patterns: ["*"]
+    ignore:
+      # The types follow the oldest Node.js the app supports, so that the code cannot use anything newer.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
+    commit-message: { prefix: "build" }
+    groups:
+      actions:
+        patterns: ["*"]

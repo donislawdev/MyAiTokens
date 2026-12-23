@@ -1,0 +1,78 @@
+// What the checks of the screens share: which faults they look for, and how they go through every screen.
+import assert from 'node:assert/strict';
+import { after, test } from 'node:test';
+import { openBrowser, type Page } from './browser.ts';
+import { startDemo } from './demo.ts';
+import { screens } from './screens.ts';
+
+// Runs in the page. What is wrong with it on any screen, whatever it shows.
+export function faults(): string[] {
+  const found: string[] = [], dialog = [...document.querySelectorAll('dialog[open]')].at(-1), root = dialog ?? document.body;
+  const visible = (node: Element) => node.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  const name = (node: Element) => `<${node.tagName.toLowerCase()}${node.id ? ` id="${node.id}"` : ''} class="${node.getAttribute('class') ?? ''}"> ${(node.textContent ?? '').trim().slice(0, 40)}`;
+  if (document.documentElement.scrollWidth > innerWidth) found.push(`the page is ${document.documentElement.scrollWidth - innerWidth} px wider than the window`);
+  const ids = [...document.querySelectorAll('[id]')].map(node => node.id);
+  for (const id of new Set(ids.filter((item, at) => ids.indexOf(item) !== at))) found.push(`the id "${id}" is there twice`);
+  if (!dialog && document.querySelectorAll('h1').length !== 1) found.push(`${document.querySelectorAll('h1').length} main headings`);
+  for (const node of root.querySelectorAll('button, a[href], input:not([type="file"]), textarea, select, [role="option"]')) {
+    if (!visible(node)) continue;
+    const labels = node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement ? [...node.labels ?? []].map(label => label.textContent).join('') : '';
+    const by = (node.getAttribute('aria-labelledby') ?? '').split(' ').map(id => document.getElementById(id)?.textContent ?? '').join('');
+    if (!(node.getAttribute('aria-label') || by || labels || node.textContent)?.trim()) found.push(`nobody can tell what this is for: ${name(node)}`);
+  }
+  // Text that does not fit has to end with an ellipsis or scroll, never be cut in the middle of a letter.
+  for (const node of root.querySelectorAll('button, .label, h1, h2, h3, p, dt, dd, th, .diff-line > span')) {
+    if (visible(node) && node.scrollWidth > node.clientWidth + 1 && getComputedStyle(node).display !== 'inline' && !node.matches('.cut') && !node.querySelector('.cut, .path')) found.push(`its text does not fit: ${name(node)}`);
+  }
+  // Something else lies over it, so a click would do another thing than it looks like.
+  // On a narrow window the sides lie over the conversation on purpose.
+  const above = `.popup, .tooltip, .toasts, .to-latest, .veil, dialog${innerWidth < 1200 ? ', .panel, .sidebar' : ''}`;
+  for (const node of root.querySelectorAll('button, a[href], input:not([type="file"]), summary')) {
+    const { left, top, width, height } = node.getBoundingClientRect(), x = left + width / 2, y = top + height / 2, at = visible(node) ? document.elementFromPoint(x, y) : null;
+    let parent = node.parentElement;
+    while (parent) { const box = parent.getBoundingClientRect(), hides = getComputedStyle(parent).overflow !== 'visible'; if (hides && (x < box.left || x > box.right || y < box.top || y > box.bottom)) break; parent = parent.parentElement; }
+    if (at && !parent && !node.contains(at) && !at.contains(node) && !at.closest('label')?.contains(node) && !(at.closest(above) && !at.closest(above)?.contains(node))) found.push(`${name(at)} covers ${name(node)}`);
+  }
+  const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!, seen = new Map<string, number[]>();
+  const colour = (text: string) => {
+    if (!seen.has(text)) { canvas.clearRect(0, 0, 1, 1); canvas.fillStyle = text; canvas.fillRect(0, 0, 1, 1); seen.set(text, [...canvas.getImageData(0, 0, 1, 1).data]); }
+    return seen.get(text)!;
+  };
+  const light = (channels: number[]) => channels.slice(0, 3).map(value => value / 255).map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4).reduce((sum, value, at) => sum + value * [.2126, .7152, .0722][at], 0);
+  for (const node of root.querySelectorAll('*')) {
+    if (![...node.childNodes].some(child => child.nodeType === Node.TEXT_NODE && child.textContent?.trim()) || !visible(node) || node.closest(':disabled, [aria-disabled="true"], .for-readers, svg')) continue;
+    let behind: Element | null = node;
+    while (behind && colour(getComputedStyle(behind).backgroundColor)[3] < 255) behind = behind.parentElement;
+    const style = getComputedStyle(node), a = light(colour(style.color)), b = light(colour(getComputedStyle(behind ?? document.body).backgroundColor)), ratio = (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+    if (ratio < 4.5) found.push(`contrast ${ratio.toFixed(1)}: ${name(node)}`);
+  }
+  return [...new Set(found)];
+}
+
+export interface Look { theme: string; width: number }
+// Opens every screen in every look. A file that calls this has a browser and demos of its own, so several files can run at the same time.
+export async function checkScreens(looks: Look[]) {
+  // Screens that start a task have a demo of their own, because every open page hears about a task that ends or needs a decision, and the
+  // message would lie over what another screen is about to click.
+  const [browser, demo, busy] = await Promise.all([openBrowser(), startDemo(), startDemo()]), running = ['decision', 'question', 'longWord'];
+  after(async () => { await Promise.all([browser.close(), demo.stop(), busy.stop()]); });
+  const person = async ({ theme = 'dark', width = 1440 }: Partial<Look> = {}, address = demo.address): Promise<Page> => {
+    const page = await browser.page(width, 900);
+    await page.before(`localStorage.setItem('theme', '"${theme}"')`);
+    await page.open(address);
+    return page;
+  };
+  const names = looks.map(({ theme, width }) => `${theme} ${width} px`).join(', ');
+  test(`every screen in ${names}: nothing is cut, covered, unnamed, too faint, or wider than the window`, { concurrency: 8 }, async context => {
+    await Promise.all(looks.flatMap(look => Object.entries(screens).map(([name, open]) => context.test(`${name}, ${look.theme}, ${look.width} px`, async () => {
+      const page = await person(look, (running.includes(name) ? busy : demo).address);
+      await open(page);
+      assert.deepEqual([...await page.run(faults), ...page.errors], []);
+      // A task that waits for a decision keeps money set aside, and the demo has a limit for a day.
+      if (await page.sees('Waiting for your decision')) { await page.click('Stop'); await page.waitGone('Waiting for your decision'); }
+      // Each open page keeps a connection to the app and slows the others down.
+      await page.close();
+    }))));
+  });
+  return person;
+}

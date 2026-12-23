@@ -1,0 +1,141 @@
+// What the user can do with conversations. Everything that cannot be undone asks first.
+import { download, get, messageOf, patch, post, remove } from '../core/api.ts';
+import { changed } from '../core/changes.ts';
+import { clearComposer, composer, forgetDraft, keepComposerFor, switchComposer, write } from '../core/composer.ts';
+import { busy, keyMissing, live, mode, openId, page, project, summaryOf, titleOf } from '../core/page.ts';
+import { loadConversation, refreshApp, started, startTicker } from '../core/tasks.ts';
+import { newLive } from '../logic/runs.ts';
+import { discarded, lastQuestion } from '../logic/turns.ts';
+import { askConfirm, askText } from '../parts/dialog.ts';
+import { toast } from '../parts/toast.ts';
+import { money, t } from '../texts/index.ts';
+import { openProjectDialog } from '../views/project-dialog.ts';
+import { openSettings } from '../views/settings.ts';
+import type { Mode, Session, StoredMessage } from '../../src/types.ts';
+
+// --- Which one is open. The address of the page names it, so a reload, a bookmark, and the Back button lead to it. ---
+const addressOf = (id: string | null) => id ? `#/${id}` : '#/';
+export const idInAddress = () => location.hash.match(/^#\/([a-f0-9-]{8,})$/)?.[1] ?? null;
+const go = (id: string | null) => { if (location.hash !== addressOf(id)) history.pushState(null, '', addressOf(id)); };
+
+export async function openConversation(id: string) {
+  if (id === openId() && !page.opening) { page.sidebarOpen = false; changed('layout'); return; }
+  try { await loadConversation(id); go(id); page.sidebarOpen = false; changed('layout'); }
+  catch (error) { toast(messageOf(error), { kind: 'bad' }); }
+}
+export function newConversation({ kind = mode(), folder = kind === 'code' ? project() : '' }: { kind?: Mode; folder?: string } = {}) {
+  page.open = null; page.opening = null; page.problems = []; page.files = null; page.git = null; page.sidebarOpen = false;
+  page.next = { mode: kind, project: folder || page.next.project, instructions: '' };
+  switchComposer(null); go(null);
+  changed('open', 'app', 'run', 'layout', 'files', 'git');
+  focusPrompt();
+}
+export const focusPrompt = () => requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('#prompt')?.focus());
+
+export async function rename(id: string) {
+  const title = await askText({ title: t('conversation.renameTitle'), label: t('conversation.renameLabel'), value: summaryOf(id)?.title ?? '', yes: t('conversation.save'), maxLength: 120 });
+  if (title) await change(id, { title });
+}
+export const pin = (id: string, pinned: boolean) => change(id, { pinned });
+export async function editTags(id: string) {
+  const text = await askText({ title: t('conversation.tagsTitle'), label: t('conversation.tagsLabel'), hint: t('conversation.tagsHint'), value: summaryOf(id)?.tags.join(', ') ?? '', yes: t('conversation.save') });
+  if (text !== null) await change(id, { tags: text.split(',').map(tag => tag.trim()).filter(Boolean) });
+}
+export async function change(id: string, values: object) {
+  const session = await patch<Session>(`/api/sessions/${id}`, values);
+  if (page.open?.session.id === id) page.open.session = session;
+  await refreshApp();
+  changed('open');
+}
+export async function deleteConversation(id: string) {
+  if (page.runs.has(id)) { toast(t('conversation.deleteBusy'), { kind: 'bad' }); return; }
+  if (!await askConfirm({ title: t('conversation.deleteTitle'), text: t('conversation.deleteText', { title: titleOf(id) }), yes: t('conversation.delete'), danger: true })) return;
+  await remove(`/api/sessions/${id}`);
+  forgetDraft(id);
+  if (id === openId()) newConversation({});
+  await refreshApp();
+}
+export const exportConversation = (id: string, format: 'json' | 'markdown') => download(`/api/sessions/${id}/export${format === 'markdown' ? '?format=markdown' : ''}`);
+export async function importConversation(file: File) {
+  if (file.size > 30e6) throw new Error(t('conversation.importTooLarge'));
+  let data: unknown;
+  try { data = JSON.parse(await file.text()); } catch { throw new Error(t('conversation.importNotJson')); }
+  if (typeof data !== 'object' || data === null) throw new Error(t('conversation.importNotJson'));
+  const session = await post<Session>('/api/import', data);
+  await refreshApp(); await openConversation(session.id);
+  toast(t('conversation.imported'), { kind: 'good' });
+}
+// The server answers when the summary is written. Meanwhile the conversation looks like any other that is at work.
+export async function summarize(id: string) {
+  if (page.runs.has(id)) return;
+  begin(id, 'compact');
+  try {
+    const { summarized, cost } = await post<{ summarized: number; cost: number }>(`/api/sessions/${id}/compact`);
+    toast(t('conversation.summarized', { count: summarized, cost: money(cost) }), { kind: 'good' });
+  } finally { page.runs.delete(id); changed('run'); await catchUpWith(id); }
+}
+async function catchUpWith(id: string) { await refreshApp(); if (id === openId()) await loadConversation(id, { again: true }); }
+
+// --- Messages ---
+function begin(id: string, kind: string) {
+  page.runs.set(id, { ...newLive(kind), sending: true });
+  startTicker(); changed('run', 'app', 'open');
+}
+export const send = () => composer.text.trim() ? start(false) : undefined;
+export async function retry() {
+  const index = lastQuestion(page.open?.messages ?? []);
+  if (busy() || index < 0 || !await mayDiscard(index, true)) return;
+  await start(true);
+}
+async function start(again: boolean) {
+  if (busy()) return;
+  if (keyMissing()) { openSettings('providers'); return; }
+  if (mode() === 'code' && !project()) { openProjectDialog(); return; }
+  const { text, attachments, editing } = composer, messages = page.open?.messages ?? [];
+  const replaced = editing && !again ? messages.findIndex(message => message.id === editing) : -1;
+  if (replaced >= 0 && !await mayDiscard(replaced, false)) return;
+  // Locks the box at once, so a second Enter cannot start a second turn.
+  page.sending = true; page.problems = []; changed('run', 'open');
+  let id = openId();
+  try {
+    if (!id) {
+      const { mode: kind, project: repo, instructions } = page.next;
+      ({ id } = await post<Session>('/api/sessions', { mode: kind, repo, instructions: instructions.trim() || undefined }));
+      keepComposerFor(id); page.next.instructions = '';
+      await loadConversation(id); go(id);
+    }
+    begin(id, 'run');
+    const files = attachments.map(file => file.kind === 'text' ? { name: file.name, text: file.text } : { name: file.name, data: file.dataUrl?.slice(file.dataUrl.indexOf(',') + 1) });
+    await post(`/api/sessions/${id}/run`, { detach: true, ...(again ? { retry: true } : { text: text.trim(), attachments: files, ...(replaced >= 0 ? { editFrom: editing } : {}) }) });
+    started(id);
+    if (!again) { if (openId() === id) clearComposer(); else forgetDraft(id); }
+    await catchUpWith(id);
+  } catch (error) {
+    if (id && page.runs.get(id)?.sending) page.runs.delete(id); // It never started.
+    page.problems = [{ text: messageOf(error), error: true }];
+  } finally { page.sending = false; changed('run', 'open', 'app'); }
+}
+// Says what a retry or an edit throws away, when there is something to say.
+async function mayDiscard(index: number, keepFirst: boolean): Promise<boolean> {
+  const { messages, actions } = discarded(page.open?.messages ?? [], page.open?.actions ?? [], index, keepFirst);
+  const parts = [keepFirst || !messages ? '' : t('message.discardMessages', { count: messages }), actions ? t('message.discardActions', { count: actions }) : ''].filter(Boolean);
+  return !parts.length || askConfirm({ title: t('message.discardTitle'), text: parts.join('\n\n'), yes: t('message.discard'), danger: true });
+}
+export function edit(message: StoredMessage) {
+  const text = message.content.find(block => block.type === 'text');
+  write({ text: text?.text ?? '', editing: message.id, attachments: [] });
+  changed('open'); focusPrompt();
+}
+export function cancelEdit() { clearComposer(); changed('open'); focusPrompt(); }
+export async function fork(message: StoredMessage) {
+  const copy = await post<Session>(`/api/sessions/${openId()}/fork`, { messageId: message.id });
+  await refreshApp(); await openConversation(copy.id);
+  toast(t('conversation.forked'), { kind: 'good' });
+}
+export async function stop() {
+  const id = openId(), running = live();
+  if (!id || !running) return;
+  running.stopping = true; changed('run');
+  if (!running.sending) await post(`/api/sessions/${id}/stop`);
+}
+export const loadFile = async (path: string) => (await get<{ text: string }>(`/api/sessions/${openId()}/file?path=${encodeURIComponent(path)}`)).text;

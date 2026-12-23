@@ -1,0 +1,66 @@
+// What the server tells the page. Both sides use these types, so an answer and what the page reads from it cannot drift apart.
+import type {
+  Action, Compaction, DataUse, Estimate, ModelInfo, Mode, Price, Progress, RunEvents, RunEventType, SessionSummary, Session, Settings, StoredMessage
+} from './types.ts';
+
+export interface ProviderSummary {
+  id: string; assistant: string; company: string; keyPage: string; pricingPage: string;
+  // The day the bundled prices were compared with the provider's own page.
+  checked: string;
+  configured: boolean; keySource: 'environment' | 'memory' | null; hasWorkspace: boolean; workspaceId: string;
+  // What a request in a batch costs, compared with a normal one. Absent when the provider has no batches.
+  batchRate?: number;
+  // Whether an answer from its web search comes with something of the provider's own to show (/api/sessions/:id/search-notice/:message).
+  searchNotice: boolean;
+  dataUse: DataUse;
+}
+export interface ActiveRun { id: string; kind: string; startedAt: number; waiting: number }
+export interface Money { spent: number; inFlight: number }
+export interface AppSummary extends Money {
+  version: string;
+  previewToken: string; settings: Settings; sessions: SessionSummary[]; spentToday: number;
+  // `models` can be used now; `catalogue` also describes the ones that need a key first.
+  configured: boolean; providers: ProviderSummary[]; models: ModelInfo[]; catalogue: ModelInfo[]; prices: Record<string, Price>;
+  // Empty means "choose automatically"; this is what that comes to for each provider that has a key.
+  smallModels: Record<string, string>;
+  activeSessions: ActiveRun[]; safetyPrompt: string;
+}
+export interface Bootstrap extends AppSummary { csrf: string }
+
+export type ActionView = Action & { canRemember?: boolean };
+export interface Notice { text: string; error: boolean }
+export interface RunSnapshot {
+  kind: string; startedAt: number; seq: number; draft: string; thinking: string; status: string; estimate: Estimate | null; progress: Progress | null;
+  turnCost: number; cacheRead: number; outputs: Record<string, string>; notices: Notice[]; waiting: number;
+}
+export interface ProcessView { id: string; sessionId: string; command: string; root: string; started: string; running: boolean; code: number | null; ended: string | null }
+export interface ProcessOutput extends ProcessView { output: string; dropped: number }
+export interface ConversationView {
+  session: Session; messages: StoredMessage[]; actions: ActionView[]; compaction: Compaction | null; contextTokens: number | null;
+  cacheSaved: number; run: RunSnapshot | null; lastRun: { notices: Notice[]; finished: number } | null; processes: ProcessView[];
+}
+
+// One event with its type and data matched, so checking the type also narrows the data. Events about money carry the new totals.
+export type AnyRunEvent = { [T in RunEventType]: { type: T; data: RunEvents[T] & Partial<Money> } }[RunEventType];
+export type RunEvent = AnyRunEvent & { seq: number; sessionId: string };
+export interface StreamReady extends Money { seq: number; active: ActiveRun[] }
+
+export interface SearchHit { id: string; title: string; mode: Mode; matches: number; snippet: string }
+export interface FolderEntry { name: string; path: string; project?: boolean }
+export interface FolderListing { path: string; parent: string; home: string; roots: string[]; folders: FolderEntry[]; truncated: boolean; project: boolean }
+export interface ChangedFile { status: string; path: string; sensitive: boolean; original?: string }
+export type GitStatus = { available: false; message: string } | { available: true; branch: string; tracking: string; files: ChangedFile[]; truncated: boolean };
+export interface StorageView { file: string; databaseBytes: number; attachments: { count: number; bytes: number }; sessions: { id: string; title: string; count: number; bytes: number }[] }
+
+export interface TurnEstimate {
+  model: string; inputTokens: number; approximate: boolean; newTokens: number; contextLimit: number | null; cacheMode: Settings['cacheMode'];
+  costCold: number; costWarm: number; outputPer1k: number; sessionSpent: number; sessionLimit: number;
+}
+export interface BatchPreview { files: number; characters: number; skipped: number; skippedExamples: { path: string; reason: string }[]; likely: number; allowance: number; model: string }
+export interface BatchView { id: string; status: string; created: string; ended?: string | null; note?: string; files: number; instruction: string }
+
+export interface UsageTotals { requests: number; cost: number; saved: number; inputTokens: number; cacheRead: number; cacheWrite: number; outputTokens: number; thinkingTokens: number; webSearches: number }
+export interface UsageDay { date: string; cost: number; estimated: number; requests: number }
+export interface UsageStats {
+  total: UsageTotals; week: UsageTotals; compaction: UsageTotals; byModel: Record<string, UsageTotals>; pending: { requests: number; cost: number }; days: UsageDay[];
+}

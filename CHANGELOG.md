@@ -1,0 +1,22 @@
+# Changelog
+
+What a user of My AI Tokens would notice, newest first.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+The first public version.
+
+### Added
+
+- Chat and work on code with Claude, GPT, Gemini, DeepSeek and Grok through your own API keys. The model can
+  be changed in the middle of a conversation.
+- A total budget and limits for a day, a conversation and a single message. A request that could go over a
+  limit is not sent.
+- A record of spending by day, by model and by request, with a download as CSV.
+- Three approval modes for changes to files and commands. Saved changes can be undone.
+- Web search, images and PDFs, reviews of changes and pull requests, and summaries of long conversations.
+- Three themes: Dark, Light and Dusk.
+- A demo with made-up answers that needs no key: `npm run demo`.

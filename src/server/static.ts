@@ -1,0 +1,33 @@
+// The files of the page. They are written in TypeScript and there is no build step, so the types are removed when a file is asked for.
+import { readdirSync } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
+import { stripTypeScriptTypes } from 'node:module';
+import path from 'node:path';
+
+const pageFolder = path.join(import.meta.dirname, '..', '..', 'public');
+const contentTypes: Record<string, string> = {
+  '.html': 'text/html', '.css': 'text/css', '.ts': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png'
+};
+// A closed list made when the app starts: an address either is one of these files or does not exist. Nothing from a request becomes a path.
+const list = (folder: string, prefix = '') => readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter(name => contentTypes[path.extname(name)])
+  .map((name): [string, string] => [`${prefix}/${name.split(path.sep).join('/')}`, path.join(folder, name)]);
+
+interface StaticFile { type: string; data: Uint8Array }
+const cache = new Map<string, { changed: number; file: StaticFile }>();
+
+// `extra` adds folders under their own address. Only the demo has one: the page that shows every part of the interface.
+export function staticFiles(extra: Record<string, string> = {}): (route: string) => Promise<StaticFile | null> {
+  const files = new Map([...list(pageFolder), ...Object.entries(extra).flatMap(([prefix, folder]) => list(folder, prefix))]);
+  return async route => {
+    const filename = files.get(route.endsWith('/') ? `${route}index.html` : route);
+    return filename ? read(filename) : null;
+  };
+}
+async function read(filename: string): Promise<StaticFile> {
+  const { mtimeMs: changed } = await stat(filename), cached = cache.get(filename);
+  if (cached?.changed === changed) return cached.file;
+  const data = await readFile(filename), extension = path.extname(filename);
+  const file = { type: `${contentTypes[extension]}; charset=utf-8`, data: extension === '.ts' ? Buffer.from(stripTypeScriptTypes(data.toString('utf8'))) : data };
+  cache.set(filename, { changed, file });
+  return file;
+}

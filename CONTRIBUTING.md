@@ -1,0 +1,56 @@
+# Contributing
+
+Thank you for taking the time. The easiest ways to help are an
+[issue](https://github.com/donislawdev/MyAiTokens/issues/new/choose) about a wrong price, a missing model, an
+error from a real provider, or a text that confused you.
+
+## Before you write code
+
+For anything larger than a small fix, open an issue first, so that we agree on the idea before you spend time
+on it. Some things are decided and are not up for a change without a good reason:
+
+- **No libraries at run time.** The app runs on Node.js alone. Every library would get access to the keys and
+  the files of the user.
+- **No build step.** Node.js runs the TypeScript as it is. The page is plain HTML, CSS and TypeScript.
+- **No telemetry**, and no connection to anything other than the providers.
+- **No request without a known price** and money set aside for it.
+
+## Setting up
+
+You need Node.js 24.12 or newer, and Edge or Chrome for the checks of the page.
+
+```
+npm ci
+npm run demo         # the app with made-up answers, no key needed
+npm run check        # types
+npm test             # the tests
+npm run check:page   # opens every screen in a real browser
+```
+
+The same checks run on Windows, Linux and macOS for every pull request. None of them needs a key, and please
+do not add one that does.
+
+## How the code is written
+
+- Everything in the repository is in English.
+- A test comes with every change of behaviour. Things that take input from a person, a model or a file are
+  also tested with random and damaged input (`fuzz` in `test/support/random.ts`).
+- Texts of the page are in `public/texts/en.ts`, colours in `public/styles/themes.css`, and sizes in
+  `public/styles/tokens.css`. Write them for somebody who sees the app for the first time.
+- A new component of the page is added to the catalogue in `scripts/catalogue/`.
+- Comments say why the code is as it is, not what it does.
+
+## Adding a provider
+
+Only `src/providers/` knows providers by name, and a test makes sure of it. A new one needs:
+
+1. A folder in `src/providers/` that fulfils `src/providers/contract.ts`. When its API speaks the Responses
+   format, it is mostly a description, like the one of DeepSeek or Grok.
+2. A line in `src/providers/registry.ts`.
+3. Its models and prices, with a link to the official page and the date you read it. Please do not copy
+   prices from memory or from an AI.
+4. Its answers in the tests that all providers share, `test/providers.test.ts`.
+
+## Licence
+
+By contributing you agree that your work is published under the licence of the project, GPL-3.0-only.

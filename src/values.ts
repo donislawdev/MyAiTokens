@@ -1,0 +1,24 @@
+// Small checks for values whose type is not known: request bodies, tool input from a model, JSON files, and caught errors.
+export type JsonObject = Record<string, unknown>;
+export const isObject = (value: unknown): value is JsonObject => !!value && typeof value === 'object' && !Array.isArray(value);
+export const isInteger = (value: unknown): value is number => Number.isInteger(value);
+export const isText = (value: unknown): value is string => typeof value === 'string';
+// The same for reading an answer of an API, where a part that is missing or has another form counts as empty.
+export const asObject = (value: unknown): JsonObject => isObject(value) ? value : {};
+export const asObjects = (value: unknown): JsonObject[] => Array.isArray(value) ? value.filter(isObject) : [];
+export const asText = (value: unknown): string => isText(value) ? value : '';
+export const asCount = (value: unknown): number => typeof value === 'number' && value > 0 ? value : 0;
+export const isTextList = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
+
+// Anything can be thrown, so a caught error is read through these.
+export const errorMessage = (error: unknown): string => error instanceof Error ? error.message : isObject(error) && isText(error.message) ? error.message : String(error);
+// The HTTP status an API answered with, when there was an answer at all.
+export const errorStatus = (error: unknown): number | undefined => {
+  const status = (error as { status?: unknown } | null)?.status;
+  return isInteger(status) ? status : undefined;
+};
+// The code of a file system or process error, such as ENOENT.
+export const errorCode = (error: unknown): string | undefined => {
+  const code = (error as { code?: unknown } | null)?.code;
+  return isText(code) ? code : undefined;
+};

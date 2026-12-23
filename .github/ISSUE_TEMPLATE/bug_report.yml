@@ -1,0 +1,41 @@
+name: Something does not work
+description: The app stopped, showed something wrong or did not do what it said
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This page is public. **Never paste an API key**, and look through messages and pictures for private things first.
+        For an error or a wrong price from a provider, use **Problem with a provider** instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: message
+    attributes:
+      label: The message
+      description: What the app or its window said, word for word. A picture helps too.
+  - type: dropdown
+    id: system
+    attributes:
+      label: Your system
+      options: [Windows, macOS, Linux]
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: The version of the app (Settings, Look and data, at the end), what `node --version` prints, and the name of your browser.
+      placeholder: 0.2.0, v26.15.1, Firefox
+    validations:
+      required: true
+  - type: dropdown
+    id: demo
+    attributes:
+      label: Does it also happen in the demo (npm run demo)?
+      options: ["Yes", "No", I did not try]

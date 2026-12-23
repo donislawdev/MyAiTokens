@@ -1,0 +1,72 @@
+// The local server: checks who is asking, then hands the request to the page files, the preview, or a route.
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import path from 'node:path';
+import type { TakeScreenshot } from '../agent/turn-context.ts';
+import { dataFolder } from '../data/location.ts';
+import { previewUrl } from '../project/preview.ts';
+import { takeScreenshot } from '../project/screenshot.ts';
+import type { ProviderClient } from '../providers/contract.ts';
+import { errorMessage, errorStatus } from '../values.ts';
+import { Connections } from './connection.ts';
+import { dispatch, fail, sendFile, sendJson } from './http.ts';
+import { setSecurityHeaders } from './local-session.ts';
+import { servePreview } from './preview.ts';
+import { conversationRoutes } from './routes/conversations.ts';
+import { projectRoutes } from './routes/project.ts';
+import { settingsRoutes } from './routes/settings.ts';
+import { taskRoutes } from './routes/tasks.ts';
+import { AppState } from './state.ts';
+import { staticFiles } from './static.ts';
+
+// Tests and the demo pass simulated providers (by their id), keys, and their own folder; the real app uses the defaults.
+export interface AppOptions { dataDir?: string; environment?: Record<string, string | undefined>; clients?: Record<string, ProviderClient>; screenshot?: TakeScreenshot; extraPages?: Record<string, string> }
+
+export function createApp(options: AppOptions = {}) {
+  const connections = new Connections(options.environment ?? process.env, options.clients);
+  const screenshot: TakeScreenshot = options.screenshot || (({ session, path: file, ...rest }) => takeScreenshot({ url: previewUrl(port(), state.session.previewToken, session.id, file), ...rest }));
+  const state = new AppState({ dataDir: options.dataDir || dataFolder(path.join(import.meta.dirname, '..', '..')), connections, screenshot });
+  const { store, runs, processes, session } = state;
+  const streams = new Set<http.ServerResponse>(), staticFile = staticFiles(options.extraPages);
+  const routes = [...taskRoutes(state, streams), ...conversationRoutes(state), ...projectRoutes(state), ...settingsRoutes(state)];
+  const batchTimer = setInterval(() => state.pollBatches().catch(() => {}), 120000);
+  batchTimer.unref();
+
+  async function handle(request: http.IncomingMessage, response: http.ServerResponse) {
+    session.checkHost(request, port());
+    // A previewed page is loaded by a sandboxed frame (or a headless browser) without cookies, so it is checked by the secret in its address.
+    const reading = request.method === 'GET' || request.method === 'HEAD';
+    if (reading && request.url?.startsWith('/preview/')) return servePreview(state, request, response);
+    session.checkOrigin(request, port());
+    const url = new URL(request.url || '/', `http://${request.headers.host}`);
+    const file = request.method === 'GET' ? await staticFile(url.pathname) : null;
+    if (file) return sendFile(response, file.data, file.type);
+    if (request.method === 'GET' && url.pathname === '/api/bootstrap') {
+      session.start(response, port());
+      return sendJson(response, { ...state.summary(), csrf: session.csrf });
+    }
+    session.checkCookie(request, port());
+    if (!(await dispatch(routes, request, response, url))) throw fail('Not found.', 404);
+  }
+  const server = http.createServer(async (request, response) => {
+    setSecurityHeaders(response);
+    try { await handle(request, response); }
+    catch (error) {
+      if (response.headersSent) response.end();
+      else sendJson(response, { error: errorMessage(error) || 'Unexpected server error.' }, errorStatus(error) || 400);
+    }
+  });
+  const port = () => (server.address() as AddressInfo | null)?.port ?? 0;
+  server.requestTimeout = 0; server.headersTimeout = 10000;
+
+  // Stops every running task and closes the event streams, which would otherwise keep the server from shutting down.
+  // The returned promise settles once the stopped tasks have saved what they had (at most about three seconds).
+  const stop = async () => {
+    clearInterval(batchTimer);
+    processes.stopAll();
+    runs.stopAll('Application is shutting down.');
+    for (const stream of streams) stream.end();
+    for (let waited = 0; runs.size && waited < 3000; waited += 50) await new Promise(resolve => setTimeout(resolve, 50));
+  };
+  return { server, store, runs, processes, stop, loadModels: () => connections.load(), pollBatches: (minimumMs = 0) => state.pollBatches(minimumMs) };
+}

@@ -1,0 +1,264 @@
+// One turn: from the user's message to the end of the model's answer. Every round is one paid request; when the answer calls
+// tools, they run and their results go into the next round.
+import { readBatchReport } from '../conversation/batch.ts';
+import { compactSession } from '../conversation/compact.ts';
+import { checkAttachmentLimits, expandBlock } from '../conversation/context.ts';
+import { readOutcome, type Outcome } from '../conversation/outcome.ts';
+import { startingHistory } from '../conversation/replay.ts';
+import { checkThinking, declinedContext, dropMismatchedThinking, outputLimit, reasoningContext, sessionSettings } from '../conversation/thinking.ts';
+import { PaidRequests } from '../costs/paid-request.ts';
+import { getPrice, reserveFor } from '../costs/pricing.ts';
+import { Outputs } from '../project/checks.ts';
+import { FolderSet } from '../project/folders.ts';
+import { gitReview } from '../project/git.ts';
+import { verifyRoot } from '../project/paths.ts';
+import type { Processes } from '../project/processes.ts';
+import type { ModelAccess, ModelRequest } from '../providers/contract.ts';
+import { providerOf } from '../providers/registry.ts';
+import { withSafety } from '../safety.ts';
+import type { Store } from '../data/store.ts';
+import type { ClientTool, ContentBlock, Emit, MessageResult, Price, RequestContext, Session, Settings, ToolInput, ToolResultBlock, ToolUseBlock, Usage } from '../types.ts';
+import { errorCode, errorMessage, isObject, isText } from '../values.ts';
+import { Actions } from './actions.ts';
+import { CarefulMode } from './careful.ts';
+import { Changes } from './changes.ts';
+import { explore } from './explore.ts';
+import { FileReader } from './file-tools.ts';
+import { conversationContext } from './instructions.ts';
+import { interactionHandlers } from './interaction.ts';
+import { mediaViewer, screenshotFile } from './media.ts';
+import { RequestProgress } from './progress.ts';
+import { Recovery } from './recovery.ts';
+import { accessTool, permissionGuidance, webGuidance } from './tools.ts';
+import type { Approve, CodeContext, TakeScreenshot, ToolHandlers, TurnContext } from './turn-context.ts';
+import { Web } from './web.ts';
+
+export interface AgentInput {
+  store: Store; session: Session; models: ModelAccess; emit: Emit; signal: AbortSignal; approve: Approve;
+  screenshot?: TakeScreenshot | null; processes?: Processes | null; outputs?: Outputs;
+}
+// The full output of long commands, for read_command_output.
+const sharedOutputs = new Outputs();
+
+// Replaces older messages with a summary when the last request showed that the context has become large. Returns what it cost.
+async function summarizeWhenLarge({ store, session, models, signal, emit }: AgentInput, settings: Settings): Promise<number> {
+  const lastInput = settings.compactAt > 0 ? store.lastInputTokens(session.id, store.compaction(session.id)?.created || '') : null;
+  if (!lastInput || lastInput <= settings.compactAt) return 0;
+  try {
+    const summary = await compactSession({ store, session, models, signal, emit, settings });
+    emit('notice', { text: `Summarized ${summary.summarized} earlier messages to save tokens. The full conversation stays visible here.` });
+    return summary.cost;
+  } catch (error) {
+    if (signal.aborted) throw error;
+    if (errorCode(error) !== 'NOTHING') emit('notice', { text: `Summarizing failed, so the full conversation is sent as it is: ${errorMessage(error)}` });
+    return 0;
+  }
+}
+
+function batchReport({ store, session }: CodeContext, input: ToolInput): string {
+  const finished = store.batches(session.id).filter(batch => batch.status === 'ended' && batch.has_report);
+  const batch = input.batch_id ? finished.find(item => item.id === input.batch_id) : finished[0];
+  const entries = batch ? store.batchReport(batch.id, session.id) : null;
+  if (!entries) throw new Error(finished.length ? 'That batch has no saved report. Finished batches of this conversation: ' + finished.map(item => `${item.id} (${item.files.length} files)`).join(', ') : 'This conversation has no finished batch review with a saved report.');
+  return readBatchReport(entries, { path: input.path, severity: input.severity, offset: input.offset });
+}
+
+function codeHandlers(context: CodeContext, changes: Changes): ToolHandlers {
+  const { workspace, session } = context, show = mediaViewer(context);
+  return {
+    ...new FileReader(context.folders, show).handlers(), ...changes.handlers(), ...interactionHandlers(context),
+    explore: input => explore(context, input),
+    screenshot: input => screenshotFile(context, show, input),
+    git_diff: input => gitReview(session.repo, { ...input, path: workspace.relativize(input.path) }),
+    read_batch_report: input => batchReport(context, input)
+  };
+}
+
+// The assistant message names the tool calls that were left out, in front of the calls that did run, so the model and the person
+// reading the conversation both see that nothing was done for them.
+function noteDropped(content: ContentBlock[], dropped: string[], assistant: string): ContentBlock[] {
+  if (!dropped.length) return content;
+  const note: ContentBlock = { type: 'text', text: `[${assistant}'s answer ended too early, so ${dropped.map(name => `the ${name} call`).join(' and ')} ${dropped.length === 1 ? 'was' : 'were'} discarded and nothing was run.]` };
+  const first = content.findIndex(block => block.type === 'tool_use');
+  return first < 0 ? [...content, note] : [...content.slice(0, first), note, ...content.slice(first)];
+}
+
+class Turn {
+  private context: TurnContext;
+  private request: RequestContext;
+  private maxTokens: number;
+  private recovery: Recovery;
+  private web: Web;
+  private changes: Changes | null;
+  private handlers: ToolHandlers;
+  constructor(context: TurnContext, code: CodeContext | null, request: RequestContext) {
+    this.context = context; this.request = request;
+    const { settings, model, provider, store, history, emit } = context;
+    checkThinking(settings, model);
+    this.maxTokens = outputLimit(settings, model);
+    this.recovery = new Recovery({ store, history, emit, thinking: settings.thinkingLevel, provider }, code ? Number(settings.trimTurnAt) : 0);
+    this.web = new Web(context);
+    this.changes = code ? new Changes(code) : null;
+    this.handlers = code && this.changes ? codeHandlers(code, this.changes) : {};
+  }
+
+  async run() {
+    const { settings, signal, emit } = this.context;
+    for (let round = 1; round <= settings.maxRounds; round++) {
+      signal.throwIfAborted();
+      if (!(await this.round(round))) return;
+      signal.throwIfAborted();
+    }
+    emit('notice', { text: `Stopped after ${settings.maxRounds} model requests to control costs. Send another message to continue.` });
+  }
+
+  private tools(): ClientTool[] {
+    const ask = accessTool(this.context.provider), tools = [...(this.request.tools || []), ...(this.web.mustAsk ? [ask] : [])];
+    if (this.web.limits) return tools;
+    // The API requires tool definitions whenever history contains tool blocks, even if web access was later turned off.
+    const needed = this.context.history.some(message => message.content.some(block => block.type === 'tool_use' || block.type === 'tool_result'));
+    return tools.length || !needed ? tools : [ask];
+  }
+  // One request and what follows from it. Returns whether the turn goes on.
+  private async round(round: number): Promise<boolean> {
+    const { result, writtenFor } = await this.ask(round);
+    const { store, session, history, emit, provider: { assistant } } = this.context, outcome = readOutcome(result, assistant), { calls, dropped, problem, advice } = outcome;
+    // What was already on the screen gives way to a message that says what happened. A notice would be gone after a reload.
+    if (outcome.state === 'discarded') {
+      emit('message', store.addMessage(session.id, 'assistant', [{ type: 'text', text: `[${problem} ${advice}${result.cost === 0 ? ' This request was not charged.' : ''}]` }], undefined, declinedContext(writtenFor)));
+      return false;
+    }
+    const content = noteDropped(outcome.content, dropped, assistant);
+    const message = store.addMessage(session.id, 'assistant', content, undefined, writtenFor);
+    history.push({ role: 'assistant', content, id: message.id, ctx: writtenFor });
+    emit('message', message);
+    this.web.screen(content);
+    // An answer that was cut off after complete calls goes on with their results, so there is nothing to tell.
+    if (problem && (dropped.length || !calls.length)) emit('notice', { text: `${problem} ${advice}`.trim() });
+    if (!calls.length) return this.finish(result, outcome);
+    await this.runTools(calls);
+    return true;
+  }
+
+  // Sends the conversation and returns the answer. A request that the API refuses for a reason that can be repaired is changed and sent again.
+  private async ask(round: number): Promise<{ result: MessageResult; writtenFor: string }> {
+    const { session, settings, provider, models, signal, history, requests, emit } = this.context, { assistant } = provider;
+    for (;;) {
+      const tools = this.tools(), web = this.web.limits;
+      // Reasoning written for another model or tool list (for instance in Ask-first web mode, after access was granted) cannot be reused.
+      // It is left out here, quietly, instead of waiting for the API to refuse the request.
+      const writtenFor = reasoningContext(settings.model, tools, !!web);
+      dropMismatchedThinking(history, writtenFor, provider.reasoningScope);
+      // The safety rules are not saved with the conversation, so they are always the current ones and come before everything else.
+      const request: ModelRequest = {
+        model: settings.model, maxTokens: this.maxTokens, system: `${withSafety(this.request.system)}${permissionGuidance(tools)}${webGuidance(this.web.mode, provider)}`,
+        ...(tools.length ? { tools } : {}), ...(web ? { web } : {}), thinking: settings.thinkingLevel, cache: settings.cacheMode, conversation: session.id, ...this.recovery.parameters(),
+        messages: history.map(({ role, content }) => ({ role, content }))
+      };
+      emit('status', { text: round > 1 ? 'Continuing with tool results…' : 'Counting tokens…' });
+      let counted;
+      try { counted = await models.count(request, signal); }
+      catch (error) { if (this.recovery.recover(error)) continue; throw error; }
+      signal.throwIfAborted();
+      // Read for every request: some prices depend on the hour, and a turn can take long.
+      const inputTokens = counted.tokens, price = priceOf(settings), reserve = reserveFor(request, counted, price, this.web.allowance(price, inputTokens));
+      requests.guard(reserve);
+      emit('estimate', { inputTokens, reserve, round, ...(counted.estimated ? { approximate: true } : {}) });
+      emit('status', { text: `Request sent. Waiting for ${assistant} to start…` });
+      const progress = new RequestProgress(emit, { round, inputTokens, price, assistant });
+      const sent = await requests.send({ request, price, inputTokens, reserve, interruptedNote: 'Interrupted · estimated from the tokens received' }, progress.handlers()).finally(() => progress.stop());
+      if (sent.ok) { this.recovery.accepted(); return { result: sent.result, writtenFor }; }
+      if (!sent.rejected) this.reportInterrupted(sent.usage, sent.cost);
+      else if (!progress.text && this.recovery.recover(sent.error)) continue;
+      if (progress.text) this.keepPartial(progress.text, writtenFor);
+      throw sent.error;
+    }
+  }
+  private keepPartial(text: string, writtenFor: string) {
+    const { store, session, emit } = this.context;
+    emit('message', store.addMessage(session.id, 'assistant', [{ type: 'text', text: text + '\n\n[Response interrupted before completion.]' }], undefined, writtenFor));
+  }
+  private reportInterrupted(usage: Usage, cost: number) {
+    const input = (usage.input_tokens || 0) + (usage.cache_creation_input_tokens || 0) + (usage.cache_read_input_tokens || 0);
+    this.context.emit('notice', { text: `The request was interrupted. Recorded ≈ $${cost.toFixed(4)} (${input.toLocaleString('en-US')} tokens in, ≈ ${(usage.output_tokens || 0).toLocaleString('en-US')} out received). Reasoning that was not streamed to the app cannot be counted, so ${this.context.provider.company} may have billed more. Enter the exact figure under Settings → View usage ledger → Reconcile.` });
+  }
+
+  // An answer without tool calls. Returns whether the turn goes on all the same.
+  private async finish({ stop_reason }: MessageResult, { dropped }: Outcome): Promise<boolean> {
+    const { store, session, history, emit } = this.context;
+    // A long web search can pause the turn; sending the assistant message back resumes it.
+    if (stop_reason === 'pause_turn') { emit('status', { text: 'Continuing the web search…' }); return true; }
+    const failure = stop_reason === 'end_turn' && !dropped.length ? await this.changes?.projectCheck() : null;
+    if (failure) {
+      const note = store.addMessage(session.id, 'user', [{ type: 'text', text: failure }]);
+      history.push({ role: 'user', content: note.content, id: note.id });
+      emit('message', note);
+      return true;
+    }
+    return false;
+  }
+
+  private async callTool(call: ToolUseBlock) {
+    this.context.signal.throwIfAborted();
+    // A full path inside the project works like the relative one, and @name/path reaches an added folder. The stored call is left as the model wrote it.
+    const input = isObject(call.input) ? call.input : {};
+    if (call.name === 'web_search' || call.name === 'web_fetch') throw new Error(this.web.explainUnavailable(call.name));
+    if (call.name !== 'request_web_access' && !this.changes) throw new Error('Tools are unavailable in Chat mode.');
+    this.context.emit('tool', { name: call.name, input: call.input });
+    if (call.name === 'request_web_access') return this.web.request(input);
+    if (!Object.hasOwn(this.handlers, call.name)) throw new Error(`Unknown tool: ${call.name}`);
+    return this.handlers[call.name](input, call);
+  }
+  // Runs the calls one after another and saves one result for every call, including cancelled or rejected ones.
+  private async runTools(calls: ToolUseBlock[]) {
+    const { store, session, history, careful } = this.context;
+    const results: ToolResultBlock[] = [];
+    let lastOutside: { block: ToolResultBlock; text: string } | null = null;
+    for (const call of calls) {
+      let content: ToolResultBlock['content'], failed = false;
+      try {
+        const outcome = await this.callTool(call);
+        if (isText(outcome) || Array.isArray(outcome)) content = outcome;
+        else { content = outcome.content; failed = outcome.failed === true; }
+      } catch (error) { content = errorMessage(error) || 'The action was cancelled.'; failed = true; }
+      const block: ToolResultBlock = { type: 'tool_result', tool_use_id: call.id, content, ...(failed ? { is_error: true } : {}) };
+      if (!Array.isArray(content)) {
+        const finished = careful.finishResult(content.slice(0, 256000), call);
+        block.content = finished.text;
+        if (finished.wrapped) lastOutside = { block, text: finished.text };
+      }
+      results.push(block);
+    }
+    // One reminder of the user's request after the last outside result of the step, instead of one after every result.
+    if (lastOutside) lastOutside.block.content = `${lastOutside.text}\n${careful.reminder()}`;
+    store.addMessage(session.id, 'user', results);
+    history.push({ role: 'user', content: results.map(block => expandBlock(store, block)) });
+  }
+}
+
+function priceOf({ model, priceOverrides }: Settings): Price {
+  const price = getPrice(model, priceOverrides);
+  if (!price) throw new Error('Set token prices for this model in Settings before sending a message.');
+  return price;
+}
+
+export async function runAgent(input: AgentInput): Promise<void> {
+  const { store, session, models, emit, signal, approve, screenshot = null, processes = null, outputs = sharedOutputs } = input;
+  const settings = sessionSettings(store, session, models), model = models.describe(settings.model), { provider } = providerOf(settings.model);
+  priceOf(settings);
+  // The project, plus the other folders the user added to this conversation.
+  const folders = session.mode === 'code' ? new FolderSet(session.repo, session.folders || []) : null;
+  if (folders) await verifyRoot(folders.main.root);
+  const summaryCost = await summarizeWhenLarge(input, settings);
+  const { history, leftOut } = startingHistory(store, session.id, { provider, model, shorten: settings.pruneResults !== false });
+  if (leftOut) emit('notice', { text: `${model.name} cannot read ${leftOut === 1 ? 'an image or PDF' : `${leftOut} images or PDFs`} of this conversation, so ${leftOut === 1 ? 'it was' : 'they were'} left out. Choose another model if they matter for the answer.` });
+  checkAttachmentLimits(history);
+  const request = await conversationContext(store, session, settings, folders, emit);
+  const context: TurnContext = {
+    store, session, settings, signal, emit, approve, history, models, model, provider,
+    careful: new CarefulMode(history, !!folders, emit), actions: new Actions({ store, session, emit, signal, approve }),
+    requests: new PaidRequests({ store, session, settings, models, signal, emit }, summaryCost)
+  };
+  const code: CodeContext | null = folders ? { ...context, folders, workspace: folders.main, outputs, processes, screenshot } : null;
+  await new Turn(context, code, request).run();
+}

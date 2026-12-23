@@ -1,0 +1,8 @@
+# The same commit gives the same bytes on every system.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.webp binary
+*.png binary
+LICENSE -text
+# What damaged and unusual files look like byte by byte is what the tests are about.
+test/fixtures/** -text

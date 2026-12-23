@@ -1,0 +1,143 @@
+// Uses the app the way a person does, in the Microsoft Edge or Google Chrome that is already installed, with the simulated providers of the demo.
+//   npm run check:page
+import assert from 'node:assert/strict';
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import { after, test } from 'node:test';
+import { openBrowser, until, type Page } from './browser.ts';
+import { startDemo } from './demo.ts';
+import { askInProject, isNarrow, openConversation, screens } from './screens.ts';
+
+const [browser, demo] = await Promise.all([openBrowser(), startDemo()]);
+after(async () => { await Promise.all([browser.close(), demo.stop()]); });
+async function person(): Promise<Page> {
+  const page = await browser.page();
+  await page.open(demo.address);
+  return page;
+}
+
+const send = async (page: Page, text: string) => { await page.click('css:#prompt'); await page.type(text); await page.key('Enter'); };
+test('a conversation: the answer arrives, it is still there after a reload, and what a model writes never becomes a part of the page', async () => {
+  const page = await person();
+  await send(page, 'Say something unsafe');
+  await page.waitFor('onerror', 12000);
+  assert.equal(await page.run(() => document.querySelectorAll('.prose img, .prose script, .prose iframe').length), 0);
+  await page.waitGone('Stop');
+  assert.match(await page.run(() => location.hash), /^#\/[\w-]{36}$/);
+  await page.run(() => { location.reload(); });
+  await page.waitFor('onerror');
+  assert.equal(await page.run(() => (globalThis as { hacked?: boolean }).hacked), undefined);
+  assert.deepEqual(page.errors, []);
+});
+
+test('a browser that comes online while the page is starting does not make it ask the server too early', async () => {
+  const page = await browser.page();
+  await page.before(`const send = fetch; fetch = (...request) => { if (String(request[0]).includes('bootstrap')) { dispatchEvent(new Event('online')); document.dispatchEvent(new Event('visibilitychange')); } return send(...request); };`);
+  await page.open(demo.address);
+  assert.equal(await page.run(() => fetch('/api/state').then(answer => answer.status)), 200);
+  assert.deepEqual(page.errors, []);
+});
+
+test('nothing is written before the approval, the file is there after it, and undoing takes it away', async () => {
+  const page = await person(), file = path.join(demo.project, 'src', 'units.js'), exists = () => fs.access(file).then(() => true, () => false);
+  await askInProject(page, 'Add a file with unit helpers');
+  await page.waitFor('Create this file?', 12000);
+  assert.equal(await exists(), false);
+  await page.click('Reject'); await page.waitGone('Create this file?'); await page.waitGone('Stop', 12000);
+  assert.equal(await exists(), false);
+  await send(page, 'Add the file after all');
+  await page.waitFor('Create this file?', 12000);
+  await page.click('Create'); await page.waitGone('Stop', 12000);
+  assert.match(await fs.readFile(file, 'utf8'), /toFahrenheit/);
+  await page.click('Undo'); await page.click('Undo'); await until('the file to be gone', async () => !await exists());
+  assert.deepEqual(page.errors, []);
+});
+
+test('a command runs only after its approval, and its output is there to read', async () => {
+  const page = await person();
+  await askInProject(page, 'Run the command with the tests');
+  await page.waitFor('Run the tests of the project.', 12000);
+  await page.click('Run'); await page.waitGone('Stop', 20000);
+  if (await isNarrow(page)) await page.click('Show details');
+  await page.click('Activity'); await page.click('css:.panel .list-row button');
+  await page.waitFor('Ended with code 0');
+  assert.deepEqual(page.errors, []);
+});
+
+test('an answer can be stopped right after it was asked for, and the next message is not lost', async () => {
+  const page = await person();
+  await send(page, 'Think slow about this');
+  // At once, before the server has even answered that the task started. It must not go on in secret.
+  await page.click('Stop'); await page.click('css:#prompt'); await page.type('The next one');
+  await until('the task to be over', () => page.run(() => !document.querySelector('.live')), 6000);
+  assert.equal(await page.run(() => fetch('/api/state').then(answer => answer.json()).then(state => state.activeSessions.length)), 0);
+  assert.equal(await page.run(() => document.querySelector<HTMLTextAreaElement>('#prompt')!.value), 'The next one');
+  assert.deepEqual(page.errors, []);
+});
+
+test('a wrong key is refused with a reason, a good one brings its models, and a limit is kept', async () => {
+  const page = await person(), field = 'css:.provider:has(.button.main) input[type="password"]';
+  await screens.providers(page);
+  await page.click(field); await page.type('wrong-key-for-the-check'); await page.key('Enter');
+  await page.waitFor('The API key is not valid');
+  await page.click(field, 3); await page.type('good-key-for-the-check'); await page.key('Enter');
+  await until('four providers to be connected', () => page.run(() => [...document.querySelectorAll('.provider .label.good')].length === 4));
+  await page.click('Spending limits'); await page.waitFor('Total budget');
+  await page.click('css:.unit input', 3); await page.type('12,5');
+  await page.click('Save changes'); await page.waitFor('of your $12.50 budget');
+  // The refused key is an answer with an error status, which the browser writes down. Nothing else may be there.
+  assert.deepEqual(page.errors.filter(error => !/api\/connection/.test(error)), []);
+});
+
+test('a conversation opens at its end, whatever the size of the window', async () => {
+  for (const [width, height] of [[1440, 900], [390, 844], [1000, 500]]) {
+    const page = await person();
+    await page.size(width, height);
+    await openConversation(page, 'Show wind speed in the forecast');
+    await until('the end of the conversation', () => page.run(() => { const node = document.querySelector('.scroller')!; return node.scrollTop > 0 && node.scrollHeight - node.scrollTop - node.clientHeight < 2; }));
+  }
+});
+
+test('a file that cannot be used is refused with a reason, and the good ones stay', async () => {
+  const page = await person();
+  const drop = (name: string, bytes: number[], type = '') => page.run((name, bytes, type) => {
+    const data = new DataTransfer(); data.items.add(new File([new Uint8Array(bytes)], name, { type }));
+    document.dispatchEvent(new DragEvent('dragover', { dataTransfer: data, bubbles: true, cancelable: true }));
+    const cue = document.querySelector('.composer-drop')!.checkVisibility();
+    document.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+    return cue;
+  }, name, bytes, type);
+  assert.equal(await drop('notes.txt', [104, 105]), true, 'while a file is over the page, it says where it goes');
+  await page.waitFor('notes.txt');
+  for (const [name, bytes, why] of [['broken.txt', [0xff, 0xfe, 0, 1], 'broken.txt'], ['.env', [65], '.env']] as const) { await drop(name, [...bytes]); await until(`why ${name} is refused`, () => page.run(text => [...document.querySelectorAll('.toast.bad')].some(node => node.textContent!.includes(text)), why)); }
+  assert.deepEqual(await page.run(() => [...document.querySelectorAll('.attachments .attachment')].map(node => node.textContent!.includes('notes.txt'))), [true]);
+  // An image that is cut off: only the server can tell, and it says so instead of paying for a request that fails.
+  await drop('photo.png', [0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0], 'image/png');
+  await page.click('css:#prompt'); await page.type('What is this?'); await page.key('Enter');
+  await page.waitFor('photo.png');
+  await until('the reason', () => page.run(() => !!document.querySelector('.thread .note.bad')));
+  assert.equal(await page.run(() => document.querySelector<HTMLTextAreaElement>('#prompt')!.value), 'What is this?', 'the message is not lost');
+  // A damaged export of a conversation.
+  await page.run(() => { const data = new DataTransfer(); data.items.add(new File(['{"broken'], 'conversation.json')); const input = document.querySelector<HTMLInputElement>('.sidebar input[type="file"]')!; input.files = data.files; input.dispatchEvent(new Event('change')); });
+  await page.waitFor('not a conversation');
+});
+
+test('the keyboard is enough: a new conversation, a dialog that gives the focus back, a list of choices, and a theme that stays', async () => {
+  const page = await person(), focused = () => page.run(() => document.activeElement?.id || (document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent ?? '').trim());
+  await openConversation(page, 'Name ideas for a certificate tool');
+  await page.run(() => { (document.activeElement as HTMLElement).blur(); });
+  await page.key('n'); await page.waitFor('What do you want to work on?');
+  await until('the message box to have the focus', async () => await focused() === 'prompt');
+  await page.run(() => { [...document.querySelectorAll('button')].find(node => node.textContent?.trim() === 'Settings')!.focus(); });
+  await page.key('Enter'); await page.waitFor('Look and data');
+  await page.click('Look and data'); await page.click('Dusk');
+  assert.equal(await page.run(() => document.documentElement.dataset.theme), 'dusk');
+  await page.key('Escape'); await until('the dialog to be closed', () => page.run(() => !document.querySelector('dialog[open]')));
+  assert.equal(await focused(), 'Settings');
+  await page.run(() => { document.querySelector<HTMLElement>('.chooser.model')!.focus(); });
+  await page.key('Enter'); await page.type('haiku 5.5'); await page.key('Enter');
+  await page.waitFor('Claude Haiku 5.5');
+  await page.run(() => { location.reload(); }); await page.waitFor('Claude Haiku 5.5');
+  assert.equal(await page.run(() => document.documentElement.dataset.theme), 'dusk');
+  assert.deepEqual(page.errors, []);
+});

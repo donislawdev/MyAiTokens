@@ -1,0 +1,61 @@
+/* The page itself: text, links, focus, scrollbars, and the few helpers that every screen uses. */
+@import url("tokens.css");
+@import url("themes.css");
+
+*, *::before, *::after { box-sizing: border-box; }
+html { height: 100%; -webkit-text-size-adjust: 100%; }
+body {
+  height: 100%; margin: 0; overflow: hidden;
+  background: var(--bg); color: var(--text);
+  font: var(--regular) var(--text-m)/var(--normal) var(--font);
+  scrollbar-color: var(--edge) transparent; scrollbar-width: thin;
+}
+h1, h2, h3, h4, h5, h6, p, ul, ol, dl, dd, figure, blockquote, pre { margin: 0; padding: 0; }
+h1, h2, h3, h4, h5, h6 { font-weight: var(--bold); line-height: var(--tight); text-wrap: balance; }
+h1 { font-size: var(--text-xxl); }
+h2 { font-size: var(--text-xl); }
+h3 { font-size: var(--text-l); }
+h4, h5, h6 { font-size: var(--text-read); }
+ul, ol { list-style: none; }
+button, input, select, textarea { font: inherit; color: inherit; margin: 0; }
+button { background: none; border: 0; padding: 0; cursor: pointer; text-align: start; }
+button:disabled { cursor: not-allowed; }
+a { color: var(--link); text-underline-offset: var(--s0); }
+/* No ligatures: code is shown character for character, so `=>` never looks like one arrow. */
+code, pre, kbd, .mono, .diff-lines { font-family: var(--mono); font-size: var(--text-s); font-variant-ligatures: none; }
+pre { overflow: auto; tab-size: 2; }
+img { max-width: 100%; }
+[hidden] { display: none !important; }
+::selection { background: var(--accent); color: var(--on-accent); }
+::placeholder { color: var(--faint); opacity: 1; }
+:focus-visible { outline: var(--ring) solid var(--focus); outline-offset: var(--ring); }
+
+.icon { width: var(--icon); height: var(--icon); flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.icons { display: none; }
+.icon.small { width: var(--icon-s); height: var(--icon-s); }
+.for-readers { position: absolute; width: var(--hair); height: var(--hair); overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.quiet { color: var(--soft); }
+.fine { color: var(--faint); font-size: var(--text-s); }
+.good { color: var(--good); }
+.warn { color: var(--warn); }
+.bad { color: var(--bad); }
+.cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.number { font-variant-numeric: tabular-nums; }
+.row { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
+.row.wrap { flex-wrap: wrap; }
+.row.end { justify-content: flex-end; }
+.stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); min-width: 0; }
+.stack.near { gap: var(--s1); }
+.stack.far { gap: var(--s5); }
+.grow { flex: 1; min-width: 0; }
+/* Only groups its content, which then takes part in the layout around it. */
+.contents { display: contents; }
+
+@media (forced-colors: active) {
+  .icon { stroke: CanvasText; }
+  /* Things that are nothing but a colour. The system would paint them over. */
+  .switch-track, .meter-fill, .day > span, .legend-mark, .live-dot, .theme-picture, .diff-line { forced-color-adjust: none; }
+  /* What is chosen is marked by a tint everywhere else, and the system takes that away. */
+  :is([aria-selected], [aria-checked], [aria-pressed]):is([aria-selected="true"], [aria-checked="true"], [aria-pressed="true"]):not(.switch), .conversation.open { outline: var(--ring) solid Highlight; outline-offset: calc(var(--ring) * -1); }
+  .tabs > button:not([aria-selected="true"]) { border-color: Canvas; }
+}

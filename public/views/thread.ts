@@ -1,0 +1,199 @@
+// The conversation: what was said, what was done, and what is happening right now.
+import { edit, fork, newConversation, retry, stop } from '../actions/conversations.ts';
+import { undo } from '../actions/project.ts';
+import { drawOn } from '../core/changes.ts';
+import { composer, write } from '../core/composer.ts';
+import { h, icon, show, type Entry } from '../core/dom.ts';
+import { busy, company, live, mode, modelName, openId, page, project } from '../core/page.ts';
+import { diffLines } from '../logic/diff.ts';
+import { silence, type Live } from '../logic/runs.ts';
+import { stepText } from '../logic/steps.ts';
+import { changesByQuestion, conversationItems, currentPlan, lastQuestion, type FileAction, type Item, type PlanStep, type Work } from '../logic/turns.ts';
+import { fold, loading, note } from '../parts/bits.ts';
+import { button } from '../parts/button.ts';
+import { copy } from '../parts/code.ts';
+import { openDialog } from '../parts/dialog.ts';
+import { segments } from '../parts/field.ts';
+import { outside, prose, writeMarkdown } from '../parts/markdown-view.ts';
+import { duration, money, plainNumber, rich, t, type TextKey } from '../texts/index.ts';
+import type { StoredMessage } from '../../src/types.ts';
+import { nameOf, showDetails } from './action-details.ts';
+import { decisions, writeOutputs } from './approval.ts';
+import { focusPrompt } from '../actions/conversations.ts';
+import { openProjectDialog } from './project-dialog.ts';
+import { openSettings } from './settings.ts';
+
+// --- Before the first message ---
+const starters = {
+  chat: [['code', 'chat.code'], ['idea', 'chat.idea'], ['pencil', 'chat.write'], ['question', 'chat.solve']],
+  code: [['search', 'code.explain'], ['warning', 'code.review'], ['plus', 'code.build'], ['done', 'code.test']]
+} as const;
+function welcome(): HTMLElement {
+  const kind = mode(), ready = page.app.configured;
+  const start = (key: Extract<TextKey, `starter.${string}.prompt`>) => { write({ text: t(key) }); focusPrompt(); };
+  return h('div', { class: 'welcome' },
+    h('header', null, h('h2', { class: 'welcome-title' }, t(kind === 'code' ? 'welcome.codeTitle' : 'welcome.chatTitle')),
+      segments(t('welcome.kind'), [{ value: 'chat', label: t('welcome.chat'), icon: 'chat' }, { value: 'code', label: t('welcome.code'), icon: 'code' }], kind, value => { if (value !== mode()) newConversation({ kind: value }); }),
+      h('p', { class: 'quiet' }, t(kind === 'code' ? 'welcome.codeHint' : 'welcome.chatHint'))),
+    !ready ? note('', h('div', { class: 'stack' }, h('strong', null, t('welcome.connectTitle')), h('p', null, t('welcome.connectText')), button({ label: t('welcome.connect'), icon: 'key', kind: 'main', onclick: () => openSettings('providers') }))) : null,
+    ready && kind === 'code' && !project() ? note('', h('div', { class: 'stack' }, h('p', null, t('project.chooseHint')), button({ label: t('project.choose'), icon: 'folder', kind: 'main', onclick: () => openProjectDialog() }))) : null,
+    h('div', { class: 'stack' }, h('h3', { class: 'fine' }, t('welcome.starters')), h('div', { class: 'starters' }, starters[kind].map(([name, key]) =>
+      h('button', { type: 'button', class: 'starter', onclick: () => start(`starter.${key}.prompt`) }, icon(name), h('strong', null, t(`starter.${key}.title`)), h('span', { class: 'quiet' }, t(`starter.${key}.hint`)))))));
+}
+
+// --- One entry for each part of the conversation ---
+function files(message: StoredMessage): HTMLElement | null {
+  const list = message.content.filter(block => block.type === 'attachment');
+  if (!list.length) return null;
+  return h('div', { class: 'message-files' }, list.map(({ kind, name, blob }) => {
+    const address = blob ? `/api/sessions/${openId()}/attachments/${blob}` : '', gone = () => h('span', { class: 'attachment' }, icon(kind === 'pdf' ? 'file' : 'image', 'small'), t('message.imageGone', { name }));
+    if (!address) return gone();
+    if (kind === 'pdf') return h('a', { class: 'attachment', href: address, download: name }, icon('file', 'small'), h('span', { class: 'cut' }, name));
+    const image = h('img', { src: address, alt: name, 'data-tip': name });
+    image.addEventListener('error', () => image.replaceWith(gone()));
+    return image;
+  }));
+}
+function questionEntry({ id, message, text, attached }: Extract<Item, { type: 'question' }>, editable: boolean): Entry {
+  const editing = composer.editing === id;
+  return { key: id, stamp: `${editable} ${editing}`, draw: () => h('article', { class: `message mine${editing ? ' edited' : ''}`, 'aria-label': t('message.you') },
+    files(message), h('div', { class: 'bubble' }, text), attached ? h('p', { class: 'fine' }, t('message.attached', { count: attached })) : null,
+    editable ? h('div', { class: 'message-tools' }, button({ label: t('message.edit'), icon: 'pencil', kind: 'plain', small: true, tip: t('message.editHint'), onclick: () => edit(message) }), button({ label: t('action.copy'), icon: 'copy', only: 'icon', kind: 'plain', small: true, onclick: () => copy(text) })) : null) };
+}
+// What the provider of a web search wants to be shown with it. The server sends it as a page of its own that can only open links.
+function searchNotice({ id, content }: StoredMessage): HTMLElement | null {
+  const owner = content.find(block => block.type === 'web_search_tool_result')?.native?.provider;
+  if (!page.app.providers.some(provider => provider.id === owner && provider.searchNotice)) return null;
+  const frame = h('iframe', { class: 'suggestions', title: t('message.suggestions') });
+  frame.setAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox');
+  frame.src = `/api/sessions/${openId()}/search-notice/${id}`;
+  return frame;
+}
+function answerEntry(item: Extract<Item, { type: 'answer' }>, last: boolean, idle: boolean): Entry {
+  const { id, message, text, sources } = item, whole = !message.content.some(block => block.type === 'tool_use');
+  return { key: id, stamp: `${last} ${idle}`, draw: () => h('article', { class: 'message' }, prose(text),
+    sources.length ? fold(`sources-${id}`, [t('message.sources', { count: sources.length })], () => h('ul', { class: 'bullets' }, sources.map(({ url, title }) => h('li', null, outside(title, url)))), { open: sources.length <= 3 }) : null,
+    searchNotice(message),
+    whole ? h('div', { class: 'message-tools' },
+      button({ label: t('message.copyHint'), icon: 'copy', only: 'icon', kind: 'plain', small: true, onclick: () => copy(text) }),
+      idle && last ? button({ label: t('message.retry'), icon: 'retry', kind: 'plain', small: true, tip: t('message.retryHint'), onclick: retry }) : null,
+      idle ? button({ label: t('message.fork'), icon: 'fork', kind: 'plain', small: true, tip: t('message.forkHint'), onclick: () => fork(message) }) : null) : null) };
+}
+function workNode(part: Work, running: boolean): HTMLElement {
+  if ('thinking' in part) return fold(`thinking-${part.id}`, [icon('thinking', 'small'), t('message.thinking')], () => prose(part.thinking), { class: 'thinking' });
+  const { step: { id, tool, input, state } } = part, { icon: name, key, what } = stepText(tool, input);
+  return h('div', { class: `step${state === 'failed' ? ' bad' : ''}`, id: `step-${id}` }, icon(state === 'open' && running ? 'busy' : name, 'small'),
+    h('span', { class: 'cut', 'data-tip': what.length > 60 ? what : undefined }, rich(key as 'step.other', { what: h('span', { class: 'mono' }, what) })),
+    state === 'failed' ? h('span', { class: 'bad' }, t('step.failed')) : state === 'open' && !running ? h('span', { class: 'quiet' }, t('step.open')) : null);
+}
+function workEntry({ id, work }: Extract<Item, { type: 'work' }>, running: boolean): Entry {
+  const steps = work.filter(part => 'step' in part).length;
+  return { key: id, stamp: JSON.stringify([running, work.map(part => 'step' in part ? part.step.state : part.id)]), draw: () => {
+    const rows = () => h('div', null, work.map(part => workNode(part, running)));
+    // Many finished steps take one line. While the model is still at it, they are all visible.
+    return h('div', { class: 'steps' }, steps > 4 && !running ? fold(`steps-${id}`, [t('steps.count', { count: steps })], rows) : rows());
+  } };
+}
+
+const lineCounts = new Map<string, string>();
+function lineCount({ id, payload }: FileAction): string {
+  if (payload.directory || payload.renameTo) return '';
+  const known = lineCounts.get(id) ?? (({ added, removed }) => `+${plainNumber(added)} -${plainNumber(removed)}`)(diffLines(payload.before, payload.after, 3, payload.left));
+  lineCounts.set(id, known);
+  return known;
+}
+function changesEntry(question: string, changes: FileAction[], idle: boolean): Entry {
+  const open = changes.filter(change => change.status === 'completed');
+  return { key: `changes-${question}`, stamp: JSON.stringify([idle, changes.map(change => [change.id, change.status])]), draw: () => h('section', { class: 'card flat stack near' },
+    h('div', { class: 'row' }, h('strong', { class: 'grow' }, t('changes.title', { count: changes.length })), idle && open.length ? button({ label: open.length > 1 ? t('changes.undoAll') : t('changes.undo'), icon: 'undo', kind: 'plain', small: true, tip: t('changes.undoHint'), onclick: () => undo(open) }) : null),
+    h('div', { class: 'list' }, changes.map(change => h('div', { class: `list-row${change.status === 'reverted' ? ' off' : ''}` }, icon(nameOf(change).icon, 'small'),
+      h('button', { type: 'button', onclick: () => showDetails(change) }, h('span', { class: 'cut' }, nameOf(change).text)), h('span', { class: 'fine number' }, change.status === 'reverted' ? t('changes.undone') : lineCount(change)))))) };
+}
+const planIcons = { done: 'done', in_progress: 'now' } as const, planClass = { done: ' done', in_progress: ' now' } as const, planText = { done: 'plan.done', in_progress: 'plan.now' } as const;
+const has = <K extends string>(record: Record<K, unknown>, key: string): key is K => Object.hasOwn(record, key);
+function planEntry(steps: PlanStep[]): Entry {
+  const done = steps.filter(step => step.status === 'done').length;
+  return { key: 'plan', stamp: JSON.stringify(steps), draw: () => h('section', { class: 'card flat' }, fold(`plan-${openId()}`, [h('strong', null, t('plan.title')), h('span', { class: 'quiet' }, t('plan.progress', { done, total: steps.length }))], () =>
+    h('ol', { class: 'plan' }, steps.map(({ text, status }) => h('li', { class: `plan-step${has(planClass, status) ? planClass[status] : ''}` }, icon(has(planIcons, status) ? planIcons[status] : 'todo', 'small'), h('span', null, text), h('span', { class: 'for-readers' }, t(has(planText, status) ? planText[status] : 'plan.todo'))))), { open: done < steps.length })) };
+}
+function summaryEntry(): Entry {
+  const read = () => { const summary = page.open?.compaction?.summary; if (summary) openDialog({ title: t('message.summaryTitle'), body: prose(summary) }); };
+  return { key: 'summarized', draw: () => h('div', { class: 'divider' }, h('span', null, t('message.summarized')), button({ label: t('message.viewSummary'), kind: 'plain', small: true, onclick: read })) };
+}
+
+function entries(): Entry[] {
+  const messages = page.open?.messages ?? [], actions = page.open?.actions ?? [], compaction = page.open?.compaction ?? null;
+  const running = live(), idle = !busy(), items = conversationItems(messages, { compaction }), changes = changesByQuestion(messages, actions, !idle), result: Entry[] = [];
+  const newest = messages[lastQuestion(messages)]?.id, summarizedUpTo = compaction ? messages.findIndex(message => message.id === compaction.from_id) : 0;
+  const lastAnswer = items.findLast(item => item.type === 'answer'), lastWork = items.at(-1);
+  let question = '';
+  const closeTurn = () => { const list = changes.get(question); if (list) result.push(changesEntry(question, list, idle)); };
+  for (const item of items) {
+    if (item.type === 'question') { closeTurn(); question = item.id; result.push(questionEntry(item, idle && messages.indexOf(item.message) >= summarizedUpTo)); }
+    else if (item.type === 'author') result.push({ key: item.id, draw: () => h('div', { class: 'author' }, icon('model', 'small'), item.model ? modelName(item.model) : t('message.assistant')) });
+    else if (item.type === 'work') result.push(workEntry(item, running?.kind === 'run' && item === lastWork));
+    else if (item.type === 'answer') result.push(answerEntry(item, item === lastAnswer && question === newest, idle));
+    else result.push(summaryEntry());
+  }
+  closeTurn();
+  const plan = currentPlan(messages);
+  if (plan.length) result.push(planEntry(plan));
+  const notices = [...(running ? running.notices : page.open?.lastRun?.notices ?? []), ...page.problems];
+  for (const [index, { text, error }] of notices.entries()) result.push({ key: `notice-${index}`, stamp: `${error}${text}`, draw: () => note(error ? 'bad' : '', text) });
+  return result;
+}
+
+// --- What is happening right now ---
+function statusCard(run: Live): HTMLElement {
+  const now = Date.now(), { progress } = run, waiting = run.waiting.size, { why, ms } = silence(run, now);
+  const facts = [
+    ...(progress ? [t('live.request', { round: progress.round }), t('live.input', { tokens: progress.inputTokens }), ...(progress.outputTokens ? [t('live.output', { tokens: progress.outputTokens })] : []), t('live.cost', { cost: money(progress.cost) })] : []),
+    ...(run.turnCost ? [t('live.turnCost', { cost: money(run.turnCost) })] : [])
+  ];
+  const title = run.stopping ? t('live.stopping') : waiting ? t('live.waiting', { count: waiting }) : run.kind === 'compact' && !run.status ? t('live.summarizing') : run.status || t('live.starting');
+  return h('div', { class: 'live' },
+    h('div', { class: 'live-head' }, h('span', { class: `live-dot${waiting ? ' warn' : ''}` }), h('span', { class: 'cut' }, title), h('span', { class: 'fine number' }, duration(now - run.startedAt))),
+    facts.length ? h('p', { class: 'fine number' }, facts.join(' - ')) : null,
+    why === 'lost' ? note('warn', t('live.lost', { company: company(), time: duration(ms) }), button({ label: t('action.stop'), small: true, onclick: stop })) : why === 'thinking' ? h('p', { class: 'fine' }, t('live.thinking')) : why === 'waiting' ? h('p', { class: 'fine' }, t('live.slow', { company: company() })) : null);
+}
+
+export function thread(): HTMLElement {
+  const start = h('div'), list = h('div', { class: 'thread' }), asks = h('div', { class: 'stack' }), draft = h('div', { class: 'message' }), thinking = h('div'), text = h('div', { class: 'prose writing' }), status = h('div');
+  draft.append(thinking, text);
+  const now = h('div', { class: 'stack far now' }, draft, asks, status), inner = h('div', { class: 'reading' }, start, list, now), scroller = h('div', { class: 'scroller', tabIndex: -1 }, inner);
+  const latest = button({ label: t('conversation.toLatest'), icon: 'down', small: true, class: 'to-latest', onclick: () => { follow = true; toEnd(); } });
+  // The screen readers hear the state of the task, not every word of an answer while it is being written.
+  status.setAttribute('role', 'status');
+
+  drawOn(['open', 'app', 'composer'], () => {
+    const waiting = page.opening !== null && page.opening !== openId(), items = entries(), first = !items.length && !busy();
+    show(start, waiting && !page.open ? [{ key: 'loading', draw: loading }] : first ? [{ key: 'welcome', stamp: JSON.stringify([mode(), project(), page.app.configured]), draw: welcome }] : []);
+    show(list, items);
+  });
+  drawOn(['open', 'run'], () => {
+    const run = live(), writing = run?.draft ?? '', thoughts = run?.thinking.trim() ?? '';
+    draft.hidden = !writing && !thoughts;
+    text.hidden = !writing;
+    writeMarkdown(text, writing);
+    show(thinking, thoughts ? [{ key: 'thinking', stamp: String(thoughts.length), draw: () => fold('thinking-now', [icon('thinking', 'small'), t('message.thinking')], () => prose(thoughts), { class: 'thinking' }) }] : []);
+    show(asks, decisions()); writeOutputs();
+    asks.hidden = !asks.childElementCount;
+    status.replaceChildren(...(run ? [statusCard(run)] : []));
+    now.hidden = !run;
+  });
+
+  // The conversation follows the newest text for as long as the user stays at the end of it.
+  let follow = true, shown: string | null = null;
+  const toEnd = () => { scroller.scrollTop = scroller.scrollHeight; };
+  const distance = () => scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+  const settle = () => { latest.hidden = distance() < 200 || !page.open; };
+  scroller.addEventListener('scroll', () => { if (distance() < 60) follow = true; else if (scroller.scrollTop < before) follow = false; before = scroller.scrollTop; settle(); }, { passive: true });
+  let before = 0;
+  // Counted from the moment its messages are here, because an empty conversation has no end to go to.
+  drawOn(['open'], () => { const id = page.open?.session.id ?? null; if (shown !== id) { shown = id; follow = true; if (id) toEnd(); else scroller.scrollTop = 0; } });
+  // The box to write in takes a part of the height, so the end also moves when that box grows.
+  const sizes = new ResizeObserver(() => { if (follow && page.open && (live() || distance() < 200)) toEnd(); settle(); });
+  sizes.observe(inner); sizes.observe(scroller);
+  settle();
+  return h('div', { class: 'conversation-area' }, scroller, latest);
+}

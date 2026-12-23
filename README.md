@@ -1,0 +1,246 @@
+# My AI Tokens 🪙 - chat and code with Claude, GPT, Gemini, DeepSeek and Grok through your own API keys, with a limit on what you spend
+<p align="center">
+  <b>Follow me:</b>
+  &nbsp
+  <a href="https://discord.gg/bDTu8HX"><img src="https://cdn.simpleicons.org/discord/5865F2" alt="Discord" height="26" align="absmiddle"></a>
+  &nbsp
+  <a href="https://facebook.com/donislawdev"><img src="https://cdn.simpleicons.org/facebook/0866FF" alt="Facebook" height="26" align="absmiddle"></a>
+  &nbsp
+  <a href="https://x.com/donislawdev"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cdn.simpleicons.org/x/FFFFFF"><img src="https://cdn.simpleicons.org/x/000000" alt="X (Twitter)" height="26" align="absmiddle"></picture></a>
+  &nbsp
+  <a href="https://bsky.app/profile/donislawdev.bsky.social"><img src="https://cdn.simpleicons.org/bluesky/0285FF" alt="Bluesky" height="26" align="absmiddle"></a>
+  &nbsp
+ <a href="https://store.steampowered.com/developer/DonislawDev"><picture><source media="(prefers-color-scheme: dark)" srcset="https://cdn.simpleicons.org/steam/FFFFFF"><img src="https://cdn.simpleicons.org/steam/000000" alt="Steam" height="26" align="absmiddle"></picture></a>
+</p>
+
+[![CI](https://github.com/donislawdev/MyAiTokens/actions/workflows/ci.yml/badge.svg)](https://github.com/donislawdev/MyAiTokens/actions/workflows/ci.yml)
+[![License: GPLv3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+![Platforms: Windows, macOS, Linux](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-0078D6)
+![Node.js 24.12 or newer](https://img.shields.io/badge/Node.js-24.12%20or%20newer-339933)
+![Status: early development](https://img.shields.io/badge/status-early%20development-orange)
+
+**My AI Tokens** is a program for people who pay for AI by the token. It runs on your computer, opens
+in your browser, and talks straight to the provider with your own API key. Ask questions, or open a
+project and let the model read it, change files and run commands. You see what every answer cost,
+and a request that could go over your limit is not sent.
+
+There is no account, no server in between and no telemetry. It is an independent project, not made
+or endorsed by Anthropic, OpenAI, Google, DeepSeek or xAI.
+
+![A model wants to create a file. The app shows the exact content and waits for Create or Reject, with the cost of the turn below](.github/media/approval.webp)
+
+**What it can do**
+
+- **Keep spending within your limits** - a total budget, and limits for a day, a conversation and a
+  single message. Before each request the app sets aside the most it could cost. If that does not fit,
+  nothing is sent.
+- **Show where the money went** - by day, by model and by request, with what the cache saved you. All
+  of it can be downloaded as CSV.
+- **Five providers in one place** - Claude, GPT, Gemini, DeepSeek and Grok. You can change the model in
+  the middle of a conversation, also to one from another provider.
+- **Work on your code** - the model reads and searches a project, proposes changes as a diff, runs
+  commands and tests, and looks at pages it made. By default every change and command waits for your
+  decision, and saved changes can be undone.
+- **Several tasks at once** - each conversation works on its own, also when you close the browser tab.
+- **Review changes** - a branch, a pull request or your uncommitted work. With Claude, many files can
+  be reviewed in the background for half the price.
+- **Search the web when you allow it** - never, after asking you, or whenever the model wants to.
+- **Images and PDFs** - attach, drop or paste them, with models that can read them.
+- **Keep order** - search, tags, pinned conversations, saved prompts, notes about projects, and export
+  to Markdown or JSON.
+- **Three themes** - Dark, Light and Dusk. It works from the keyboard, on a narrow screen and with the
+  high contrast of your system.
+
+⭐ **If it kept a bill within its limit, leave a star.** That is how the next person who pays by the
+token finds out it exists.
+
+## Try it without a key
+
+You need [Node.js](https://nodejs.org/) 24.12 or newer. There is nothing to install or build.
+
+```
+git clone https://github.com/donislawdev/MyAiTokens.git
+cd MyAiTokens
+npm run demo
+```
+
+Open http://127.0.0.1:3310. The demo has example conversations and a small example project. The answers
+are made up on your computer, so it needs no key, costs nothing and sends nothing anywhere.
+
+## Start with your own key
+
+1. In the folder of the app, run `npm start`. On Windows you can also double-click `start.cmd`.
+2. Open http://127.0.0.1:3210.
+3. Open **Settings**, then **Providers**, and paste the key of at least one provider.
+4. Open **Spending limits** and set a total budget you are comfortable with. A new installation starts
+   with 20 USD, and 8 USD for a single message.
+
+A key you paste is kept only until the app is closed. To keep it, copy `.env.example` to `.env`, write
+the key there and start the app again. `.env` is an ordinary text file, so protect it like a password.
+
+To stop the app, press Ctrl+C in its window. If something else already uses the port, write another
+number after `PORT=` in `.env`.
+
+## Providers
+
+| Provider | Get a key | Web search | Reviews in the background | Does it train on your messages? |
+| --- | --- | --- | --- | --- |
+| Claude (Anthropic) | [platform.claude.com](https://platform.claude.com/settings/keys) | yes | yes, half the price | Not unless you allow it |
+| GPT (OpenAI) | [platform.openai.com](https://platform.openai.com/settings/organization/api-keys) | yes | no | Not unless you allow it |
+| Gemini (Google) | [aistudio.google.com](https://aistudio.google.com/apikey) | yes | no | **Yes on the free plan**, no on a paid one |
+| DeepSeek | [platform.deepseek.com](https://platform.deepseek.com/api_keys) | yes | no | **It may.** You can ask it not to |
+| Grok (xAI) | [console.x.ai](https://console.x.ai/team/default/api-keys) | yes | no | Not unless you allow it |
+
+The last column is a summary of the providers' own terms, read on 22 December 2026. In the European
+Economic Area, Switzerland and the United Kingdom, Google does not use messages from the free plan
+either. **Settings - Providers** says more about each one, such as how long it keeps your messages, and
+links to its terms.
+
+A subscription such as Claude Pro or ChatGPT Plus is not the same thing as an API key. The API is paid
+separately, for what you use.
+
+## What a request costs
+
+Providers charge for every token they read and write, and with every message the whole conversation is
+sent again. Long conversations therefore cost more per message than short ones.
+
+- The app knows the public prices of the models it lists, checked on 22 December 2026. When a model has
+  no known price, the app asks you for one instead of guessing.
+- The limits hold for everything together. Several conversations that run at the same time cannot go
+  over the budget between them.
+- When an answer is cut off, the provider may not say what it cost. The app then counts an estimate,
+  marks it as **Not confirmed**, and lets you enter the real amount.
+- The cache of the provider makes the repeated part of a conversation much cheaper. It is on by default.
+- Old messages can be replaced by a summary, so that less is sent. You still see all of them.
+
+The total is the app's own count. It cannot see your balance, discounts or what other programs spend
+with the same key. **Set a limit in the provider's console as well.** That one holds whatever happens
+here.
+
+![The spending window: what is left of the budget, the last 7 days, savings from the cache, and a chart of the last 30 days](.github/media/spending.webp)
+
+## What a model may do with your code
+
+In **Code** you choose a project folder. The model may read and search its files without asking. For
+everything else there are three modes:
+
+| Mode | Changes to files | Commands |
+| --- | --- | --- |
+| **Ask every time** (default) | wait for you | wait for you |
+| **Save changes without asking** | saved at once | wait for you |
+| **Do everything without asking** | saved at once | run at once, except risky ones |
+
+Some things wait for you in every mode: commands such as `push`, `reset`, `install` and `publish`, code
+written directly in a command, paths outside the project, and files that decide what other commands run,
+such as `package.json`.
+
+These rules are part of the program, so a model cannot talk its way around them:
+
+- Files with secrets, such as `.env`, private keys and databases, are not shown to the model.
+- Text from web pages, files and commands is marked as data. When it contains hidden characters or
+  instructions aimed at an AI, everything waits for you.
+- Packages are installed without their scripts, and commands nobody read get no internet access through
+  the usual tools. You can turn both off.
+
+**This is not a sandbox.** A command you allow runs with your permissions and can do what you can do.
+Read it first, and keep your project in Git.
+
+## What the app does not do yet
+
+- **Real requests have hardly been tested.** The connection to every provider follows its official
+  documentation and is tested against simulated servers. With a real key, only the connection to Claude
+  and its list of models have been checked. If something does not work with yours, please
+  [open an issue](https://github.com/donislawdev/MyAiTokens/issues/new/choose).
+- There is no installer. You need Node.js.
+- The interface is in English only. You can write to the models in any language they know.
+- It is made for one person on one computer. It has no accounts, so do not make it reachable from a
+  network.
+- Tasks run as long as the app does. They stop when you close it or when the computer sleeps.
+
+## Your data
+
+Everything is kept in one file on your computer: conversations, settings, attached files and the record
+of your spending. **Settings - Look and data** shows where it is.
+
+| System | Folder |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\my-ai-tokens` |
+| macOS | `~/Library/Application Support/my-ai-tokens` |
+| Linux | `~/.local/share/my-ai-tokens` |
+
+- For a backup, close the app and copy the folder. To remove everything, delete it.
+- The file is not encrypted. On a laptop, turn on the disk encryption of your system.
+- API keys are never written to it, and the page in your browser never receives them.
+- The app connects only to providers whose key you gave it. The page loads nothing from the internet: no
+  fonts, scripts or statistics. What a provider receives is your message, the conversation so far,
+  attached files, and what the model read in your project.
+- Only your computer can open the app, and other websites in your browser cannot send it requests.
+
+![The same conversation in the three themes: Dark, Light and Dusk](.github/media/themes.webp)
+
+## Questions
+
+**Is it cheaper than a subscription?** It depends on how much you use. A few questions a day usually cost
+cents, and a long session on a large project can cost dollars. The app shows you the amounts, so you can
+compare.
+
+**Can I use a model that is not on the list?** Yes. Enter its ID and its price in **Settings - Models**.
+It has to come from one of the five providers.
+
+**Where did my key go after a restart?** A key entered in the app lasts until you close it. Write it to
+`.env` to keep it.
+
+**Can I move my conversations to another computer?** Copy the whole folder from the table above, or export
+single conversations as JSON and import them there. Images and PDFs are not part of an export.
+
+**The model stopped in the middle of a task.** It probably reached one of the limits of a single message.
+The conversation says which one, and you can tell it to go on or raise the limit in **Settings - Spending
+limits**.
+
+## Development
+
+The app is TypeScript that Node.js runs directly, with no build step and no libraries at run time. For the
+checks:
+
+```
+npm ci
+npm run check        # types
+npm test             # the tests, without a network
+npm run check:page   # opens every screen in the Edge or Chrome you have installed
+```
+
+No check needs a key or sends a real request. `npm run demo` also has a page with every part of the
+interface in every state: http://127.0.0.1:3310/scripts/catalogue/.
+
+| Folder | What is there |
+| --- | --- |
+| `public/` | the page in the browser |
+| `src/server/` | the local server and its addresses |
+| `src/agent/`, `src/conversation/` | the work of a model, its tools, approvals, history and summaries |
+| `src/costs/` | prices, limits and the record of spending |
+| `src/project/` | files, Git and commands of a project |
+| `src/providers/` | one folder for each provider |
+| `test/`, `scripts/` | tests, the demo and the checks in a real browser |
+
+[CONTRIBUTING.md](CONTRIBUTING.md) says how to propose a change and how to add a provider.
+
+## Contributing
+
+Found a wrong price, a missing model or a text that confused you? Each of them is worth an
+[issue](https://github.com/donislawdev/MyAiTokens/issues/new/choose). Security problems go through GitHub's
+private reporting instead, see [SECURITY.md](SECURITY.md). The [code of conduct](CODE_OF_CONDUCT.md)
+applies everywhere in this repository.
+
+## Licence
+
+GPL-3.0-only, see [LICENSE](LICENSE). Free, no account, no telemetry.
+
+Names of companies and models belong to their owners and are used here only to say what the app works with.
+
+My AI Tokens is built with an AI-assisted workflow.
+
+---
+
+<sub>Keywords: AI chat with own API key · BYOK AI client · AI coding assistant · LLM cost tracker · token budget ·
+Claude API client · OpenAI API client · Gemini API client · DeepSeek API client · Grok API client · local AI
+chat · prompt caching · AI spending limit</sub>

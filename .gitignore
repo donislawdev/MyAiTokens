@@ -1,0 +1,49 @@
+# Secrets. Only the empty example is published.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.npmrc
+
+# Conversations, attachments, spending history, and previews of this computer
+.claude-workbench/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+*.db
+
+# Dependencies and generated files
+node_modules/
+dist/
+build/
+*.tsbuildinfo
+*.tgz
+
+# Tests and logs
+coverage/
+test-results/
+playwright-report/
+*.log
+
+# Private to the maintainer: notes, internal documents, and tools. Public documentation is in README.md.
+CLAUDE.md
+CLAUDE.local.md
+/docs/
+/tools/
+/internal_tools/
+
+# Personal settings of tools and editors
+.claude/
+.idea/
+.vscode/
+*.code-workspace
+*.swp
+*~
+
+# Operating system
+.DS_Store
+Thumbs.db
+desktop.ini

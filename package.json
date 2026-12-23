@@ -1,0 +1,31 @@
+{
+  "name": "my-ai-tokens",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Chat and code with Claude, GPT, Gemini, DeepSeek, and Grok through your own API keys, on your computer, with a limit on what you spend.",
+  "license": "GPL-3.0-only",
+  "homepage": "https://github.com/donislawdev/MyAiTokens",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/donislawdev/MyAiTokens.git"
+  },
+  "engines": {
+    "node": ">=24.12.0"
+  },
+  "scripts": {
+    "prestart": "node scripts/node-version.cjs",
+    "start": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env server.ts",
+    "predev": "node scripts/node-version.cjs",
+    "dev": "node --watch --disable-warning=ExperimentalWarning --env-file-if-exists=.env server.ts",
+    "predemo": "node scripts/node-version.cjs",
+    "demo": "node --disable-warning=ExperimentalWarning scripts/demo-server.ts",
+    "check": "tsc --noEmit && tsc --noEmit -p test && tsc --noEmit -p public",
+    "check:page": "node --disable-warning=ExperimentalWarning --test \"scripts/check-*.ts\"",
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.ts\""
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "7.1.2"
+  }
+}

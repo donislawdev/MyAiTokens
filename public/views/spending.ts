@@ -1,0 +1,87 @@
+// What was spent: the totals, the last 30 days, each model, and each request.
+import { get, post, download } from '../core/api.ts';
+import { h, height } from '../core/dom.ts';
+import { page } from '../core/page.ts';
+import { refreshApp } from '../core/tasks.ts';
+import { modelInfo } from '../logic/models.ts';
+import { readNumber } from '../logic/settings-form.ts';
+import { rowKind } from '../logic/usage.ts';
+import { fold, loaded, meter } from '../parts/bits.ts';
+import { button } from '../parts/button.ts';
+import { askText, openDialog } from '../parts/dialog.ts';
+import { toast } from '../parts/toast.ts';
+import { compact, dateTime, day, money, percent, plainNumber, t, wholeMoney } from '../texts/index.ts';
+import { budgetUse } from '../logic/models.ts';
+import type { UsageDay, UsageStats, UsageTotals } from '../../src/page-data.ts';
+import type { UsageRow } from '../../src/types.ts';
+
+type Cell = Node | string;
+const table = (columns: { name: string; right?: boolean }[], rows: Cell[][]) => h('div', { class: 'table-box', tabIndex: 0 }, h('table', { class: 'table' },
+  h('thead', null, h('tr', null, columns.map(({ name, right }) => h('th', { scope: 'col', class: right ? 'right' : '' }, name)))),
+  h('tbody', null, rows.map(cells => h('tr', null, cells.map((cell, at) => h('td', { class: columns[at].right ? 'right' : '' }, cell)))))));
+const tile = (value: string, name: string, more = '') => h('div', { class: 'card tile' }, h('span', { class: 'quiet' }, name), h('strong', null, value), more ? h('span', { class: 'fine' }, more) : null);
+const requests = (count: number) => t('usage.requests', { count });
+
+function tiles({ total, week, compaction, pending }: UsageStats): HTMLElement {
+  const { spent, total: budget, share, level } = budgetUse(page.app), used = t('budget.of', { spent: wholeMoney(spent), total: wholeMoney(budget) });
+  return h('div', { class: 'stack' },
+    h('div', { class: 'card stack near' }, h('span', { class: `budget-left ${level}` }, t('budget.left', { amount: wholeMoney(budgetUse(page.app).left) })), meter(share, level, used), h('span', { class: 'fine' }, used)),
+    h('div', { class: 'tiles' },
+      tile(money(total.cost), t('usage.total'), requests(total.requests)), tile(money(week.cost), t('usage.week'), requests(week.requests)),
+      total.saved ? tile(money(total.saved), t('usage.saved'), t('usage.savedHint', { share: percent(total.inputTokens ? total.cacheRead / total.inputTokens : 0) })) : null,
+      total.thinkingTokens ? tile(compact(total.thinkingTokens), t('usage.thinking'), t('usage.thinkingHint')) : null,
+      compaction.requests ? tile(money(compaction.cost), t('usage.summaries'), requests(compaction.requests)) : null,
+      pending.requests ? tile(money(pending.cost), t('usage.open'), requests(pending.requests)) : null));
+}
+
+// One bar for each day. The part that no provider has confirmed stands on top of the rest, in its own colour.
+function days(list: UsageDay[]): HTMLElement {
+  const whole = ({ cost, estimated }: UsageDay) => cost + estimated, most = Math.max(...list.map(whole)), unsure = list.some(entry => entry.estimated > 0);
+  if (!most) return h('section', { class: 'stack' }, h('h3', null, t('usage.days')), h('p', { class: 'quiet' }, t('usage.quiet')));
+  const about = (entry: UsageDay) => {
+    const said = { date: day(entry.date), cost: money(whole(entry)), requests: requests(entry.requests) };
+    return entry.estimated ? t('usage.dayOpen', { ...said, open: money(entry.estimated) }) : t('usage.dayOf', said);
+  };
+  const bar = (entry: UsageDay) => {
+    const open = h('span', { class: 'open-cost', hidden: !entry.estimated }), settled = h('span', { hidden: !entry.cost });
+    height(open, entry.estimated / most); height(settled, entry.cost / most);
+    return h('div', { class: 'day', 'data-tip': about(entry) }, open, settled);
+  };
+  const busiest = t('usage.busiest', { cost: money(most) }), mark = (extra: string, text: string) => h('span', null, h('span', { class: `legend-mark ${extra}` }), text);
+  return h('section', { class: 'stack' }, h('header', { class: 'row wrap' }, h('h3', { class: 'grow' }, t('usage.days')), h('span', { class: 'fine' }, busiest)),
+    h('div', { class: 'stack near' }, h('div', { class: 'days', role: 'img', 'aria-label': `${t('usage.days')}. ${busiest}` }, list.map(bar)),
+      h('div', { class: 'legend fine' }, h('span', null, day(list[0].date)), unsure ? h('span', { class: 'row wrap' }, mark('', t('usage.settled')), mark('open-cost', t('usage.open'))) : null, h('span', null, day(list[list.length - 1].date)))),
+    fold('usage-days', [t('usage.table')], () => table([{ name: t('usage.column.date') }, { name: t('usage.column.requests'), right: true }, { name: t('usage.settled'), right: true }, { name: t('usage.open'), right: true }],
+      list.filter(whole).reverse().map(entry => [day(entry.date), plainNumber(entry.requests), money(entry.cost), money(entry.estimated)]))));
+}
+
+const models = (byModel: Record<string, UsageTotals>) => h('section', { class: 'stack' }, h('h3', null, t('usage.models')), table(
+  [{ name: t('usage.column.model') }, { name: t('usage.column.requests'), right: true }, { name: t('usage.column.tokens'), right: true }, { name: t('usage.column.saved'), right: true }, { name: t('usage.column.cost'), right: true }],
+  Object.entries(byModel).sort(([, a], [, b]) => b.cost - a.cost).map(([id, item]) => [modelInfo(page.app, id).name, plainNumber(item.requests), t('usage.tokens', { input: compact(item.inputTokens), output: compact(item.outputTokens) }), money(item.saved), money(item.cost)])));
+
+function tokensOf({ tokens }: UsageRow): Cell {
+  const read = tokens.cache_read_input_tokens ?? 0, written = tokens.cache_creation_input_tokens ?? 0, thinking = tokens.output_tokens_details?.thinking_tokens ?? 0;
+  const text = t('usage.tokens', { input: compact((tokens.input_tokens ?? 0) + read + written), output: compact(tokens.output_tokens ?? 0) });
+  return read + written + thinking ? h('span', { 'data-tip': t('usage.tokensMore', { thinking: compact(thinking), read: compact(read), written: compact(written) }) }, text) : text;
+}
+function ledger(rows: UsageRow[], redraw: () => void): HTMLElement {
+  const correct = async ({ id, cost }: UsageRow) => {
+    const text = await askText({ title: t('usage.correctTitle'), label: t('usage.correctLabel'), hint: t('usage.correctHint'), value: String(Number(cost.toFixed(6))), numeric: true, yes: t('conversation.save'),
+      check: value => { const amount = readNumber(value); return amount !== null && amount >= 0 && amount <= 10000 ? null : t('usage.correctInvalid'); } });
+    if (text === null) return;
+    await post(`/api/usage/${id}`, { cost: readNumber(text) });
+    await refreshApp(); toast(t('usage.corrected'), { kind: 'good' }); redraw();
+  };
+  const status = (row: UsageRow) => h('div', { class: 'stack near' }, h('span', null, t(`usage.kind.${rowKind(row)}`)), row.estimated ? button({ label: t('usage.correct'), small: true, onclick: () => correct(row) }) : null);
+  return h('section', { class: 'stack' }, h('h3', null, t('usage.ledger')), h('p', { class: 'quiet' }, t('usage.ledgerText')),
+    rows.length ? table([{ name: t('usage.column.date') }, { name: t('usage.column.model') }, { name: t('usage.column.tokens'), right: true }, { name: t('usage.column.kind') }, { name: t('usage.column.cost'), right: true }],
+      rows.map(row => [dateTime(row.created), modelInfo(page.app, row.model).name, tokensOf(row), status(row), money(row.cost)])) : h('p', { class: 'quiet' }, t('usage.none')));
+}
+
+export function openSpending() {
+  const box = h('div');
+  const load = () => Promise.all([get<UsageStats>('/api/usage/stats'), get<UsageRow[]>('/api/usage')]);
+  const redraw = () => box.replaceChildren(loaded(load, ([stats, rows]) => h('div', { class: 'stack far' }, tiles(stats), days(stats.days), Object.keys(stats.byModel).length ? models(stats.byModel) : null, ledger(rows, redraw))));
+  redraw();
+  openDialog({ title: t('usage.title'), size: 'wide tall', body: box, foot: [button({ label: t('usage.export'), icon: 'download', onclick: () => download('/api/usage/export.csv') })] });
+}

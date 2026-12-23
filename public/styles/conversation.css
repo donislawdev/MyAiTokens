@@ -1,0 +1,111 @@
+/* The conversation: messages, what the model does, what it asks for, and the box to write in. */
+.scroller { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; position: relative; }
+.reading { width: 100%; max-width: calc(var(--reading) + var(--s4) * 2); margin-inline: auto; padding-inline: var(--s4); }
+.thread { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); padding-block: var(--s5); }
+.thread:empty { padding-block: 0; }
+
+/* Before the first message */
+.welcome { display: grid; gap: var(--s5); padding-block: var(--s7) var(--s5); }
+.welcome > header { display: grid; gap: var(--s3); }
+.starters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(var(--menu), 100%), 1fr)); gap: var(--s3); }
+.starter { display: grid; align-content: start; grid-template-columns: var(--icon) minmax(0, 1fr); gap: var(--s1) var(--s3); padding: var(--s4); border: var(--hair) solid var(--line); border-radius: var(--r2); background: var(--surface); transition: background var(--quick), border-color var(--quick); }
+.starter:hover { background: var(--hover); border-color: var(--edge); }
+.starter > .icon { color: var(--link); margin-top: var(--s0); }
+.starter > .quiet { grid-column: 2; font-size: var(--text-s); }
+
+/* Messages */
+.message { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); min-width: 0; }
+.message.mine { justify-items: end; }
+.mine > .bubble { max-width: min(100%, var(--dialog-m)); padding: var(--s3) var(--s4); border-radius: var(--r3); border-end-end-radius: var(--r1); background: var(--raised); border: var(--hair) solid var(--line); font-size: var(--text-read); line-height: var(--loose); white-space: pre-wrap; overflow-wrap: anywhere; }
+.mine.edited > .bubble { border-color: var(--focus); }
+.author { display: flex; align-items: center; gap: var(--s2); color: var(--soft); font-size: var(--text-s); font-weight: var(--medium); }
+.author > img { width: var(--icon); height: var(--icon); }
+.message-tools { display: flex; flex-wrap: wrap; gap: var(--s1); margin-inline-start: calc(var(--s2) * -1); }
+.mine > .message-tools { margin-inline: 0 calc(var(--s2) * -1); }
+.message-tools > .button { color: var(--faint); padding-inline: var(--s2); }
+.message-files { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--s2); }
+.message-files > img { max-height: calc(var(--chart) * 1.5); border-radius: var(--r2); border: var(--hair) solid var(--line); }
+.divider { display: flex; align-items: center; gap: var(--s3); color: var(--faint); font-size: var(--text-s); }
+.divider::before, .divider::after { content: ""; flex: 1; border-top: var(--hair) solid var(--line); }
+
+/* Text written by the model */
+.prose { font-size: var(--text-read); line-height: var(--loose); overflow-wrap: anywhere; min-width: 0; }
+.prose > * + * { margin-top: var(--s3); }
+.prose > :is(h1, h2, h3, h4, h5, h6) { margin-top: var(--s5); }
+.prose > :first-child { margin-top: 0; }
+.prose h1 { font-size: var(--text-xl); }
+.prose h2 { font-size: var(--text-l); }
+.prose :is(h3, h4, h5, h6) { font-size: var(--text-read); }
+.prose :is(ul, ol) { padding-inline-start: var(--s5); }
+.prose ul { list-style: disc; }
+.prose ol { list-style: decimal; }
+.prose li + li { margin-top: var(--s1); }
+.prose li > :is(ul, ol, p, .code-box) { margin-top: var(--s2); }
+.prose li::marker { color: var(--faint); }
+.prose blockquote { padding-inline-start: var(--s4); border-inline-start: var(--s0) solid var(--edge); color: var(--soft); }
+.prose blockquote > * + * { margin-top: var(--s2); }
+.prose hr { border: 0; border-top: var(--hair) solid var(--line); }
+.prose :not(pre) > code { padding: var(--s0) var(--s1); border-radius: var(--r1); background: var(--hover); }
+.prose .host { color: var(--faint); font-size: var(--text-s); }
+.prose.writing::after { content: ""; display: inline-block; width: var(--dot); height: var(--dot); border-radius: var(--round); background: var(--link); animation: pulse calc(var(--turn) * 2) ease-in-out infinite; }
+
+.thinking > .prose { padding-inline-start: var(--s4); border-inline-start: var(--s0) solid var(--line); color: var(--soft); font-size: var(--text-m); }
+
+/* What the model did between its words: one line for each step */
+.steps { display: grid; border: var(--hair) solid var(--line); border-radius: var(--r2); background: var(--surface); padding: var(--s1); }
+.steps > .fold > summary { padding: var(--s1) var(--s2); }
+.step { display: flex; align-items: center; gap: var(--s2); min-width: 0; padding: var(--s1) var(--s2); color: var(--soft); font-size: var(--text-s); }
+.step > .icon { color: var(--faint); }
+.step.bad > .icon { color: var(--bad); }
+.step .mono { color: var(--text); }
+
+.plan { display: grid; gap: var(--s2); }
+.plan-step { display: flex; gap: var(--s2); align-items: flex-start; }
+.plan-step > .icon { margin-top: var(--s0); color: var(--faint); }
+.plan-step.done { color: var(--soft); }
+.plan-step.done > .icon { color: var(--good); }
+.plan-step.now { font-weight: var(--medium); }
+.plan-step.now > .icon { color: var(--link); }
+
+/* A decision that only the user can make */
+.ask { border-color: var(--warn); display: grid; gap: var(--s3); }
+.ask > header { display: flex; align-items: center; gap: var(--s2); }
+.ask > header > .icon { color: var(--warn); }
+.ask h3 { font-size: var(--text-read); overflow-wrap: anywhere; }
+.ask-buttons { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.packages { display: grid; gap: var(--s1); }
+.packages > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.running-output > pre { max-height: var(--chart); }
+
+.live { display: grid; gap: var(--s2); }
+.live-head { display: flex; align-items: center; gap: var(--s2); }
+
+/* The scrolling part, with the button that leads back to the newest message */
+.conversation-area { position: relative; flex: 1; min-height: 0; display: grid; }
+.to-latest { position: absolute; inset-block-end: var(--s3); inset-inline: 0; margin-inline: auto; width: max-content; box-shadow: 0 var(--s1) var(--s4) var(--shadow); }
+
+/* The box to write in */
+.composer-place { flex: none; padding-block: var(--s2) var(--s3); container-type: inline-size; }
+.composer { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); padding: var(--s3); border: var(--hair) solid var(--edge); border-radius: var(--r3); background: var(--raised); transition: border-color var(--quick); }
+.composer:focus-within { border-color: var(--focus); }
+.composer.dropping { border-color: var(--focus); }
+.composer-drop { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; gap: var(--s2); border-radius: inherit; background: var(--tint); color: var(--link); font-weight: var(--bold); pointer-events: none; }
+.composer.dropping .composer-drop { display: flex; }
+.composer textarea { width: 100%; max-height: var(--prompt-tall); padding: var(--s1); border: 0; background: none; resize: none; font-size: var(--text-read); line-height: var(--normal); }
+.composer textarea:focus-visible { outline: none; }
+.composer-bar { display: flex; align-items: center; gap: var(--s2); }
+.composer-options { display: flex; flex-wrap: wrap; gap: var(--s0); flex: 1; min-width: 0; }
+.composer-options .button { padding-inline: var(--s2); font-weight: var(--regular); min-width: 0; }
+.composer-options .button.icon-only { padding: 0; }
+.composer-options .chooser > .cut { max-width: calc(var(--labels) * .75); }
+.composer-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s1) var(--s4); min-height: var(--control-s); padding-inline: var(--s2); color: var(--faint); font-size: var(--text-s); }
+.attachments { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.attachment { display: inline-flex; align-items: center; gap: var(--s2); max-width: 100%; padding: var(--s1) var(--s1) var(--s1) var(--s2); border: var(--hair) solid var(--line); border-radius: var(--r1); background: var(--surface); font-size: var(--text-s); }
+.attachment > img { width: var(--thumb); height: var(--thumb); object-fit: cover; border-radius: var(--r1); }
+/* The words are worth more than the arrows. */
+@container (width < 50rem) {
+  .composer-options .chooser > .icon:last-child { display: none; }
+}
+@container (width < 34rem) {
+  .composer-options .chooser:not(.model) > .cut { display: none; }
+}

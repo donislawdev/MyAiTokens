@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    // A test may read an answer loosely: when a value is missing, the assertion that looks at it fails. Names and arguments are still checked.
+    "noImplicitAny": false,
+    // The browser checks in scripts/ pass functions to a real browser page.
+    "lib": ["esnext", "dom", "dom.iterable"]
+  },
+  "include": [".", "../scripts"]
+}

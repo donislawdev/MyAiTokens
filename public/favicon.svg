@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Three tokens in a stack, the top one marked as counted. -->
+  <rect width="32" height="32" rx="8" fill="#5563e8"/>
+  <path d="M7 20.500v2C7 24.400 11 26 16 26s9-1.600 9-3.500v-2C25 22.400 21 24 16 24s-9-1.600-9-3.500z" fill="#a5b1ff"/>
+  <path d="M7 15v2.500C7 19.400 11 21 16 21s9-1.600 9-3.500V15c0 1.900-4 3.500-9 3.500S7 16.900 7 15z" fill="#d3d9ff"/>
+  <ellipse cx="16" cy="10.500" rx="9" ry="4.500" fill="#fff"/>
+  <path d="M12.500 10.600l2.500 1.500 4.500-3" fill="none" stroke="#5563e8" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
