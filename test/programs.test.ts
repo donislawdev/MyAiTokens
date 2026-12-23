@@ -85,7 +85,11 @@ const talks = 'console.log(1)';
 async function endChild(output: string) {
   const child = Number(/child (\d+)/.exec(output)?.[1]);
   assert.ok(child);
-  if (alive(child)) process.kill(child);
+  try {
+    process.kill(child);
+  } catch {
+    // It has ended already.
+  }
   await until(() => !alive(child), 'the end of the program in the background');
 }
 
