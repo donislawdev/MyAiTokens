@@ -41,6 +41,8 @@ export const mostMoney = (amount: number) => cents.format(Math.ceil(Number((amou
 const short = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 });
 export const compact = (count: number) => short.format(count);
 export const percent = (share: number) => new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(share);
+// "+40%", "-75%", and "0%" for no difference.
+export const difference = (share: number) => new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0, signDisplay: 'exceptZero' }).format(share);
 export const plainNumber = (value: number) => number.format(value);
 export const dateTime = (value: string) => new Date(value).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
 export const day = (value: string) => new Date(`${value}T12:00:00`).toLocaleDateString(locale, { day: 'numeric', month: 'short' });

@@ -11,6 +11,7 @@ import { diffView, gitView } from '../../public/parts/diff-view.ts';
 import { pictures, searchField, segments, setting, toggle } from '../../public/parts/field.ts';
 import { prose } from '../../public/parts/markdown-view.ts';
 import { chooser, menuButton } from '../../public/parts/menu.ts';
+import { table } from '../../public/parts/table.ts';
 import { toast } from '../../public/parts/toast.ts';
 import { startTooltips } from '../../public/parts/tooltip.ts';
 
@@ -45,6 +46,7 @@ function bits(): HTMLElement[] {
     group('Empty, loading, failed', sample('empty', empty('Nothing here yet.', 'folder')), sample('loading', loading()), sample('failed, with another try', loaded(async () => { await wait(300); throw new Error('The folder could not be read.'); }, () => h('p')))),
     group('Fold', sample('closed, open, too long', fold('catalogue-1', ['Details'], () => h('p', null, 'The content.')), fold('catalogue-2', ['Details'], () => h('p', null, 'The content.'), { open: true }), fold('catalogue-3', [h('span', { class: 'cut' }, long)], () => h('p', null, long)))),
     group('Tabs', sample('usual', tabsFor('one'))),
+    group('Table', sample('usual, too long', table([{ name: 'Model' }, { name: 'Cost', right: true }], [['Claude Opus 5.6', '$1.20'], [long, '$0.0123'], [inRow(h('span', null, 'With a label'), label('Used', 'good')), '$0.00']]))),
     group('Path', sample('short, and cut at its beginning', pathText('src/index.js'), pathText(`src/${'components/'.repeat(12)}button.ts`)))
   ];
 }

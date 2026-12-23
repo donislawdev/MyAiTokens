@@ -60,6 +60,8 @@ export interface BatchPreview { files: number; characters: number; skipped: numb
 export interface BatchView { id: string; status: string; created: string; ended?: string | null; note?: string; files: number; instruction: string }
 
 export interface UsageTotals { requests: number; cost: number; saved: number; inputTokens: number; cacheRead: number; cacheWrite: number; outputTokens: number; thinkingTokens: number; webSearches: number }
+// The same requests with other models. `left` is how many were charged but say nothing about another model, `used` the models that did the work.
+export interface Comparison { requests: number; left: number; paid: number; used: string[]; costs: Record<string, number> }
 export interface UsageDay { date: string; cost: number; estimated: number; requests: number }
 export interface UsageStats {
   total: UsageTotals; week: UsageTotals; compaction: UsageTotals; byModel: Record<string, UsageTotals>; pending: { requests: number; cost: number }; days: UsageDay[];

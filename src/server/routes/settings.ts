@@ -1,4 +1,5 @@
 // Settings, the connections to the providers, spending, and storage.
+import { recent } from '../../costs/comparison.ts';
 import { usageCsv, usageStats } from '../../costs/stats.ts';
 import { defaults } from '../../data/default-settings.ts';
 import { commandReviewReason, removeRule } from '../../project/approval.ts';
@@ -72,6 +73,7 @@ export const settingsRoutes = (state: AppState): Route[] => [
   route('POST', '/api/checks', call => setCheck(state, call)),
   route('POST', '/api/rules/remove', call => forgetCommand(state, call)),
   route('GET', '/api/usage', () => state.store.ledger()),
+  route('GET', '/api/usage/comparison', () => state.compare(recent(state.store.usageRows()))),
   route('GET', '/api/usage/stats', () => usageStats(state.store.usageRows(), state.store.settings().priceOverrides)),
   // The byte-order mark lets spreadsheet programs read non-ASCII conversation titles correctly.
   route('GET', '/api/usage/export.csv', ({ response }) => sendFile(response, `${String.fromCharCode(0xfeff)}${usageCsv(state.store.usageRowsWithTitle())}`, 'text/csv; charset=utf-8', { 'content-disposition': 'attachment; filename="usage.csv"' })),

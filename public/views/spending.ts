@@ -9,16 +9,14 @@ import { rowKind } from '../logic/usage.ts';
 import { fold, loaded, meter } from '../parts/bits.ts';
 import { button } from '../parts/button.ts';
 import { askText, openDialog } from '../parts/dialog.ts';
+import { table, type Cell } from '../parts/table.ts';
 import { toast } from '../parts/toast.ts';
 import { compact, dateTime, day, money, percent, plainNumber, t, wholeMoney } from '../texts/index.ts';
 import { budgetUse } from '../logic/models.ts';
 import type { UsageDay, UsageStats, UsageTotals } from '../../src/page-data.ts';
 import type { UsageRow } from '../../src/types.ts';
+import { comparison } from './comparison.ts';
 
-type Cell = Node | string;
-const table = (columns: { name: string; right?: boolean }[], rows: Cell[][]) => h('div', { class: 'table-box', tabIndex: 0 }, h('table', { class: 'table' },
-  h('thead', null, h('tr', null, columns.map(({ name, right }) => h('th', { scope: 'col', class: right ? 'right' : '' }, name)))),
-  h('tbody', null, rows.map(cells => h('tr', null, cells.map((cell, at) => h('td', { class: columns[at].right ? 'right' : '' }, cell)))))));
 const tile = (value: string, name: string, more = '') => h('div', { class: 'card tile' }, h('span', { class: 'quiet' }, name), h('strong', null, value), more ? h('span', { class: 'fine' }, more) : null);
 const requests = (count: number) => t('usage.requests', { count });
 
@@ -81,7 +79,7 @@ function ledger(rows: UsageRow[], redraw: () => void): HTMLElement {
 export function openSpending() {
   const box = h('div');
   const load = () => Promise.all([get<UsageStats>('/api/usage/stats'), get<UsageRow[]>('/api/usage')]);
-  const redraw = () => box.replaceChildren(loaded(load, ([stats, rows]) => h('div', { class: 'stack far' }, tiles(stats), days(stats.days), Object.keys(stats.byModel).length ? models(stats.byModel) : null, ledger(rows, redraw))));
+  const redraw = () => box.replaceChildren(loaded(load, ([stats, rows]) => h('div', { class: 'stack far' }, tiles(stats), days(stats.days), Object.keys(stats.byModel).length ? models(stats.byModel) : null, comparison('/api/usage/comparison', 'compare.recent'), ledger(rows, redraw))));
   redraw();
   openDialog({ title: t('usage.title'), size: 'wide tall', body: box, foot: [button({ label: t('usage.export'), icon: 'download', onclick: () => download('/api/usage/export.csv') })] });
 }

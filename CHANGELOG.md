@@ -17,6 +17,7 @@ The first public version.
   limit is not sent.
 - When a limit stops a request, the app offers a shorter answer or a less expensive model that fits, and one
   click sends it. A task that failed can be sent again without losing anything.
+- See what the same work would have cost with other models, for one conversation and for the last 30 days.
 - A record of spending by day, by model and by request, with a download as CSV.
 - Three approval modes for changes to files and commands. Saved changes can be undone.
 - Web search, images and PDFs, reviews of changes and pull requests, and summaries of long conversations.

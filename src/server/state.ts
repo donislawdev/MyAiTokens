@@ -5,12 +5,13 @@ import type { TakeScreenshot } from '../agent/turn-context.ts';
 import { pollAll } from '../conversation/batch.ts';
 import { Runs, type Run } from '../conversation/runs.ts';
 import { startOfToday } from '../costs/budget.ts';
+import { compareModels } from '../costs/comparison.ts';
 import { bundledPrices } from '../costs/pricing.ts';
 import { Processes } from '../project/processes.ts';
-import type { AppSummary, Money, StorageView } from '../page-data.ts';
+import type { AppSummary, Comparison, Money, StorageView } from '../page-data.ts';
 import { SAFETY_PROMPT } from '../safety.ts';
 import { Store } from '../data/store.ts';
-import type { Action, Emit, Session } from '../types.ts';
+import type { Action, Emit, ModelInfo, Session, UsageRow } from '../types.ts';
 import { Approvals, forPage } from './approvals.ts';
 import type { Connections } from './connection.ts';
 import { fail } from './http.ts';
@@ -63,13 +64,19 @@ export class AppState {
     return pollAll({ store, models: connections, busy: id => runs.has(id), minimumMs });
   }
 
+  // Every model the app can say something about: the ones a key can use, the ones it brings along, and the chosen one.
+  knownModels(): ModelInfo[] {
+    const { store, connections } = this;
+    return [...new Set([...connections.models.map(model => model.id), ...Object.keys(bundledPrices()), store.settings().model])].map(id => connections.describe(id));
+  }
+  compare(rows: UsageRow[]): Comparison { return compareModels(rows, this.knownModels(), this.store.settings().priceOverrides); }
+
   // What the page needs to draw itself.
   summary(): AppSummary {
     const { store, connections, runs, session } = this, settings = store.settings(), prices = bundledPrices();
-    const known = new Set([...connections.models.map(model => model.id), ...Object.keys(prices), settings.model]);
     return {
       version: manifest.version, previewToken: session.previewToken, settings, sessions: store.sessions(), ...this.money(), spentToday: this.settled(store.spentSince(startOfToday())),
-      configured: connections.configured, providers: connections.summary(), models: connections.models, catalogue: [...known].map(id => connections.describe(id)),
+      configured: connections.configured, providers: connections.summary(), models: connections.models, catalogue: this.knownModels(),
       smallModels: connections.smallModels(), prices, activeSessions: runs.brief(), safetyPrompt: SAFETY_PROMPT
     };
   }
