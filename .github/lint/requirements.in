@@ -1,0 +1,12 @@
+# What .github/workflows/lint.yml runs over the texts and the workflows. Both run on GitHub only and are never a part of the app.
+#
+#   typos   MIT or Apache-2.0   spelling, with typos.toml beside this file
+#   zizmor  MIT                 the security of the workflows
+#
+# requirements.txt is made from this file, with the checksums of every build. In this folder:
+#
+#   pip-compile --generate-hashes --strip-extras --no-emit-index-url --output-file=requirements.txt requirements.in
+#
+# Dependabot does the same when it proposes a new version.
+typos==1.53.0
+zizmor==1.33.1
