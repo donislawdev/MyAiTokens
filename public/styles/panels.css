@@ -8,6 +8,8 @@
 .settings-page > section { display: grid; gap: var(--s3); max-width: var(--dialog-m); }
 .settings-page > section + section { margin-top: var(--s6); }
 .settings-page > section > header { display: grid; gap: var(--s1); }
+.about { gap: var(--s4); }
+.about img { width: calc(var(--s6) * 2); height: calc(var(--s6) * 2); }
 @media (width < 55rem) {
   .settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .settings-menu { display: flex; overflow-x: auto; padding: var(--s2); border-inline-end: 0; border-bottom: var(--hair) solid var(--line); }

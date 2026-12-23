@@ -1,8 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <!-- Three tokens in a stack, the top one marked as counted. -->
-  <rect width="32" height="32" rx="8" fill="#5563e8"/>
-  <path d="M7 20.500v2C7 24.400 11 26 16 26s9-1.600 9-3.500v-2C25 22.400 21 24 16 24s-9-1.600-9-3.500z" fill="#a5b1ff"/>
-  <path d="M7 15v2.500C7 19.400 11 21 16 21s9-1.600 9-3.500V15c0 1.900-4 3.500-9 3.500S7 16.900 7 15z" fill="#d3d9ff"/>
-  <ellipse cx="16" cy="10.500" rx="9" ry="4.500" fill="#fff"/>
-  <path d="M12.500 10.600l2.500 1.500 4.500-3" fill="none" stroke="#5563e8" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- The small version of icon.svg, which says what it is: a heavier outline, and tokens without a rim. -->
+  <defs>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ab9dff"/>
+      <stop offset="0.5" stop-color="#7a63ee"/>
+      <stop offset="1" stop-color="#4b35bd"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe78f"/>
+      <stop offset="1" stop-color="#f3a424"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(128 128) scale(0.96) rotate(-12) translate(-128 -126)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M10 112C10 62 60 32 128 32C196 32 246 62 246 112C246 158 222 188 186 188C158 188 150 164 126 164C104 164 100 187 74 188C69 205 56 219 34 228C41 213 42 198 38 181C20 167 10 143 10 112Z" fill="url(#skin)" stroke="#2a1a70" stroke-width="17"/>
+    <g fill="url(#gold)" stroke="#6d3c05" stroke-width="0">
+      <circle cx="68" cy="115" r="25"/>
+      <circle cx="128" cy="107" r="25"/>
+      <circle cx="188" cy="115" r="25"/>
+    </g>
+  </g>
 </svg>
