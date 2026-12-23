@@ -42,7 +42,7 @@ export class Approvals {
           clearTimeout(timer);
           signal.removeEventListener('abort', cancel);
           if (decision === false) {
-            store.actionStatus(
+            store.actions.setStatus(
               action.id,
               'rejected',
               action.kind === 'question' ? 'Not answered.' : 'Rejected, cancelled, or approval timed out.'
@@ -64,7 +64,7 @@ export class Approvals {
   answer(id: string, input: JsonObject) {
     if (typeof input.approved !== 'boolean') throw fail('Provide an approval decision.');
     const decide = this.waiting.get(id);
-    const action = this.store.getAction(id);
+    const action = this.store.actions.get(id);
     if (!decide) throw fail('This action is no longer waiting for approval.', 409);
     if (input.approved && action?.kind === 'question') {
       const answer = isText(input.answer) ? input.answer.trim() : '';

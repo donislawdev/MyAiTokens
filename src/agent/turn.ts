@@ -66,7 +66,8 @@ const sharedOutputs = new Outputs();
 
 // Replaces older messages with a summary when the last request showed that the context has become large. Returns what it cost.
 async function summarizeWhenLarge({ store, session, models, signal, emit }: AgentInput, settings: Settings): Promise<number> {
-  const lastInput = settings.compactAt > 0 ? store.lastInputTokens(session.id, store.compaction(session.id)?.created || '') : null;
+  const lastInput =
+    settings.compactAt > 0 ? store.spending.lastInputTokens(session.id, store.messages.compaction(session.id)?.created || '') : null;
   if (!lastInput || lastInput <= settings.compactAt) return 0;
   try {
     const summary = await compactSession({ store, session, models, signal, emit, settings });
@@ -82,9 +83,9 @@ async function summarizeWhenLarge({ store, session, models, signal, emit }: Agen
 }
 
 function batchReport({ store, session }: CodeContext, input: ToolInput): string {
-  const finished = store.batches(session.id).filter(batch => batch.status === 'ended' && batch.has_report);
+  const finished = store.batches.list(session.id).filter(batch => batch.status === 'ended' && batch.has_report);
   const batch = input.batch_id ? finished.find(item => item.id === input.batch_id) : finished[0];
-  const entries = batch ? store.batchReport(batch.id, session.id) : null;
+  const entries = batch ? store.batches.report(batch.id, session.id) : null;
   if (!entries) {
     throw new Error(
       finished.length
@@ -181,7 +182,7 @@ class Turn {
     if (outcome.state === 'discarded') {
       emit(
         'message',
-        store.addMessage(
+        store.messages.add(
           session.id,
           'assistant',
           [{ type: 'text', text: `[${problem} ${advice}${result.cost === 0 ? ' This request was not charged.' : ''}]` }],
@@ -192,7 +193,7 @@ class Turn {
       return false;
     }
     const content = noteDropped(outcome.content, dropped, assistant);
-    const message = store.addMessage(session.id, 'assistant', content, undefined, writtenFor);
+    const message = store.messages.add(session.id, 'assistant', content, undefined, writtenFor);
     history.push({ role: 'assistant', content, id: message.id, ctx: writtenFor });
     emit('message', message);
     this.web.screen(content);
@@ -276,7 +277,7 @@ class Turn {
     const { store, session, emit } = this.context;
     emit(
       'message',
-      store.addMessage(
+      store.messages.add(
         session.id,
         'assistant',
         [{ type: 'text', text: text + '\n\n[Response interrupted before completion.]' }],
@@ -302,7 +303,7 @@ class Turn {
     }
     const failure = stop_reason === 'end_turn' && !dropped.length ? await this.changes?.projectCheck() : null;
     if (failure) {
-      const note = store.addMessage(session.id, 'user', [{ type: 'text', text: failure }]);
+      const note = store.messages.add(session.id, 'user', [{ type: 'text', text: failure }]);
       history.push({ role: 'user', content: note.content, id: note.id });
       emit('message', note);
       return true;
@@ -347,7 +348,7 @@ class Turn {
     }
     // One reminder of the user's request after the last outside result of the step, instead of one after every result.
     if (lastOutside) lastOutside.block.content = `${lastOutside.text}\n${careful.reminder()}`;
-    store.addMessage(session.id, 'user', results);
+    store.messages.add(session.id, 'user', results);
     history.push({ role: 'user', content: results.map(block => expandBlock(store, block)) });
   }
 }

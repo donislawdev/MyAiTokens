@@ -1,4 +1,4 @@
-import type { Store } from '../data/store.ts';
+import type { Spending } from '../data/spending.ts';
 import type { Settings, WayOut } from '../types.ts';
 
 // One place for the spending guard, so chat, tool loops, and summaries obey the same limits.
@@ -17,7 +17,7 @@ const rounded = (value: number, round: (value: number) => number) => {
   return money(round(value * units) / units);
 };
 
-type Spending = Pick<Store, 'spent' | 'spentBy' | 'spentSince'>;
+type Spent = Pick<Spending, 'total' | 'by' | 'since'>;
 type Limits = Pick<Settings, 'budget' | 'externalSpend' | 'turnLimit' | 'sessionLimit' | 'dailyLimit' | 'monthlyLimit'>;
 interface Limit {
   left: number;
@@ -31,10 +31,10 @@ interface Asking {
   sessionId?: string;
   now?: Date;
 }
-function limitsOf(store: Spending, settings: Limits, { turnCost = 0, sessionId = '', now = new Date() }: Asking): Limit[] {
+function limitsOf(spent: Spent, settings: Limits, { turnCost = 0, sessionId = '', now = new Date() }: Asking): Limit[] {
   const cheaper = 'choose a less expensive model, or lower "Length of an answer"';
   const total = {
-    left: settings.budget - settings.externalSpend - store.spent(),
+    left: settings.budget - settings.externalSpend - spent.total(),
     of: 'your total budget',
     help: `Raise "Total budget" in Settings, ${cheaper}.`
   };
@@ -46,31 +46,31 @@ function limitsOf(store: Spending, settings: Limits, { turnCost = 0, sessionId =
   // One long Code session cannot use up the whole budget. This counts everything the conversation has spent.
   const conversation = sessionId &&
     settings.sessionLimit > 0 && {
-      left: settings.sessionLimit - store.spentBy(sessionId),
+      left: settings.sessionLimit - spent.by(sessionId),
       of: 'the limit for this conversation',
       help: `Start a new conversation, summarize the older messages, raise "Limit for a conversation" in Settings, ${cheaper}.`
     };
   const day = settings.dailyLimit > 0 && {
-    left: settings.dailyLimit - store.spentSince(startOfToday(now)),
+    left: settings.dailyLimit - spent.since(startOfToday(now)),
     of: 'the limit for today',
     help: `Go on tomorrow, raise "Limit for a day" in Settings, ${cheaper}.`
   };
   const month = settings.monthlyLimit > 0 && {
-    left: settings.monthlyLimit - store.spentSince(startOfMonth(now)),
+    left: settings.monthlyLimit - spent.since(startOfMonth(now)),
     of: 'the limit for this month',
     help: `Go on next month, raise "Limit for a month" in Settings, ${cheaper}.`
   };
   return [total, turn, conversation, day, month].filter(limit => !!limit);
 }
 // Returns an explanation when a request must not start, or null when it may proceed.
-export function guardMessage(store: Spending, settings: Limits, reserve: number, asking: Asking = {}): string | null {
-  const reached = limitsOf(store, settings, asking).find(({ left }) => reserve > left);
+export function guardMessage(spent: Spent, settings: Limits, reserve: number, asking: Asking = {}): string | null {
+  const reached = limitsOf(spent, settings, asking).find(({ left }) => reserve > left);
   if (!reached) return null;
   return `Not sent: this request could cost up to ${rounded(reserve, Math.ceil)}, and only ${rounded(Math.max(0, reached.left), Math.floor)} is left of ${reached.of}. ${reached.help}`;
 }
 // The most that the first request of a new turn may cost.
-export const roomForTurn = (store: Spending, settings: Limits, asking: Omit<Asking, 'turnCost'> = {}) =>
-  Math.max(0, Math.min(...limitsOf(store, settings, asking).map(({ left }) => left)));
+export const roomForTurn = (spent: Spent, settings: Limits, asking: Omit<Asking, 'turnCost'> = {}) =>
+  Math.max(0, Math.min(...limitsOf(spent, settings, asking).map(({ left }) => left)));
 
 // A request was not sent because of a limit. `ways` are the changes that would let it through.
 export class LimitError extends Error {

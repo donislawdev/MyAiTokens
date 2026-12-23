@@ -56,4 +56,5 @@ export const conversationContext = async (
   folders: FolderSet | null,
   emit: Emit
 ): Promise<RequestContext> =>
-  store.context(session.id) ?? store.requestContext(session.id, await startingContext(session, settings, folders, emit));
+  store.conversations.context(session.id) ??
+  store.conversations.requestContext(session.id, await startingContext(session, settings, folders, emit));

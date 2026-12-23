@@ -21,7 +21,7 @@ export const mediaViewer =
         content: [{ type: 'image', source: { type: 'base64', media_type: type, data: Buffer.from(bytes).toString('base64') } }]
       }
     ]);
-    const blob = store.addBlob(session.id, name, type, bytes);
+    const blob = store.attachments.add(session.id, name, type, bytes);
     return [
       { type: 'text', text: `[${name} · ${description}. It is attached below.]` },
       { type: 'attachment', kind: pdf ? 'pdf' : 'image', name, media_type: type, blob }

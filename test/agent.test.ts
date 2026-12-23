@@ -62,7 +62,7 @@ test('rejected proposals never modify a file', async t => {
     if (event.type === 'action' && event.data.status === 'pending') await app.request(`/api/actions/${event.data.id}`, { approved: false });
   });
   await assert.rejects(fs.access(path.join(app.root, 'rejected.txt')));
-  const messages = app.store.messages(session.id);
+  const messages = app.store.messages.of(session.id);
   assert.equal(messages[2].content[0].is_error, true);
 });
 
@@ -73,8 +73,8 @@ test('stopping a pending approval rejects it and leaves valid tool history', asy
     if (event.type === 'action' && event.data.status === 'pending') await app.request(`/api/sessions/${session.id}/stop`, {});
   });
   assert.ok(events.some(event => event.type === 'error'));
-  assert.equal(app.store.actions(session.id)[0].status, 'rejected');
-  assert.equal(app.store.messages(session.id).at(-1).content[0].is_error, true);
+  assert.equal(app.store.actions.of(session.id)[0].status, 'rejected');
+  assert.equal(app.store.messages.of(session.id).at(-1).content[0].is_error, true);
   await assert.rejects(fs.access(path.join(app.root, 'cancelled.txt')));
 });
 
@@ -85,45 +85,45 @@ test('round limit stops looping tools and malformed commands never reach approva
   await app.request('/api/settings', { maxRounds: 1 });
   const session = await app.create('code');
   const events = await collectEvents(await app.request(`/api/sessions/${session.id}/run`, { text: 'Run a command' }));
-  assert.equal(app.store.actions(session.id).length, 0);
+  assert.equal(app.store.actions.of(session.id).length, 0);
   assert.ok(events.some(event => event.type === 'notice' && event.data.text.includes('Stopped after 1')));
 });
 
 test('restart recovers unfinished tool calls and preserves reserved spending', async t => {
   const root = await fixture(t);
   let store = openStore(root);
-  const session = store.createSession('code', root);
-  store.addMessage(session.id, 'user', [{ type: 'text', text: 'Run the test' }]);
-  store.addMessage(session.id, 'assistant', [toolResponse('run_command', { executable: 'node', args: [], reason: 'test' }).content[0]]);
-  store.action(session.id, 'command', { executable: 'node', args: [], reason: 'test', repo: root });
-  store.recordUsage(session.id, 'test-model', {}, 0.1, { estimated: true });
+  const session = store.conversations.create('code', root);
+  store.messages.add(session.id, 'user', [{ type: 'text', text: 'Run the test' }]);
+  store.messages.add(session.id, 'assistant', [toolResponse('run_command', { executable: 'node', args: [], reason: 'test' }).content[0]]);
+  store.actions.add(session.id, 'command', { executable: 'node', args: [], reason: 'test', repo: root });
+  store.spending.record(session.id, 'test-model', {}, 0.1, { estimated: true });
   store.close();
   store = openStore(root);
   beforeCleanup(root, () => store.close());
-  const recovered = store.messages(session.id);
+  const recovered = store.messages.of(session.id);
   assert.equal(recovered.length, 3);
   assert.equal(recovered[2].content[0].tool_use_id, 'tool-1');
   assert.equal(recovered[2].content[0].is_error, true);
   assert.match(recovered[2].content[0].content, /may already have run/);
-  assert.equal(store.actions(session.id)[0].status, 'interrupted');
-  assert.equal(store.spent(), 0.1);
+  assert.equal(store.actions.of(session.id)[0].status, 'interrupted');
+  assert.equal(store.spending.total(), 0.1);
   store.close();
   store = openStore(root);
-  assert.equal(store.messages(session.id).length, 3, 'nothing is added twice');
+  assert.equal(store.messages.of(session.id).length, 3, 'nothing is added twice');
 });
 
 test('restart repairs an older incomplete tool exchange before subsequent user text', async t => {
   const root = await fixture(t);
   let store = openStore(root);
-  const session = store.createSession('chat');
-  store.addMessage(session.id, 'assistant', [toolResponse('read_file', { path: 'README.md' }).content[0]]);
-  store.addMessage(session.id, 'user', [{ type: 'text', text: 'Please continue' }]);
+  const session = store.conversations.create('chat');
+  store.messages.add(session.id, 'assistant', [toolResponse('read_file', { path: 'README.md' }).content[0]]);
+  store.messages.add(session.id, 'user', [{ type: 'text', text: 'Please continue' }]);
   // A file from before it had a version.
   store.db.exec('PRAGMA user_version=0');
   store.close();
   store = openStore(root);
   beforeCleanup(root, () => store.close());
-  const content = store.messages(session.id)[1].content;
+  const content = store.messages.of(session.id)[1].content;
   assert.equal(content[0].type, 'tool_result');
   assert.equal(content[0].tool_use_id, 'tool-1');
   assert.equal(content[1].text, 'Please continue');
@@ -164,13 +164,13 @@ test('a discarded tool call is announced, nothing runs, and the request is settl
     )
   );
   assert.ok(!events.some(event => event.type === 'error'));
-  assert.equal(app.store.actions(session.id).length, 0);
+  assert.equal(app.store.actions.of(session.id).length, 0);
   assert.equal(app.bodies.length, 1);
   assert.match(
-    app.store.messages(session.id).at(-1).content.at(-1).text,
+    app.store.messages.of(session.id).at(-1).content.at(-1).text,
     /ended too early, so the create_file call was discarded and nothing was run/
   );
-  const entry = app.store.ledger()[0];
+  const entry = app.store.spending.ledger()[0];
   assert.equal(entry.estimated, 0);
   assert.ok(Math.abs(entry.cost - 0.0004) < 1e-9);
 
@@ -188,7 +188,7 @@ test('a discarded tool call is announced, nothing runs, and the request is settl
     textResponse('Done.')
   );
   await turn(app, session, { text: 'Go on' });
-  const messages = app.store.messages(session.id);
+  const messages = app.store.messages.of(session.id);
   const mixed = messages.filter(message => message.role === 'assistant').at(-2);
   assert.deepEqual(
     mixed.content.map(block => block.type),
@@ -203,13 +203,13 @@ test('AGENTS.md is loaded into a new Code conversation once, and can be turned o
   await fs.writeFile(path.join(app.root, 'AGENTS.md'), 'Always use tabs.');
   const first = await app.create('code');
   const events = await turn(app, first, { text: 'Hello' });
-  const system = app.store.context(first.id).system;
+  const system = app.store.conversations.context(first.id).system;
   assert.match(system, /<project_instructions>\nAlways use tabs\.\n<\/project_instructions>/);
   assert.ok(events.some(event => event.type === 'notice' && /Loaded project instructions from AGENTS\.md/.test(event.data.text)));
   assert.match(app.bodies[0].system, /Always use tabs\./);
   await fs.writeFile(path.join(app.root, 'AGENTS.md'), 'Never use tabs.');
   await turn(app, first, { text: 'Again' });
-  assert.equal(app.store.context(first.id).system, system);
+  assert.equal(app.store.conversations.context(first.id).system, system);
   assert.ok(app.bodies.at(-1).system.startsWith(`${SAFETY_PROMPT}\n\n${system}`));
   assert.match(
     app.bodies.at(-1).system.slice(`${SAFETY_PROMPT}\n\n${system}`.length),
@@ -219,14 +219,14 @@ test('AGENTS.md is loaded into a new Code conversation once, and can be turned o
   await fs.writeFile(path.join(app.root, 'CLAUDE.md'), 'Use CLAUDE rules.');
   const fallback = await app.create('code');
   await turn(app, fallback, { text: 'Hi' });
-  assert.match(app.store.context(fallback.id).system, /from CLAUDE\.md[\s\S]*Use CLAUDE rules\./);
+  assert.match(app.store.conversations.context(fallback.id).system, /from CLAUDE\.md[\s\S]*Use CLAUDE rules\./);
   await app.request('/api/settings', { projectInstructions: false });
   const off = await app.create('code');
   await turn(app, off, { text: 'Hi' });
-  assert.ok(!app.store.context(off.id).system.includes('project_instructions'));
+  assert.ok(!app.store.conversations.context(off.id).system.includes('project_instructions'));
   const chat = await app.create('chat');
   await turn(app, chat, { text: 'Hi' });
-  assert.ok(!app.store.context(chat.id).system.includes('project_instructions'));
+  assert.ok(!app.store.conversations.context(chat.id).system.includes('project_instructions'));
 });
 
 test('ask_user waits for an answer, and a question without an answer lets the model continue', async t => {
@@ -266,7 +266,7 @@ test('ask_user waits for an answer, and a question without an answer lets the mo
   assert.match(plan.text, /1 of 2 steps done/);
   assert.equal(badPlan.is_error, true);
   assert.deepEqual(
-    app.store.actions(session.id).map(action => action.status),
+    app.store.actions.of(session.id).map(action => action.status),
     ['completed', 'rejected']
   );
 });
@@ -277,9 +277,9 @@ test('remember saves notes for the project, and a new conversation starts with t
   const first = await app.create('code');
   app.queue.push(toolResponse('remember', { add: ['Run tests with npm test.', 'Run tests with npm test.'] }, 't1'), textResponse('Noted.'));
   await turn(app, first, { text: 'Remember how to test' });
-  const repo = app.store.session(first.id).repo;
+  const repo = app.store.conversations.get(first.id).repo;
   assert.equal(app.store.settings().projectNotes[repo], '- Run tests with npm test.');
-  assert.equal(app.store.actions(first.id)[0].kind, 'memory');
+  assert.equal(app.store.actions.of(first.id)[0].kind, 'memory');
   const second = await app.create('code');
   await turn(app, second, { text: 'Hello' });
   const system = JSON.stringify(app.bodies.at(-1).system);
@@ -318,5 +318,5 @@ test('explore asks a cheaper model with read-only tools, and only its report ent
   const [report] = toolResults(app.bodies.at(-1));
   assert.match(report.text, /^login is in auth\.js line 1\.\n\[explore · 3 steps with claude-haiku-5-5 · \$/);
   assert.equal(await read(app, 'auth.js'), 'export function login() {}\n');
-  assert.ok(app.store.ledger(session.id).some(row => row.model === 'claude-haiku-5-5'));
+  assert.ok(app.store.spending.ledger(session.id).some(row => row.model === 'claude-haiku-5-5'));
 });

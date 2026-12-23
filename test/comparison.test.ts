@@ -93,8 +93,8 @@ test('only the last 30 days count for the whole app, and all requests for a conv
   const session = await app.create();
   const other = await app.create();
   const read = async (url: string) => (await app.request(url)).json();
-  app.store.recordUsage(session.id, 'claude-sonnet-5-6', { input_tokens: 1000, output_tokens: 100 }, 0.003);
-  app.store.recordUsage(other.id, 'claude-opus-5-6', { input_tokens: 1000, output_tokens: 100 }, 0.006);
+  app.store.spending.record(session.id, 'claude-sonnet-5-6', { input_tokens: 1000, output_tokens: 100 }, 0.003);
+  app.store.spending.record(other.id, 'claude-opus-5-6', { input_tokens: 1000, output_tokens: 100 }, 0.006);
   assert.deepEqual(
     [(await read('/api/usage/comparison')).requests, (await read(`/api/sessions/${session.id}/comparison`)).requests],
     [2, 1]

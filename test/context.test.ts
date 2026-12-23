@@ -78,7 +78,7 @@ test('large tool results of finished turns are replaced in later requests, and o
     return textResponse('Ok.');
   });
   await turn(app, session, { text: 'Another question' });
-  assert.match(JSON.stringify(app.store.messages(session.id)), /line 199 of a long file/);
+  assert.match(JSON.stringify(app.store.messages.of(session.id)), /line 199 of a long file/);
   // With the setting off, everything is sent again.
   await app.request('/api/settings', { pruneResults: false });
   app.queue.push(body => {
@@ -110,5 +110,5 @@ test('a file read twice in one turn is sent once, and a full path inside the pro
   );
   const events = await turn(app, session, { text: 'Read a.txt' });
   assert.ok(!events.some(event => event.type === 'error'));
-  assert.equal(app.store.messages(session.id).at(-1).content[0].text, 'Done.');
+  assert.equal(app.store.messages.of(session.id).at(-1).content[0].text, 'Done.');
 });

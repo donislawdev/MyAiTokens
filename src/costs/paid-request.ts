@@ -41,8 +41,8 @@ export class PaidRequests {
   // money for a turn.
   guard(reserve: number, ways: (room: number) => WayOut[] = () => []) {
     const { store, settings, session } = this.context;
-    const blocked = guardMessage(store, settings, reserve, { turnCost: this.turnCost, sessionId: session.id });
-    if (blocked) throw new LimitError(blocked, ways(roomForTurn(store, settings, { sessionId: session.id })));
+    const blocked = guardMessage(store.spending, settings, reserve, { turnCost: this.turnCost, sessionId: session.id });
+    if (blocked) throw new LimitError(blocked, ways(roomForTurn(store.spending, settings, { sessionId: session.id })));
   }
 
   async send(
@@ -53,10 +53,10 @@ export class PaidRequests {
     const meter = new OutputMeter();
     let observed: Usage = {};
     // Saved before sending: a crash must not erase a request that may be billed.
-    const usageId = store.recordUsage(session.id, request.model, {}, reserve, { estimated: true, note });
+    const usageId = store.spending.record(session.id, request.model, {}, reserve, { estimated: true, note });
     emit('reserve', { id: usageId, amount: reserve });
     const settle = (usage: Usage, cost: number, estimated: boolean, text?: string) => {
-      store.updateUsage(usageId, usage, cost, estimated, text);
+      store.spending.update(usageId, usage, cost, estimated, text);
       this.turnCost += cost;
       emit('settle', { id: usageId });
       emit('usage', { cost, ...(estimated || !Object.keys(usage).length ? {} : { tokens: usage }), estimated });

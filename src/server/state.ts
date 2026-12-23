@@ -44,10 +44,10 @@ export class AppState {
   money(): Money {
     const { store } = this;
     return {
-      spent: this.settled(store.spent()),
+      spent: this.settled(store.spending.total()),
       inFlight: this.runs.reservedTotal(),
-      spentToday: this.settled(store.spentSince(startOfToday())),
-      spentMonth: this.settled(store.spentSince(startOfMonth()))
+      spentToday: this.settled(store.spending.since(startOfToday())),
+      spentMonth: this.settled(store.spending.since(startOfMonth()))
     };
   }
   emitFor(run: Run): Emit {
@@ -75,7 +75,7 @@ export class AppState {
     if (this.runs.has(id)) throw fail('This conversation is busy. Wait for it to finish or press Stop.', 409);
   }
   conversation(id: string): Session {
-    const session = this.store.session(id);
+    const session = this.store.conversations.get(id);
     if (!session) throw fail('Conversation not found.', 404);
     return session;
   }
@@ -88,7 +88,7 @@ export class AppState {
         () => 0
       );
     const sizes = await Promise.all([file, `${file}-wal`, `${file}-shm`].map(size));
-    return { file, databaseBytes: sizes.reduce((sum, bytes) => sum + bytes, 0), ...this.store.storageStats() };
+    return { file, databaseBytes: sizes.reduce((sum, bytes) => sum + bytes, 0), ...this.store.attachments.sizes() };
   }
   // Batches that the provider has finished are read and added to their conversation. This also runs after a restart of the app.
   // Who asks while a check is running gets the result of that one.
@@ -121,7 +121,7 @@ export class AppState {
       version: manifest.version,
       previewToken: session.previewToken,
       settings,
-      sessions: store.sessions(),
+      sessions: store.conversations.list(),
       ...this.money(),
       configured: connections.configured,
       providers: connections.summary(),

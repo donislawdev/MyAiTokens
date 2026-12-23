@@ -102,12 +102,12 @@ test('a saved file change can be reverted, and Claude is told once on the next m
   app.queue.push(toolResponse('edit_file', { path: 'main.js', old_text: 'old', new_text: 'new' }), textResponse('Done.'));
   await turn(app, session, { text: 'Update main.js' });
   assert.equal(await read(app, 'main.js'), 'new');
-  const [action] = app.store.actions(session.id);
+  const [action] = app.store.actions.of(session.id);
   assert.equal((await app.request(`/api/actions/${action.id}/revert`, {})).status, 200);
   assert.equal(await read(app, 'main.js'), 'old');
-  assert.equal(app.store.getAction(action.id).status, 'reverted');
+  assert.equal(app.store.actions.get(action.id).status, 'reverted');
   assert.equal((await app.request(`/api/actions/${action.id}/revert`, {})).status, 409);
-  const actions = app.store.actions(session.id);
+  const actions = app.store.actions.of(session.id);
   assert.equal(actions.length, 2);
   assert.equal(actions[1].payload.revertOf, action.id);
   assert.equal(actions[1].status, 'completed');
@@ -133,13 +133,13 @@ test('a revert refuses to overwrite later changes to the same file', async t => 
   const session = await app.create('code');
   app.queue.push(toolResponse('edit_file', { path: 'main.js', old_text: 'old', new_text: 'newer' }), textResponse('Done.'));
   await turn(app, session, { text: 'Update' });
-  const [action] = app.store.actions(session.id);
+  const [action] = app.store.actions.of(session.id);
   await fs.writeFile(path.join(app.root, 'main.js'), 'edited by hand');
   const blocked = await app.request(`/api/actions/${action.id}/revert`, {});
   assert.equal(blocked.status, 409);
   assert.match((await blocked.json()).error, /changed since/);
   assert.equal(await read(app, 'main.js'), 'edited by hand');
-  assert.equal(app.store.getAction(action.id).status, 'completed');
+  assert.equal(app.store.actions.get(action.id).status, 'completed');
   assert.equal((await app.request('/api/actions/not-an-action/revert', {})).status, 404);
 });
 
@@ -159,7 +159,7 @@ test('reverting a created file removes it, and reverting a delete or rename rest
   assert.equal(await present(app, 'keep.txt'), false);
   assert.equal(await present(app, 'move.txt'), false);
   assert.equal(await read(app, 'moved/there.txt'), 'move me\n');
-  const originals = app.store.actions(session.id).filter(action => !action.payload.revertOf);
+  const originals = app.store.actions.of(session.id).filter(action => !action.payload.revertOf);
   assert.equal(originals.length, 3);
   for (const action of originals) assert.equal((await app.request(`/api/actions/${action.id}/revert`, {})).status, 200);
   assert.equal(await present(app, 'made.txt'), false);
@@ -203,7 +203,7 @@ test('read_files, file_outline, copy_file, and create_directory work like the ot
   assert.ok((await fs.stat(path.join(app.root, 'empty'))).isDirectory());
   assert.equal(refused.is_error, true);
   assert.match(refused.text, /already exists/);
-  const actions = app.store.actions(session.id).filter(action => action.kind === 'file');
+  const actions = app.store.actions.of(session.id).filter(action => action.kind === 'file');
   for (const action of actions) assert.equal((await app.request(`/api/actions/${action.id}/revert`, {})).status, 200);
   assert.equal(await present(app, 'copy/a.js'), false);
   assert.equal(await present(app, 'empty'), false);

@@ -22,7 +22,7 @@ export async function servePreview(state: AppState, request: IncomingMessage, re
   const { pathname, search } = new URL(request.url || '/', 'http://localhost');
   const match = /^\/preview\/([a-f0-9]{64})\/([a-f0-9-]+)\/(.*)$/.exec(pathname);
   if (!match || !state.session.isPreviewToken(match[1])) throw fail('This preview address is not valid. Open the preview again.', 403);
-  const session = state.store.session(match[2]);
+  const session = state.store.conversations.get(match[2]);
   if (session?.mode !== 'code') throw fail('Preview is available for Code conversations.', 404);
   if (request.headers['sec-fetch-dest'] === 'document' && search !== '?picture') {
     return sendFile(response, framed(pathname + search), previewTypes['.html'], frameHeaders);

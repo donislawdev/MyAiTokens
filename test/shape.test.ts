@@ -43,8 +43,6 @@ const lists = ['public/texts/en.ts'];
 const known: Record<string, Partial<Record<Kind, number>>> = {
   // Runs as a whole inside the page it looks at, so it cannot call a function that stands outside it.
   'scripts/faults.ts faults': { complexity: 41 },
-  // One place for everything that is saved. It could be divided by what it saves: conversations, spending, batches.
-  'src/data/store.ts Store': { 'members of a class': 61 },
   'public/views/folder-picker.ts FolderPicker': { 'members of a class': 31 },
   'src/server/connection.ts Connections': { 'members of a class': 27 }
 };

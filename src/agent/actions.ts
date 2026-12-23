@@ -9,13 +9,13 @@ export class Actions {
     this.context = context;
   }
   create<K extends ActionKind>(kind: K, payload: ActionPayloads[K]): Action {
-    return this.context.store.action(this.context.session.id, kind, payload) as Action;
+    return this.context.store.actions.add(this.context.session.id, kind, payload) as Action;
   }
   decide(action: Action): Promise<Decision> {
     return this.context.approve(action, this.context.signal);
   }
   update(action: Action, status: ActionStatus, result?: string) {
-    this.context.store.actionStatus(action.id, status, result);
+    this.context.store.actions.setStatus(action.id, status, result);
     this.context.emit('action', { ...action, status, ...(result === undefined ? {} : { result }) });
   }
 }

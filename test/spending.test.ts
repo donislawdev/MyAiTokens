@@ -38,7 +38,7 @@ test('reasoning that was only reported counts toward the cost of an interrupted 
   });
   const session = await app.create();
   await collectEvents(await app.request(`/api/sessions/${session.id}/run`, { text: 'Hard question' }));
-  const [row] = app.store.ledger();
+  const [row] = app.store.spending.ledger();
   assert.equal(row.tokens.output_tokens, 5000);
   assert.equal(row.estimated, 1);
 });
@@ -55,24 +55,24 @@ test('interrupted generation preserves partial text and records an estimate from
   const events = await collectEvents(await app.request(`/api/sessions/${session.id}/run`, { text: 'hello' }));
   assert.ok(events.some(event => event.type === 'error'));
   assert.ok(events.some(event => event.type === 'notice' && /interrupted/.test(event.data.text)));
-  const usage = app.store.ledger()[0];
+  const usage = app.store.spending.ledger()[0];
   // 100 input tokens plus about 4 output tokens (14 characters), far below the worst-case allowance.
   assert.equal(usage.estimated, 1);
   assert.ok(Math.abs(usage.cost - (100 * 2 + 4 * 10) / 1e6) < 1e-9);
-  assert.ok(app.store.spent() > 0 && app.store.spent() < 0.001);
-  assert.match(app.store.messages(session.id)[1].content[0].text, /Partial answer/);
+  assert.ok(app.store.spending.total() > 0 && app.store.spending.total() < 0.001);
+  assert.match(app.store.messages.of(session.id)[1].content[0].text, /Partial answer/);
   assert.equal((await app.request(`/api/usage/${usage.id}`, { cost: 0 })).status, 200);
-  assert.equal(app.store.spent(), 0);
+  assert.equal(app.store.spending.total(), 0);
 });
 
 test('generation reserves spending durably before the provider starts and settles one entry', async t => {
   let app;
   app = await appFixture(t, {
     message: async (body, auth, { text: onText, usage: onUsage }) => {
-      const [entry] = app.store.ledger();
+      const [entry] = app.store.spending.ledger();
       assert.equal(entry.estimated, 1);
       assert.ok(entry.cost > 0.04);
-      assert.equal(app.store.spent(), entry.cost);
+      assert.equal(app.store.spending.total(), entry.cost);
       const result = textResponse();
       onText(result.content[0].text);
       onUsage(result.usage);
@@ -81,9 +81,9 @@ test('generation reserves spending durably before the provider starts and settle
   });
   const session = await app.create();
   await collectEvents(await app.request(`/api/sessions/${session.id}/run`, { text: 'hello' }));
-  assert.equal(app.store.ledger().length, 1);
-  assert.equal(app.store.ledger()[0].estimated, 0);
-  assert.equal(app.store.spent(), 0.0004);
+  assert.equal(app.store.spending.ledger().length, 1);
+  assert.equal(app.store.spending.ledger()[0].estimated, 0);
+  assert.equal(app.store.spending.total(), 0.0004);
 });
 
 test('the limits for a day and a month block requests before they start, and new settings are validated', async t => {
@@ -122,7 +122,7 @@ test('the cost of the next message can be estimated without recording or sending
   const session = await app.create();
   await turn(app, session, { text: 'First' });
   const requests = app.bodies.length;
-  const ledger = app.store.ledger().length;
+  const ledger = app.store.spending.ledger().length;
   const response = await app.request(`/api/sessions/${session.id}/estimate`, { text: 'How much will this cost?' });
   assert.equal(response.status, 200);
   const estimate = await response.json();
@@ -131,7 +131,7 @@ test('the cost of the next message can be estimated without recording or sending
   assert.ok(estimate.costWarm <= estimate.costCold);
   assert.ok(estimate.outputPer1k > 0);
   assert.equal(app.bodies.length, requests);
-  assert.equal(app.store.ledger().length, ledger);
+  assert.equal(app.store.spending.ledger().length, ledger);
   assert.equal((await app.request(`/api/sessions/${session.id}/estimate`, { text: 5 })).status, 400);
 });
 
@@ -167,22 +167,22 @@ test('an error response before any output settles at zero, and a cut-off request
       .request(`/api/sessions/${session.id}/run`, { text: 'Try' })
       .then(response => readEvents(response, events => events.some(event => event.type === 'done')));
   assert.ok((await run()).some(event => event.type === 'error'));
-  assert.equal(app.store.ledger()[0].estimated, 0);
-  assert.equal(app.store.spent(), 0);
+  assert.equal(app.store.spending.ledger()[0].estimated, 0);
+  assert.equal(app.store.spending.total(), 0);
   // An overloaded server answers before generating anything, so that costs nothing either.
   failure = new ProviderError('Anthropic: overloaded [529]', { kind: 'overloaded', status: 529 });
   await run();
-  assert.equal(app.store.ledger()[0].estimated, 0);
-  assert.equal(app.store.spent(), 0);
+  assert.equal(app.store.spending.ledger()[0].estimated, 0);
+  assert.equal(app.store.spending.total(), 0);
   // A stream that broke after output began: the reported input plus the output received (350 characters is about 100 tokens).
   behavior = 'cut';
   const events = await run();
-  const cut = app.store.ledger()[0];
+  const cut = app.store.spending.ledger()[0];
   assert.equal(cut.estimated, 1);
   assert.ok(Math.abs(cut.cost - (1000 * 2 + 100 * 10) / 1e6) < 1e-9);
   assert.match(cut.note, /estimated from the tokens received/);
   assert.equal(cut.tokens.output_tokens, 100);
-  assert.ok(app.store.spent() < 0.01);
+  assert.ok(app.store.spending.total() < 0.01);
   assert.ok(
     events.some(event => event.type === 'notice' && /Recorded ≈ \$0\.0030 \(1,000 tokens in, ≈ 100 out received\)/.test(event.data.text))
   );
@@ -190,7 +190,7 @@ test('an error response before any output settles at zero, and a cut-off request
   behavior = 'silent';
   failure = new Error('fetch failed');
   await run();
-  const silent = app.store.ledger()[0];
+  const silent = app.store.spending.ledger()[0];
   assert.equal(silent.estimated, 1);
   assert.ok(Math.abs(silent.cost - (100 * 2) / 1e6) < 1e-9);
   // The estimate can still be replaced by the figure from the provider's billing page.
@@ -223,7 +223,7 @@ test('a spending reservation of one conversation counts against the budget of an
 });
 
 test('a refused request says which limit stopped it, how much is missing, and what to change by its name in Settings', () => {
-  const spent = { spent: () => 12, spentBy: () => 3, spentSince: () => 4 };
+  const spent = { total: () => 12, by: () => 3, since: () => 4 };
   const reason = (settings: object, turnCost = 0) =>
     guardMessage(
       spent,
@@ -256,7 +256,7 @@ test('what is refused never looks as if it would fit', () =>
     const reserve = left + random.next() * random.pick([1e-6, 0.01, 5]) + 1e-9;
     const text =
       guardMessage(
-        { spent: () => 0, spentBy: () => 0, spentSince: () => 0 },
+        { total: () => 0, by: () => 0, since: () => 0 },
         { budget: left, externalSpend: 0, turnLimit: 1000, sessionLimit: 0, dailyLimit: 0, monthlyLimit: 0 },
         reserve
       ) ?? '';
@@ -270,7 +270,7 @@ test('a new installation can use every known model, also when the conversation i
   for (const [model, price] of Object.entries(bundledPrices())) {
     assert.equal(
       guardMessage(
-        { spent: () => 0, spentBy: () => 0, spentSince: () => 0 },
+        { total: () => 0, by: () => 0, since: () => 0 },
         defaults,
         reserveFor({ model, maxTokens, cache: '5m' }, { tokens }, price)
       ),
@@ -304,7 +304,7 @@ test('after a limit stopped a request, what is offered fits, and it is sent with
   assert.ok(!events.some(event => event.type === 'error'));
   assert.equal(app.bodies[0].maxTokens, shorter.maxTokens);
   assert.deepEqual(
-    app.store.messages(session.id).map((item: any) => item.role),
+    app.store.messages.of(session.id).map((item: any) => item.role),
     ['user', 'assistant']
   );
   // There is nothing left to send again.
@@ -329,10 +329,10 @@ test('a turn that used up its money goes on from where it stopped', async t => {
   assert.equal(calls, 1);
   assert.deepEqual(Object.keys(ways[0]), ['cost']);
   assert.equal(ways.length, 1);
-  const before = app.store.messages(session.id).length;
+  const before = app.store.messages.of(session.id).length;
   assert.ok(!(await turn(app, session, { resume: true })).some(event => event.type === 'error'));
   assert.equal(calls, 2);
-  assert.equal(app.store.messages(session.id).length, before + 1);
+  assert.equal(app.store.messages.of(session.id).length, before + 1);
 });
 
 test('whatever is left, every offer costs no more than that and asks for less than before', () =>
@@ -387,11 +387,11 @@ test('an estimate counts exactly what would be sent, also for a conversation tha
   const sent = ({ model, system, tools, messages, maxTokens, thinking }: any) => ({ model, system, tools, messages, maxTokens, thinking });
   for (const mode of ['chat', 'code']) {
     const plan = { mode, repo: app.root, instructions: 'Be brief.' };
-    const kept = app.store.sessions().length;
+    const kept = app.store.conversations.list().length;
     const answer = await app.request('/api/estimate', { ...message, ...plan });
     const { inputTokens, newTokens, costWarm } = await answer.json();
     assert.deepEqual(
-      [answer.status, inputTokens, newTokens, costWarm > 0, app.store.sessions().length, app.store.ledger().length],
+      [answer.status, inputTokens, newTokens, costWarm > 0, app.store.conversations.list().length, app.store.spending.ledger().length],
       [200, 1000, 1000, true, kept, kept],
       mode
     );
@@ -414,5 +414,5 @@ test('an estimate counts exactly what would be sent, also for a conversation tha
   ]) {
     assert.equal((await app.request('/api/estimate', wrong)).status, 400, JSON.stringify(wrong).slice(0, 80));
   }
-  assert.equal(app.store.sessions().length, 2);
+  assert.equal(app.store.conversations.list().length, 2);
 });

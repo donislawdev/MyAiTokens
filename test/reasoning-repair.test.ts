@@ -64,7 +64,7 @@ test('allowing web access in the middle of a turn does not break the turn, altho
   assert.ok(!events.some(event => event.type === 'notice' && /could not be reused/.test(event.data.text)));
   assert.equal(app.bodies.length, 3);
   assert.ok(!JSON.stringify(app.bodies.at(-1).messages).includes('"thinking"'));
-  assert.equal(app.store.messages(session.id).at(-1).content[0].text, 'Found it.');
+  assert.equal(app.store.messages.of(session.id).at(-1).content[0].text, 'Found it.');
 });
 
 test('reasoning that the API still refuses is left out in two steps, finished turns first and then the turn in progress', async t => {
@@ -91,9 +91,9 @@ test('reasoning that the API still refuses is left out in two steps, finished tu
   assert.equal(notices.length, 2);
   assert.match(notices[0], /Earlier reasoning could not be reused/);
   assert.match(notices[1], /reasoning of this step could not be reused either/);
-  assert.equal(app.store.messages(session.id).at(-1).content.at(-1).text, 'Done.');
+  assert.equal(app.store.messages.of(session.id).at(-1).content.at(-1).text, 'Done.');
   // The stored messages keep their reasoning. Only the requests left it out.
-  assert.equal(app.store.messages(session.id)[1].content[0].type, 'thinking');
+  assert.equal(app.store.messages.of(session.id)[1].content[0].type, 'thinking');
 });
 
 test('a refused signature later in the same turn is recovered again, instead of ending the turn', async t => {
@@ -109,7 +109,7 @@ test('a refused signature later in the same turn is recovered again, instead of 
   app.queue.push(step('bad-1', 'l1'), step('bad-2', 'l2'), step('bad-3', 'l3'), textResponse('Done.'));
   const events = await turn(app, session, { text: 'List three times' });
   assert.ok(!events.some(event => event.type === 'error'), JSON.stringify(events.filter(event => event.type === 'error')));
-  assert.equal(app.store.messages(session.id).at(-1).content[0].text, 'Done.');
+  assert.equal(app.store.messages.of(session.id).at(-1).content[0].text, 'Done.');
   assert.equal(events.filter(event => event.type === 'notice' && /could not be reused either/.test(event.data.text)).length, 3);
 });
 
@@ -166,7 +166,7 @@ test('if the API does not know how to drop reasoning, it is left out as before',
   );
   const events = await turn(app, session, { text: 'List' });
   assert.ok(!events.some(event => event.type === 'error'));
-  assert.equal(app.store.messages(session.id).at(-1).content[0].text, 'Done.');
+  assert.equal(app.store.messages.of(session.id).at(-1).content[0].text, 'Done.');
   assert.equal(app.bodies.at(-1).dropStaleReasoning, undefined);
 });
 
@@ -210,14 +210,14 @@ test('reasoning the API refused once is remembered, so later requests leave it o
     }
   });
   const session = await app.create();
-  app.store.addMessage(session.id, 'user', [{ type: 'text', text: 'Old question' }]);
-  app.store.addMessage(session.id, 'assistant', [
+  app.store.messages.add(session.id, 'user', [{ type: 'text', text: 'Old question' }]);
+  app.store.messages.add(session.id, 'assistant', [
     { type: 'thinking', thinking: 'x', signature: 'stale-sig' },
     { type: 'text', text: 'Old answer' }
   ]);
   await turn(app, session, { text: 'First' });
   const afterFirst = app.bodies.length;
-  assert.equal(app.store.messages(session.id)[1].ctx, 'stale');
+  assert.equal(app.store.messages.of(session.id)[1].ctx, 'stale');
   const events = await turn(app, session, { text: 'Second' });
   assert.ok(!events.some(event => event.type === 'notice'));
   assert.equal(app.bodies.length - afterFirst, 1);
@@ -227,20 +227,20 @@ test('reasoning written before a compaction is left out of requests, reasoning w
   fixture(t).then(root => {
     const store = openStore(root);
     beforeCleanup(root, () => store.close());
-    const session = store.createSession('chat');
+    const session = store.conversations.create('chat');
     const before = new Date(Date.now() - 60000).toISOString();
     const after = new Date(Date.now() + 60000).toISOString();
     const thought = (signature): any => ({ type: 'thinking', thinking: 'why', signature });
-    const user = (text, created) => store.addMessage(session.id, 'user', [{ type: 'text', text }], created);
+    const user = (text, created) => store.messages.add(session.id, 'user', [{ type: 'text', text }], created);
     const assistant = (signature, created) =>
-      store.addMessage(session.id, 'assistant', [thought(signature), { type: 'text', text: `answer ${signature}` }], created);
+      store.messages.add(session.id, 'assistant', [thought(signature), { type: 'text', text: `answer ${signature}` }], created);
     user('A', before);
     assistant('old-1', before);
     const kept = user('B', before);
     const stale = assistant('old-2', before);
     user('C', after);
     assistant('new-3', after);
-    store.saveCompaction(session.id, 'Summary of A', kept.id);
+    store.messages.saveCompaction(session.id, 'Summary of A', kept.id);
     const history: any[] = buildHistory(store as any, session.id);
     assert.equal(history.length, 4);
     assert.match(history[0].content[0].text, /Summary of A/);
@@ -250,7 +250,7 @@ test('reasoning written before a compaction is left out of requests, reasoning w
     );
     assert.equal(history[3].content[0].signature, 'new-3');
     // The stored message keeps its reasoning. Only the request leaves it out.
-    assert.equal(store.messages(session.id).find(message => message.id === stale.id).content[0].signature, 'old-2');
+    assert.equal(store.messages.of(session.id).find(message => message.id === stale.id).content[0].signature, 'old-2');
   }));
 
 test('a rejected thinking signature is repaired once, during token counting, without spending anything', async t => {
@@ -281,9 +281,9 @@ test('a rejected thinking signature is repaired once, during token counting, wit
   assert.ok(events.some(event => event.data.type === 'notice' && /could not be reused/.test(event.data.data.text)));
   assert.ok(!events.some(event => event.data.type === 'error'));
   assert.ok(!JSON.stringify(app.bodies.at(-1).messages.slice(0, -1)).includes('stale-sig'));
-  assert.equal(app.store.messages(session.id).length, 4);
-  assert.equal(app.store.messages(session.id)[1].content[0].signature, 'stale-sig');
-  assert.ok(app.store.ledger().every(entry => entry.estimated === 0));
+  assert.equal(app.store.messages.of(session.id).length, 4);
+  assert.equal(app.store.messages.of(session.id)[1].content[0].signature, 'stale-sig');
+  assert.ok(app.store.spending.ledger().every(entry => entry.estimated === 0));
 });
 
 test('a rejected thinking signature is also repaired when only the generation request complains, and the failed attempt costs nothing', async t => {
@@ -308,7 +308,7 @@ test('a rejected thinking signature is also repaired when only the generation re
   assert.ok(!events.some(event => event.type === 'error'));
   assert.ok(events.some(event => event.type === 'notice' && /could not be reused/.test(event.data.text)));
   assert.equal(attempts, 3);
-  const ledger = app.store.ledger();
+  const ledger = app.store.spending.ledger();
   assert.equal(ledger.length, 3);
   assert.ok(ledger.every(entry => entry.estimated === 0));
   assert.equal(ledger.filter(entry => entry.cost === 0).length, 1);

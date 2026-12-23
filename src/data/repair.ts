@@ -1,7 +1,7 @@
 // Every tool call of the model needs a result after it, or no provider accepts the conversation. A call is left without one when the
 // app stops while a tool runs. The missing results are added here, and they say that nobody knows how the action ended.
 import type { ContentBlock, StoredMessage } from '../types.ts';
-import type { Store } from './store.ts';
+import type { Messages } from './messages.ts';
 
 function missingResults(message: StoredMessage, next: StoredMessage | undefined): ContentBlock[] {
   if (message.role !== 'assistant') return [];
@@ -19,17 +19,17 @@ function missingResults(message: StoredMessage, next: StoredMessage | undefined)
     }));
 }
 
-export function repairToolHistory(store: Store, conversations: string[]) {
+export function repairToolHistory(messages: Messages, conversations: string[]) {
   for (const id of conversations) {
-    const messages = store.messages(id);
-    for (const [index, message] of messages.entries()) {
-      const next = messages.at(index + 1);
+    const all = messages.of(id);
+    for (const [index, message] of all.entries()) {
+      const next = all.at(index + 1);
       const missing = missingResults(message, next);
       if (!missing.length) continue;
-      if (!next) store.addMessage(id, 'user', missing);
+      if (!next) messages.add(id, 'user', missing);
       else if (next.role === 'user') {
         next.content = [...missing, ...next.content];
-        store.setContent(next.id, next.content);
+        messages.setContent(next.id, next.content);
       }
     }
   }

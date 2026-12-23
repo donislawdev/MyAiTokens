@@ -83,7 +83,7 @@ test('after disconnecting, a conversation asks for the key again and nothing is 
   assert.equal(refused.status, 400);
   assert.match((await refused.json()).error, /Connect your .* API key/);
   assert.equal(app.requests(), 0);
-  assert.equal(app.store.ledger().length, 0);
+  assert.equal(app.store.spending.ledger().length, 0);
   const connected = await app.request('/api/connection', { key: 'another-test-key' });
   assert.deepEqual(
     (await connected.json()).models.map(item => item.id),

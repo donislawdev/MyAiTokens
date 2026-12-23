@@ -61,19 +61,19 @@ test('manual compaction replaces older messages in requests but keeps the stored
   const transcriptText = bodies.at(-1).messages[0].content[0].text;
   assert.match(transcriptText, /Turn A/);
   assert.doesNotMatch(transcriptText, /Turn C/);
-  assert.equal(app.store.ledger()[0].note, 'Context compaction');
-  assert.equal(app.store.ledger()[0].estimated, 0);
+  assert.equal(app.store.spending.ledger()[0].note, 'Context compaction');
+  assert.equal(app.store.spending.ledger()[0].estimated, 0);
   await run('Turn D');
   const final = bodies.at(-1);
   assert.equal(final.messages.length, 5);
   assert.match(final.messages[0].content[0].text, /The summary of earlier work/);
   assert.equal(final.messages[0].content[1].text, 'Turn B');
-  assert.equal(app.store.messages(session.id).length, 8);
+  assert.equal(app.store.messages.of(session.id).length, 8);
   const detail = await (await app.request(`/api/sessions/${session.id}`)).json();
   assert.equal(detail.compaction.from_id, detail.messages[2].id);
   assert.equal(detail.messages.length, 8);
   await app.request(`/api/sessions/${session.id}`, undefined, { method: 'DELETE' });
-  assert.equal(app.store.compaction(session.id), null);
+  assert.equal(app.store.messages.compaction(session.id), null);
 });
 
 test('compaction refuses to run when there is nothing to summarize', async t => {
@@ -102,7 +102,7 @@ test('automatic compaction starts when the last request was large', async t => {
   assert.equal(bodies.length, 4);
   assert.match(bodies[2].messages[0].content[0].text, /Turn A/);
   assert.match(bodies[3].messages[0].content[0].text, /The summary of earlier work/);
-  assert.equal(app.store.ledger().filter(entry => entry.note === 'Context compaction').length, 1);
+  assert.equal(app.store.spending.ledger().filter(entry => entry.note === 'Context compaction').length, 1);
 });
 
 test('a failed summary never blocks the conversation and is recorded as an estimate', async t => {
@@ -116,12 +116,12 @@ test('a failed summary never blocks the conversation and is recorded as an estim
   }
   assert.ok(events.some(event => event.type === 'notice' && /Summarizing failed/.test(event.data.text)));
   assert.ok(!events.some(event => event.type === 'error'));
-  assert.equal(app.store.messages(session.id).length, 6);
-  const allowance = app.store.ledger().find(entry => entry.note.startsWith('Context compaction'));
+  assert.equal(app.store.messages.of(session.id).length, 6);
+  const allowance = app.store.spending.ledger().find(entry => entry.note.startsWith('Context compaction'));
   assert.equal(allowance.estimated, 1);
   assert.ok(allowance.cost > 0);
   assert.match(allowance.note, /estimated from the tokens received/);
-  assert.equal(app.store.compaction(session.id), null);
+  assert.equal(app.store.messages.compaction(session.id), null);
 });
 
 test('summaries can use a cheaper model that is billed at its own price', async t => {
@@ -134,7 +134,7 @@ test('summaries can use a cheaper model that is billed at its own price', async 
   assert.equal((await app.request(`/api/sessions/${session.id}/compact`, {})).status, 200);
   assert.equal(bodies[0].model, defaultModel);
   assert.equal(bodies.at(-1).model, 'claude-haiku-5-5');
-  const row = app.store.ledger()[0];
+  const row = app.store.spending.ledger()[0];
   assert.equal(row.model, 'claude-haiku-5-5');
   assert.ok(Math.abs(row.cost - calculateCost({ input_tokens: 100, output_tokens: 20 }, prices['claude-haiku-5-5'])) < 1e-12);
   await app.request('/api/settings', { summaryModel: 'unpriced-model' });
@@ -146,8 +146,8 @@ test('summaries can use a cheaper model that is billed at its own price', async 
 test('compaction needs the price of the summary model, not of the conversation model', async t => {
   const app = await appFixture(t);
   const session = await app.create();
-  app.store.addMessage(session.id, 'user', [{ type: 'text', text: 'Only turn' }]);
-  app.store.addMessage(session.id, 'assistant', [{ type: 'text', text: 'Reply' }]);
+  app.store.messages.add(session.id, 'user', [{ type: 'text', text: 'Only turn' }]);
+  app.store.messages.add(session.id, 'assistant', [{ type: 'text', text: 'Reply' }]);
   await app.request(`/api/sessions/${session.id}`, { model: 'future-model' }, { method: 'PATCH' });
   assert.equal((await app.request('/api/settings', { summaryModel: 'claude-haiku-5-5' })).status, 200);
   // Pricing was accepted. The only thing left to say is that there is nothing to summarize yet.

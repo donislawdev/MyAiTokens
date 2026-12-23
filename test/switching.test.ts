@@ -16,8 +16,8 @@ test('what one provider wrote for itself stays out of a request to another, and 
   const root = await fixture(t);
   const store = openStore(root);
   beforeCleanup(root, () => store.close());
-  const session = store.createSession('chat');
-  const add = (role: string, content: any[], ctx = '') => store.addMessage(session.id, role as any, content as any, undefined, ctx);
+  const session = store.conversations.create('chat');
+  const add = (role: string, content: any[], ctx = '') => store.messages.add(session.id, role as any, content as any, undefined, ctx);
   add('user', [text('Hello')]);
   add('assistant', [{ type: 'thinking', thinking: 'Old.', signature: 'old' }, text('From before the writer was saved.')]);
   add('user', [text('Look it up')]);
@@ -48,7 +48,7 @@ test('what one provider wrote for itself stays out of a request to another, and 
   assert.deepEqual(elsewhere[3].slice(-2), [text('Found.'), { type: 'tool_use', id: 'c', name: 'list_files', input: {} }]);
   // Back at the provider that wrote it, everything is as it was, and only the first answer is foreign.
   const back = history(openai, 'openai:gpt-6.2-sol');
-  assert.deepEqual(back[3], store.messages(session.id)[3].content);
+  assert.deepEqual(back[3], store.messages.of(session.id)[3].content);
   assert.deepEqual(back[1], [text('From before the writer was saved.')]);
 });
 

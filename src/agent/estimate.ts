@@ -51,7 +51,7 @@ export async function estimateTurn({ store, session, models, content, signal }: 
     content
   );
   const context =
-    store.context(session.id) ??
+    store.conversations.context(session.id) ??
     (await startingContext(session, settings, session.mode === 'code' ? new FolderSet(session.repo, session.folders) : null, () => {}));
   checkThinking(settings, model);
   const request = (): ModelRequest => ({
@@ -73,7 +73,7 @@ export async function estimateTurn({ store, session, models, content, signal }: 
   const inputTokens = counted.tokens;
   const cacheMode = settings.cacheMode || 'off';
   // The size of the last request tells how much of the prompt the cache can still hold. It lasts five minutes (or an hour) after its last use.
-  const lastInput = store.lastInputTokens(session.id, store.compaction(session.id)?.created || '') || 0;
+  const lastInput = store.spending.lastInputTokens(session.id, store.messages.compaction(session.id)?.created || '') || 0;
   return {
     model: settings.model,
     inputTokens,
@@ -83,7 +83,7 @@ export async function estimateTurn({ store, session, models, content, signal }: 
     cacheMode,
     ...inputCosts(inputTokens, Math.min(lastInput, inputTokens), cacheMode, price),
     outputPer1k: (price.high || price).output / 1000,
-    sessionSpent: store.spentBy(session.id),
+    sessionSpent: store.spending.by(session.id),
     sessionLimit: settings.sessionLimit || 0
   };
 }

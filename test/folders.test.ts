@@ -119,7 +119,7 @@ test('Claude reads an added folder, changes it only when allowed, and a change t
   );
   await turn(app, session, { text: 'Change it' });
   assert.equal(await fs.readFile(path.join(shared, 'lib.js'), 'utf8'), 'export const x = 2;\n');
-  const edit = app.store.actions(session.id).find(action => action.kind === 'file');
+  const edit = app.store.actions.of(session.id).find(action => action.kind === 'file');
   assert.equal(edit.payload.folder, name);
   assert.equal(edit.payload.repo, shared);
   assert.equal(edit.result, `Saved @${name}/lib.js`);
@@ -150,6 +150,6 @@ test('Claude can ask for another folder, and gets it only when the user agrees',
   assert.match(denied.text, /denied/);
   assert.match(granted.text, new RegExp(`available as @${name} \\(read only\\)`));
   assert.match(read.text, /hello/);
-  assert.deepEqual(app.store.session(session.id).folders, [{ name, path: wanted, write: false }]);
+  assert.deepEqual(app.store.conversations.get(session.id).folders, [{ name, path: wanted, write: false }]);
   assert.ok(tools.some(tool => tool.name === 'request_folder_access'));
 });

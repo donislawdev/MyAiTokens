@@ -74,7 +74,7 @@ export class Recovery {
       this.stage = 1;
       if (dropEarlierThinking(history)) {
         const kept = new Set(this.reasoningIds());
-        store.markReasoningStale(before.filter(id => !kept.has(id)));
+        store.messages.markReasoningStale(before.filter(id => !kept.has(id)));
         emit('notice', {
           text: 'Earlier reasoning could not be reused (it was created before a summary, a removed attachment, or with another model or tool list), so it was left out of this request. Your messages are unchanged.'
         });
@@ -90,7 +90,7 @@ export class Recovery {
     }
     this.stage = 3;
     if (!dropAllThinking(history)) return false;
-    store.markReasoningStale(before);
+    store.messages.markReasoningStale(before);
     emit('notice', {
       text: 'The reasoning of this step could not be reused either (the tool list changed since it was written), so it was left out too. Your messages are unchanged.'
     });

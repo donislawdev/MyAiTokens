@@ -63,8 +63,8 @@ test('agent sends the thinking level to counting and generation and replays sign
     assert.equal(body.thinking, 'high');
   }
   assert.deepEqual(generated[1].messages[1].content[0], thought);
-  assert.equal(app.store.ledger()[0].tokens.output_tokens_details.thinking_tokens, 12);
-  assert.equal(app.store.spent(), 0.0008);
+  assert.equal(app.store.spending.ledger()[0].tokens.output_tokens_details.thinking_tokens, 12);
+  assert.equal(app.store.spending.total(), 0.0008);
 });
 
 test('thinking effort can change while the signed conversation prefix stays unchanged', async t => {
@@ -129,8 +129,8 @@ test('thinking-only output gives an actionable limit notice and remains billed a
   const session = await app.create();
   const events = await collectEvents(await app.request(`/api/sessions/${session.id}/run`, { text: 'A complex problem' }));
   assert.match(events.find(event => event.type === 'notice')!.data.text, /before Claude produced an answer/);
-  assert.equal(app.store.ledger()[0].tokens.output_tokens, 4096);
-  assert.equal(app.store.ledger()[0].estimated, 0);
+  assert.equal(app.store.spending.ledger()[0].tokens.output_tokens, 4096);
+  assert.equal(app.store.spending.ledger()[0].estimated, 0);
 });
 
 test('the output limit never exceeds what the model allows', async t => {
