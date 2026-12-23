@@ -138,10 +138,11 @@ function showOutput({ id, command }: ProcessView) {
     )
   });
 }
-const endOf = ({ code, left }: ProcessView) =>
-  left
-    ? h('span', { class: 'fine warn', 'data-tip': t('activity.processLeftNote') }, t('activity.processLeft'))
-    : h('span', { class: 'fine' }, code === null ? t('activity.processStopped') : t('activity.processEnded', { code: String(code) }));
+function endOf({ code, left }: ProcessView) {
+  if (left) return h('span', { class: 'fine warn', 'data-tip': t('activity.processLeftNote') }, t('activity.processLeft'));
+  // Without a code it did not end by itself.
+  return h('span', { class: 'fine' }, code === null ? t('activity.processStopped') : t('activity.processEnded', { code: String(code) }));
+}
 const processRow = (item: ProcessView): Entry => ({
   key: item.id,
   stamp: `${item.running} ${item.code} ${item.left}`,
