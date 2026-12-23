@@ -15,7 +15,7 @@ export interface Route { method: string; path: RegExp; handle: (call: Call) => u
 
 // `:id` in a pattern stands for an id made by this app (letters a-f, digits, and dashes) and becomes the next entry of `params`.
 export const route = (method: string, pattern: string, handle: Route['handle']): Route =>
-  ({ method, path: new RegExp(`^${pattern.replace(/[.]/g, '\\.').replace(/:id/g, '([a-f0-9-]+)')}$`), handle });
+  ({ method, path: new RegExp(`^${pattern.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&').replace(/:id/g, '([a-f0-9-]+)')}$`), handle });
 
 async function jsonBody(request: IncomingMessage, limit: number): Promise<JsonObject> {
   if (!request.headers['content-type']?.startsWith('application/json')) throw fail('Use application/json.', 415);
