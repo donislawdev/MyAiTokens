@@ -17,6 +17,7 @@ The first public version.
   over a limit is not sent.
 - When a limit stops a request, the app offers a shorter answer or a less expensive model that fits, and one
   click sends it. A task that failed can be sent again without losing anything.
+- When a model declines a request, one click asks another model. Everything that was done so far stays.
 - See what the same work would have cost with other models, for one conversation and for the last 30 days.
 - A record of spending by day, by model and by request, with a download as CSV, and a forecast: what this
   month will have cost, and how long the budget lasts.

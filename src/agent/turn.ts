@@ -128,7 +128,7 @@ class Turn {
     const { store, session, history, emit, provider: { assistant } } = this.context, outcome = readOutcome(result, assistant), { calls, dropped, problem, advice } = outcome;
     // What was already on the screen gives way to a message that says what happened. A notice would be gone after a reload.
     if (outcome.state === 'discarded') {
-      emit('message', store.addMessage(session.id, 'assistant', [{ type: 'text', text: `[${problem} ${advice}${result.cost === 0 ? ' This request was not charged.' : ''}]` }], undefined, declinedContext(writtenFor)));
+      emit('message', store.addMessage(session.id, 'assistant', [{ type: 'text', text: `[${problem} ${advice}${result.cost === 0 ? ' This request was not charged.' : ''}]` }], undefined, declinedContext(writtenFor, !outcome.switchHelps)));
       return false;
     }
     const content = noteDropped(outcome.content, dropped, assistant);

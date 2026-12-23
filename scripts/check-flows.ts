@@ -111,6 +111,19 @@ test('when a limit stops a message, one click sends it in a way that fits', asyn
   assert.deepEqual(page.errors, []);
 });
 
+test('after a refusal, one click asks another model and keeps everything', async () => {
+  const page = await person();
+  await send(page, 'Please refuse late this time');
+  await page.waitFor('declined this request');
+  await page.click('Ask Claude Sonnet 5.5');
+  await page.waitFor('Here is a short answer', 12000);
+  assert.equal(await page.run(() => document.querySelectorAll('.message.mine').length), 1, 'the message is there once');
+  // The refusal stays where it was, without its buttons, and the conversation goes on with the model that answered.
+  assert.ok(await page.sees('declined this request')); assert.ok(!await page.sees('Ask Claude'));
+  assert.ok(await page.run(() => !!document.querySelector('.composer-options')?.textContent?.includes('Claude Sonnet 5.5')));
+  assert.deepEqual(page.errors, []);
+});
+
 test('a conversation opens at its end, whatever the size of the window', async () => {
   for (const [width, height] of [[1440, 900], [390, 844], [1000, 500]]) {
     const page = await person();

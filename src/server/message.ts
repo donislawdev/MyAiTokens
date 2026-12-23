@@ -4,6 +4,7 @@ import { allowedPath } from '../project/paths.ts';
 import { FolderSet } from '../project/folders.ts';
 import { cutOffMessage, isCutOff, mediaLimits, mediaProblem, sniffMedia } from '../media.ts';
 import { locate, turnStarts } from '../conversation/context.ts';
+import { isDeclined } from '../conversation/thinking.ts';
 import type { Store } from '../data/store.ts';
 import type { AttachmentBlock, ContentBlock, ModelInfo, Session, StoredMessage, TextBlock } from '../types.ts';
 import { isObject, isText, type JsonObject } from '../values.ts';
@@ -14,7 +15,7 @@ export const messageLimit = 400000;
 interface MediaFile { name: string; type: string; bytes: Buffer; pdf: boolean }
 interface Message { text: string; content: TextBlock[]; kept: AttachmentBlock[]; media: MediaFile[] }
 // `retry` runs the turn that starts at `from` again; `edit` replaces the message `from` and everything after it.
-// `resume` sends what is already there: the last request was refused by a limit or failed, so it has no answer yet.
+// `resume` sends what is already there: the last request was stopped by a limit, failed, or was declined, so it has no answer yet.
 export type NextMessage = { kind: 'resume' } | { kind: 'retry'; from: string } | { kind: 'edit'; from: string; message: Message } | { kind: 'new'; message: Message };
 
 function mediaFile(name: string, data: string, model: ModelInfo): MediaFile {
@@ -64,7 +65,7 @@ export function readMessage(store: Store, session: Session, input: JsonObject, m
   const editFrom = isText(input.editFrom) && input.editFrom ? input.editFrom : null;
   if ([input.retry === true, input.resume === true, !!editFrom].filter(Boolean).length > 1) throw fail('Choose one of retry, resume, and edit.');
   if (input.resume === true) {
-    if (history.at(-1)?.role !== 'user') throw fail('Every message already has an answer.', 409);
+    if (history.findLast(message => !isDeclined(message))?.role !== 'user') throw fail('Every message already has an answer.', 409);
     return { kind: 'resume' };
   }
   if (input.retry === true) {

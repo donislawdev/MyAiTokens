@@ -15,6 +15,8 @@ export interface Outcome {
   text: string;
   // What is wrong with the answer, and what the user can do about it in a conversation. Both are empty for a complete one.
   problem: string; advice: string;
+  // Whether another model is likely to do better.
+  switchHelps: boolean;
 }
 
 const about = (problem: string, advice: string) => ({ problem, advice });
@@ -25,8 +27,8 @@ function explain({ stop_reason, refusal }: MessageResult, assistant: string, tex
     case 'refusal': return { state: 'discarded', ...about(
       `${assistant} declined this request${refusal?.explanation ? `. The reason given: ${refusal.explanation}` : ' and gave no reason.'}`,
       refusal?.rephrase ? 'This usually happens when a message asks for the model\'s own reasoning. Edit your message to ask for a short explanation instead.'
-        : 'The same model usually declines the same conversation again. Choose another model and press Retry, or edit your message.') };
-    case 'invalid': return { state: 'discarded', ...about(`${assistant}'s answer did not have the required form, so it was discarded and nothing was run.`, 'Press Retry to ask again.') };
+        : 'The same model usually declines the same conversation again. Ask another model, or edit your message.') };
+    case 'invalid': return { state: 'discarded', ...about(`${assistant}'s answer did not have the required form, so it was discarded and nothing was run.`, 'Press Try again.') };
     case 'context_full': return { state: 'cut', ...about(`The conversation has filled the model's context window, so the answer is cut off${lost ? ' and its tool calls were not run' : ''}.`,
       'Press Compact to summarize the older messages, or continue in a new conversation.') };
     case 'max_tokens': return { state: 'cut', ...(
@@ -46,6 +48,6 @@ export function readOutcome(result: MessageResult, assistant: string): Outcome {
   const content = runs ? result.content : result.content.filter(block => block.type !== 'tool_use');
   const dropped = runs ? discarded : [...found.map(call => call.name), ...discarded];
   const text = content.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n').trim();
-  const { state, problem, advice } = explain(result, assistant, text, dropped);
-  return state === 'discarded' ? { state, content: [], calls: [], dropped, text: '', problem, advice } : { state, content, calls: runs ? found : [], dropped, text, problem, advice };
+  const { state, problem, advice } = explain(result, assistant, text, dropped), switchHelps = stop_reason === 'refusal' && !result.refusal?.rephrase;
+  return state === 'discarded' ? { state, content: [], calls: [], dropped, text: '', problem, advice, switchHelps } : { state, content, calls: runs ? found : [], dropped, text, problem, advice, switchHelps };
 }

@@ -1,5 +1,5 @@
 // The conversation: what was said, what was done, and what is happening right now.
-import { edit, fork, newConversation, retry, stop } from '../actions/conversations.ts';
+import { edit, fork, newConversation, resume, retry, stop } from '../actions/conversations.ts';
 import { undo } from '../actions/project.ts';
 import { drawOn } from '../core/changes.ts';
 import { composer, write } from '../core/composer.ts';
@@ -7,8 +7,9 @@ import { h, icon, show, type Entry } from '../core/dom.ts';
 import { busy, company, live, mode, modelName, openId, page, project } from '../core/page.ts';
 import { diffLines } from '../logic/diff.ts';
 import { silence, type Live } from '../logic/runs.ts';
+import { afterRefusal } from '../logic/models.ts';
 import { stepText } from '../logic/steps.ts';
-import { changesByQuestion, conversationItems, currentPlan, lastQuestion, type FileAction, type Item, type PlanStep, type Work } from '../logic/turns.ts';
+import { changesByQuestion, conversationItems, currentPlan, isDeclined, lastQuestion, switchHelps, writtenBy, type FileAction, type Item, type PlanStep, type Work } from '../logic/turns.ts';
 import { fold, loading, note } from '../parts/bits.ts';
 import { button } from '../parts/button.ts';
 import { copy } from '../parts/code.ts';
@@ -20,6 +21,7 @@ import type { StoredMessage } from '../../src/types.ts';
 import { nameOf, showDetails } from './action-details.ts';
 import { decisions, writeOutputs } from './approval.ts';
 import { focusPrompt } from '../actions/conversations.ts';
+import { priceText } from './model-choice.ts';
 import { openProjectDialog } from './project-dialog.ts';
 import { openSettings } from './settings.ts';
 import { stoppedNote } from './stopped-note.ts';
@@ -70,14 +72,24 @@ function searchNotice({ id, content }: StoredMessage): HTMLElement | null {
   frame.src = `/api/sessions/${openId()}/search-notice/${id}`;
   return frame;
 }
+// A declined request has no answer yet, so it goes on from where it was and nothing that was done before is thrown away.
+function afterDeclined(message: StoredMessage): HTMLElement[] {
+  const other = switchHelps(message) ? afterRefusal(page.app, writtenBy(message)) : null;
+  return [
+    ...(other ? [button({ label: t('declined.ask', { model: other.name }), icon: 'model', kind: 'main', small: true, tip: t('declined.askHint', { price: priceText(other.id) }), onclick: () => resume({ model: other.id }) })] : []),
+    button({ label: t('message.tryAgain'), icon: 'retry', small: true, tip: t('message.tryAgainHint'), onclick: () => resume() })
+  ];
+}
 function answerEntry(item: Extract<Item, { type: 'answer' }>, last: boolean, idle: boolean): Entry {
   const { id, message, text, sources } = item, whole = !message.content.some(block => block.type === 'tool_use');
-  return { key: id, stamp: `${last} ${idle}`, draw: () => h('article', { class: 'message' }, prose(text),
+  const declined = isDeclined(message), open = declined && last && idle;
+  return { key: id, stamp: `${last} ${idle} ${open && JSON.stringify(page.app.models.map(model => model.id))}`, draw: () => h('article', { class: 'message' }, prose(text),
     sources.length ? fold(`sources-${id}`, [t('message.sources', { count: sources.length })], () => h('ul', { class: 'bullets' }, sources.map(({ url, title }) => h('li', null, outside(title, url)))), { open: sources.length <= 3 }) : null,
     searchNotice(message),
+    open ? h('div', { class: 'row wrap' }, afterDeclined(message)) : null,
     whole ? h('div', { class: 'message-tools' },
       button({ label: t('message.copyHint'), icon: 'copy', only: 'icon', kind: 'plain', small: true, onclick: () => copy(text) }),
-      idle && last ? button({ label: t('message.retry'), icon: 'retry', kind: 'plain', small: true, tip: t('message.retryHint'), onclick: retry }) : null,
+      idle && last && !declined ? button({ label: t('message.retry'), icon: 'retry', kind: 'plain', small: true, tip: t('message.retryHint'), onclick: retry }) : null,
       idle ? button({ label: t('message.fork'), icon: 'fork', kind: 'plain', small: true, tip: t('message.forkHint'), onclick: () => fork(message) }) : null) : null) };
 }
 function workNode(part: Work, running: boolean): HTMLElement {

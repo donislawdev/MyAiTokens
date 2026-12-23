@@ -58,8 +58,9 @@ export interface MessageResult { content: ContentBlock[]; usage: Usage; stop_rea
 // `known`: false when nobody has said yet how this model can think. `default`: what 'auto' means for it. `minimumOutput`: its older
 // way of thinking takes a share of the output limit, so the limit has to be larger than this.
 export interface ThinkingSupport { known: boolean; levels: ThinkingLevel[]; default?: Exclude<ThinkingLevel, 'auto'>; minimumOutput?: number }
+// `afterRefusal`: the models that its provider names to answer what this one declined, the best one first. Absent when it names none.
 // `imageTypes`: the only kinds of images the model accepts, when it does not take all that this app can attach.
-export interface ModelInfo { id: string; name: string; maxInput?: number; maxOutput?: number; images?: boolean; imageTypes?: readonly string[]; pdf?: boolean; thinking: ThinkingSupport }
+export interface ModelInfo { id: string; name: string; maxInput?: number; maxOutput?: number; images?: boolean; imageTypes?: readonly string[]; pdf?: boolean; thinking: ThinkingSupport; afterRefusal?: readonly string[] }
 export interface Auth { key: string; workspace: string }
 // The place of the system where saved keys are: the account protection of Windows, the Keychain, or the keyring of a Linux desktop.
 export type SafeKind = 'windows' | 'macos' | 'linux';

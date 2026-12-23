@@ -50,7 +50,7 @@ function cleanBlock(block: unknown, role: Role, number: number): ContentBlock {
 // Which model wrote an answer decides what of it can be sent to which provider (see replay.ts), so it is kept when it has the right form
 // (see reasoningContext). Only an answer that is nothing but text can be one that a model declined to give: it is not sent to a model.
 function cleanWriter(ctx: unknown, role: Role, content: ContentBlock[]): string {
-  const [, model, declined] = role === 'assistant' && isText(ctx) && /^([^|]{1,200})\|[\w,-]{0,4000}(\|declined)?$/.exec(ctx) || [];
+  const [, model, declined] = role === 'assistant' && isText(ctx) && /^([^|]{1,200})\|[\w,-]{0,4000}((?:\|stay)?\|declined)?$/.exec(ctx) || [];
   return isText(ctx) && isModelName(model) && (!declined || content.every(block => block.type === 'text')) ? ctx : '';
 }
 

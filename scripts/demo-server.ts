@@ -6,6 +6,7 @@
 //
 // What you type decides what the simulated model does:
 //   "refuse"  a safety refusal before any output        "refuse late"  a refusal in the middle of an answer with a tool call
+//             (from the first model that is asked, so any other one answers)
 //   "file"    proposes a new file (Code)                "command"      proposes a command (Code)
 //   "ask"     asks you a question (Code)                "slow"         thinks for about twenty seconds
 //   "unsafe"  writes HTML that must stay text
@@ -52,13 +53,17 @@ const models = anthropic.modelIds.map(id => ({ id, display_name: anthropic.descr
   ...(/-5-6$|fable-5/.test(id) ? { capabilities: { thinking: { supported: true, types: { adaptive: { supported: true }, enabled: { supported: false }, disabled: { supported: false } } }, effort: { supported: true, ...levels } } } : {}) }));
 
 // The parts of one simulated answer, as the API would stream them.
+const declinedBy = new Map<string, string>();
 function script(body): { think: number; note?: string; blocks: any[]; stop: StopReason } {
-  const last = body.messages.at(-1).content;
+  const { model } = body, last = body.messages.at(-1).content;
   const asked = last.filter(block => block.type === 'text').map(block => block.text).join(' ').toLowerCase();
   const tool = (name, input) => ({ type: 'tool_use', id: `toolu_${Date.now()}`, name, input });
   if (last.some(block => block.type === 'tool_result')) return { think: 180, blocks: [{ type: 'text', text: 'Done. The result is above.\n\n- The change is **small** and easy to undo.\n- Nothing else was touched.' }], stop: 'end_turn' };
-  if (/refuse late/.test(asked)) return { think: 60, blocks: [{ type: 'text', text: 'Let me start with the first step.' }, tool('create_file', { path: 'never-written.txt', content: 'x' })], stop: 'refusal' };
-  if (/refuse/.test(asked)) return { think: 0, blocks: [], stop: 'refusal' };
+  // The first model that is asked declines, and any other one answers.
+  if (/refuse/.test(asked) && !declinedBy.has(asked)) declinedBy.set(asked, model);
+  const declines = declinedBy.get(asked) === model;
+  if (declines && /refuse late/.test(asked)) return { think: 60, blocks: [{ type: 'text', text: 'Let me start with the first step.' }, tool('create_file', { path: 'never-written.txt', content: 'x' })], stop: 'refusal' };
+  if (declines) return { think: 0, blocks: [], stop: 'refusal' };
   if (/\bfile\b/.test(asked)) return { think: 240, note: 'I will add a small helper next to the forecast module.', blocks: [tool('create_file', { path: 'src/units.js', content: 'export const toFahrenheit = celsius => celsius * 9 / 5 + 32;\n' })], stop: 'tool_use' };
   if (/\bcommand\b/.test(asked)) return { think: 120, blocks: [tool('run_command', { executable: 'node', args: ['--test'], reason: 'Run the tests of the project.' })], stop: 'tool_use' };
   if (/\bask\b/.test(asked)) return { think: 120, blocks: [tool('ask_user', { question: 'Which unit should be the default?', options: ['Celsius', 'Fahrenheit', 'Decide by locale'] })], stop: 'tool_use' };

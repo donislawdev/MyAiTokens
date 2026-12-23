@@ -11,14 +11,14 @@ import { usageCsv } from '../src/costs/stats.ts';
 import { defaults } from '../src/data/default-settings.ts';
 import { mediaLimits } from '../src/media.ts';
 import { allowedPath } from '../src/project/paths.ts';
-import { describeModel } from '../src/providers/registry.ts';
+import { describeModel, providers } from '../src/providers/registry.ts';
 import * as message from '../src/server/message.ts';
 import { validateSettings } from '../src/server/settings.ts';
 import type { Settings } from '../src/types.ts';
 import { loosely } from './support/app.ts';
 import { fuzz } from './support/random.ts';
 
-const { budgetUse, contextUse, modelGroups, modelInfo, priceOf, providerOf, thinkingOf } = loosely(models);
+const { afterRefusal, budgetUse, contextUse, modelGroups, modelInfo, priceOf, providerOf, thinkingOf } = loosely(models);
 const accepted = (change: Partial<Settings>) => { try { validateSettings(change as any, defaults); return true; } catch { return false; } };
 
 test('numbers are read the way people write them', () => {
@@ -91,6 +91,19 @@ test('a model is found with its provider, its price, and its levels of thinking'
   assert.deepEqual(listed({}), [['anthropic', ['claude-opus-5-6']]]);
   assert.deepEqual(listed({ also: 'openai:gone' }), [['anthropic', ['claude-opus-5-6']], ['openai', ['openai:gone']]], 'the model in use is always on the list');
   assert.deepEqual(listed({ all: true })[1], ['openai', ['openai:gpt-6-luna']]);
+});
+
+test('after a refusal only a model that the same key can use is offered, the one its provider names or one that costs no more', () => {
+  const rate = (input: number, output: number) => ({ input, output }), model = (id: string, more = {}) => ({ id, name: id, thinking: { known: true, levels: ['auto'] }, ...more });
+  const catalogue = [model('one', { afterRefusal: ['two', 'three'] }), model('two'), model('three'), model('b:big'), model('b:pro'), model('b:small'), model('b:free'), model('c:only')];
+  const prices = { one: rate(1, 1), two: rate(9, 9), three: rate(1, 1), 'b:big': rate(4, 20), 'b:pro': rate(30, 180), 'b:small': rate(1, 5), 'c:only': rate(1, 1) };
+  const offered = (id: string, usable = catalogue.map(item => item.id)) => afterRefusal({ catalogue, prices, settings: {}, models: catalogue.filter(item => usable.includes(item.id)), providers: ['a', 'b', 'c'].map(name => ({ id: name, configured: true })) }, id)?.id ?? null;
+  assert.deepEqual([offered('one'), offered('one', ['one', 'three', 'b:big']), offered('one', ['one', 'b:big'])], ['two', 'three', null]);
+  assert.deepEqual([offered('b:big'), offered('b:small'), offered('b:pro'), offered('c:only'), offered('b:unknown')], ['b:small', null, 'b:big', null, null]);
+  // Every name in the bundled lists is a model that this app knows.
+  const named = providers.flatMap(provider => provider.modelIds.flatMap(id => (provider.describe(id).afterRefusal ?? []).map(other => [provider, id, other] as const)));
+  assert.ok(named.length > 10);
+  for (const [provider, id, other] of named) assert.ok(provider.modelIds.includes(other) && other !== id, `${id} names ${other}`);
 });
 
 test('the bars for the context and the budget warn in time', () => {

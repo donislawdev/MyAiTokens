@@ -6,7 +6,9 @@ import path from 'node:path';
 import test from 'node:test';
 import { sharedMessages } from '../src/conversation/context.ts';
 import { readOutcome, type Outcome } from '../src/conversation/outcome.ts';
+import { isDeclined } from '../src/conversation/thinking.ts';
 import { messageBody } from '../src/providers/anthropic/request.ts';
+import { switchHelps } from '../public/logic/turns.ts';
 import type { ContentBlock, MessageResult, StopReason } from '../src/types.ts';
 import { appFixture, defaultModel, textResponse, toolResponse, turn, usage } from './support/app.ts';
 import { fuzz, type Random } from './support/random.ts';
@@ -71,7 +73,7 @@ test('a refusal after a complete tool call writes no file, stays visible, and is
   assert.equal(await exists(file), false); assert.equal(app.store.actions(session.id).length, 0); assert.equal(app.requests(), 1);
   // What the user finds in the conversation, also after a reload: the reason, and what to do.
   const [, note] = app.store.messages(session.id);
-  assert.match(note.content[0].text, /^\[Claude declined this request\. The reason given: It could enable harm\. .*Choose another model and press Retry, or edit your message\.\]$/);
+  assert.match(note.content[0].text, /^\[Claude declined this request\. The reason given: It could enable harm\. .*Ask another model, or edit your message\.\]$/);
   assert.ok(!JSON.stringify(app.store.messages(session.id)).includes('Writing it now'));
   // It was billed, and the ledger says for what.
   const [row] = app.store.ledger(session.id);
@@ -139,6 +141,39 @@ test('an explorer that has read a lot is told to write its report', async t => {
   const asked = app.bodies.filter(body => body.model !== defaultModel).map(body => JSON.stringify(body.messages.at(-1)).includes('This is your last step'));
   assert.deepEqual(asked, [false, false, false, true]);
   assert.match(app.bodies.at(-1).messages.at(-1).content[0].content, /used all its steps before finishing; this report may be incomplete/);
+});
+
+test('after a refusal another model goes on with the same messages, and the work that was done stays', async t => {
+  const app = await appFixture(t), session = await app.create('code'), file = path.join(app.root, 'new.txt');
+  await app.request('/api/settings', { autoApprove: 'edits' });
+  // Nothing to go on with as long as every message has an answer.
+  await turn(app, session, { text: 'Hello' });
+  assert.equal((await app.request(`/api/sessions/${session.id}/run`, { resume: true })).status, 409);
+  app.queue.push({ content: [call('w1')], usage, stop_reason: 'tool_use' }, refused([]));
+  await turn(app, session, { text: 'Write the file, then go on' });
+  assert.equal(await fs.readFile(file, 'utf8'), 'x');
+  const before = app.store.messages(session.id);
+  assert.match(before.at(-1).ctx, /^claude-[\w-]+\|[\w,-]*\|declined$/);
+
+  await app.request(`/api/sessions/${session.id}`, { model: 'claude-sonnet-5-5' }, { method: 'PATCH' });
+  await turn(app, session, { resume: true });
+  const request = app.bodies.at(-1);
+  assert.equal(request.model, 'claude-sonnet-5-5');
+  assert.deepEqual(request.messages.slice(-2).map(message => message.content.at(-1).type), ['tool_use', 'tool_result']);
+  assert.ok(!JSON.stringify(request.messages).includes('declined'));
+  const after = app.store.messages(session.id);
+  assert.deepEqual(after.slice(0, before.length), before); assert.equal(after.length, before.length + 1); assert.equal(after.at(-1).content[0].text, 'Answer.');
+});
+
+test('another model is offered only where it helps', async t => {
+  const app = await appFixture(t), session = await app.create();
+  for (const [answer, ending] of [[{ ...refused([]), refusal: { rephrase: true } }, '|stay|declined'], [{ content: [text('{')], usage, stop_reason: 'invalid' }, '|stay|declined'], [refused([]), '|declined']] as const) {
+    app.queue.push(answer);
+    await turn(app, session, { text: 'Hello' });
+    const { ctx } = app.store.messages(session.id).at(-1);
+    assert.ok(ctx.endsWith(ending)); assert.equal(ctx.includes('stay'), ending.includes('stay'));
+    assert.equal(isDeclined({ ctx }), true); assert.equal(switchHelps({ ctx }), !ending.includes('stay'));
+  }
 });
 
 test('a summary that was declined or cut off replaces nothing', async t => {

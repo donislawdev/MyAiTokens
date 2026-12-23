@@ -163,6 +163,8 @@ export const en = {
   'message.editHint': 'Change this message and send it again. The answers after it are replaced.',
   'message.retry': 'Retry',
   'message.retryHint': 'Throw away the last answer and ask again. This is a new paid request.',
+  'declined.ask': 'Ask {model}',
+  'declined.askHint': 'Sends the same messages to this model ({price} for a million tokens). Everything done so far stays, and the conversation uses this model from now on.',
   'message.tryAgain': 'Try again',
   'message.tryAgainHint': 'Send your message again. Everything in this conversation stays. This is a new paid request.',
   'message.unanswered': 'This message has no answer yet, because the task ended too early.',

@@ -33,6 +33,16 @@ export function modelGroups(app: AppSummary, { also = '', all = false } = {}): M
   }).filter(({ models }) => models.length);
 }
 
+// Who could answer what this model declined: the first one its provider names, or else its first other model that costs no more. Only
+// one that can be used with the same key, so the conversation does not go to another company by itself.
+export function afterRefusal(app: AppSummary, model: string): ModelInfo | null {
+  const mine = providerOf(app, model), usable = modelGroups(app).find(({ provider }) => provider === mine)?.models ?? [], named = modelInfo(app, model).afterRefusal;
+  const can = (id: string) => usable.find(item => item.id === id), now = priceOf(app, model);
+  if (named) return named.map(can).find(item => !!item) ?? null;
+  const cheaper = ({ id }: ModelInfo) => { const price = priceOf(app, id); return id !== model && !!price && !!now && price.output <= now.output && price.input <= now.input; };
+  return app.catalogue.filter(cheaper).map(({ id }) => can(id)).find(item => !!item) ?? null;
+}
+
 export interface Thinking { levels: ThinkingLevel[]; level: ThinkingLevel; usual?: ThinkingLevel; budget: boolean; known: boolean; canStop: boolean }
 // The level in use and the ones to choose from. A level that this model does not have counts as 'auto', as the server does it too.
 export function thinkingOf(app: Pick<AppSummary, 'catalogue'>, model: string, chosen: ThinkingLevel): Thinking {

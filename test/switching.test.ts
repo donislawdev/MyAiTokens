@@ -68,7 +68,7 @@ test('an imported file cannot bring data in the form of an API, or pretend that 
   const data = (ctx: unknown, content: object[] = [{ ...text('Hi.'), ...native('openai', 'smuggled') }]) => ({ session: { mode: 'chat', title: 'x' }, messages: [{ role: 'user', content: [text('Hello')], ctx: 'openai:gpt-6.2-sol|' }, { role: 'assistant', content, ctx }] });
   const [asked, answered] = validateImport(data('openai:gpt-6.2-sol|read_file,web_search')).messages;
   assert.deepEqual(answered.content, [text('Hi.')]); assert.equal(answered.ctx, 'openai:gpt-6.2-sol|read_file,web_search'); assert.equal(asked.ctx, '');
-  for (const ctx of ['claude-sonnet-5-6||declined', 'claude-sonnet-5-6|stale']) assert.equal(validateImport(data(ctx)).messages[1].ctx, ctx);
+  for (const ctx of ['claude-sonnet-5-6||declined', 'claude-sonnet-5-6|read_file|stay|declined', 'claude-sonnet-5-6|stale']) assert.equal(validateImport(data(ctx)).messages[1].ctx, ctx);
   for (const ctx of ['nobody:model|', 'claude-sonnet-5-6', 'claude-sonnet-5-6|a b|', 5, null, `claude-sonnet-5-6|${'a'.repeat(5000)}`]) assert.equal(validateImport(data(ctx)).messages[1].ctx, '', String(ctx));
 });
 
