@@ -35,7 +35,7 @@ export function follow(live: Live, { type, data }: AnyRunEvent, now = Date.now()
   else if (type === 'usage') { live.turnCost += data.cost || 0; live.cacheRead += data.tokens?.cache_read_input_tokens || 0; live.progress = null; if (data.estimated) live.estimated = true; }
   else if (type === 'action') { if (data.status === 'pending') live.waiting.add(data.id); else live.waiting.delete(data.id); }
   else if (type === 'notice') live.notices.push({ text: data.text, error: false });
-  else if (type === 'error') live.notices.push({ text: data.message, error: true });
+  else if (type === 'error') live.notices.push({ text: data.message, error: true, ...(data.ways ? { ways: data.ways } : {}) });
 }
 
 // Something worth saying while nothing seems to happen. 'lost': nothing at all has arrived for a while, not even a sign of life.

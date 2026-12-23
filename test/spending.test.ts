@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { en } from '../public/texts/en.ts';
 import { guardMessage } from '../src/costs/budget.ts';
-import { bundledPrices, reserveFor } from '../src/costs/pricing.ts';
+import { bundledPrices, getPrice, reserveFor } from '../src/costs/pricing.ts';
+import { waysOut } from '../src/costs/ways-out.ts';
+import { outputLimit } from '../src/conversation/thinking.ts';
 import { defaults } from '../src/data/default-settings.ts';
 import { ProviderError } from '../src/providers/errors.ts';
-import { appFixture, collectEvents, readEvents, textResponse, turn } from './support/app.ts';
+import { describeModel, modelName, providerOf, providers } from '../src/providers/registry.ts';
+import { appFixture, collectEvents, defaultModel, listed, readEvents, textResponse, toolResponse, turn } from './support/app.ts';
 import { gate, until } from './support/helpers.ts';
 import { fuzz } from './support/random.ts';
 
@@ -171,3 +174,50 @@ test('a new installation can use every known model, also when the conversation i
     assert.equal(guardMessage({ spent: () => 0, spentBy: () => 0, spentSince: () => 0 }, defaults, reserveFor({ model, maxTokens, cache: '5m' }, { tokens }, price)), null, model);
   }
 });
+
+test('after a limit stopped a request, what is offered fits, and it is sent without losing anything', async t => {
+  const app = await appFixture(t, { modelList: [defaultModel, 'claude-haiku-5-5'].map(id => listed(id, { maxInput: 200000, maxOutput: 64000 })) }), session = await app.create();
+  await app.request('/api/settings', { maxTokens: 32000, turnLimit: 0.1 });
+  const stopped = await turn(app, session, { text: 'Hello' }), { message, ways } = stopped.find(event => event.type === 'error')!.data;
+  assert.match(message, /the money for one turn/); assert.equal(app.bodies.length, 0);
+  const [shorter, cheaper] = ways;
+  assert.ok(shorter.maxTokens >= 4000 && shorter.maxTokens < 32000 && shorter.cost <= 0.1, JSON.stringify(shorter));
+  assert.equal(cheaper.model, 'claude-haiku-5-5'); assert.ok(cheaper.cost <= 0.1);
+  // The page shows the same offers after a reload.
+  assert.deepEqual((await (await app.request(`/api/sessions/${session.id}`)).json()).lastRun.notices.at(-1).ways, ways);
+  // More than the settings allow is refused, so this is no way around a limit.
+  for (const maxTokens of [32001, 0, 1.5, '5000']) assert.equal((await app.request(`/api/sessions/${session.id}/run`, { resume: true, maxTokens })).status, 400, String(maxTokens));
+  const events = await turn(app, session, { resume: true, maxTokens: shorter.maxTokens });
+  assert.ok(!events.some(event => event.type === 'error')); assert.equal(app.bodies[0].maxTokens, shorter.maxTokens);
+  assert.deepEqual(app.store.messages(session.id).map((item: any) => item.role), ['user', 'assistant']);
+  // There is nothing left to send again.
+  assert.equal((await app.request(`/api/sessions/${session.id}/run`, { resume: true })).status, 409);
+  assert.equal((await app.request(`/api/sessions/${session.id}/run`, { resume: true, retry: true })).status, 400);
+});
+
+test('a turn that used up its money goes on from where it stopped', async t => {
+  let calls = 0;
+  const app = await appFixture(t, { message: async (body, auth, { usage: onUsage }) => {
+    const result = ++calls === 1 ? toolResponse('request_web_access', { reason: 'To look it up' }) : textResponse('Done.');
+    result.usage = { input_tokens: 100, output_tokens: 30000 }; onUsage(result.usage); return result;
+  } });
+  await app.request('/api/settings', { maxTokens: 32000, turnLimit: 0.4, webAccess: 'ask' });
+  const session = await app.create(), first = await turn(app, session, { text: 'Hello' }, () => false), { ways } = first.find(event => event.type === 'error')!.data;
+  assert.equal(calls, 1); assert.deepEqual(Object.keys(ways[0]), ['cost']); assert.equal(ways.length, 1);
+  const before = app.store.messages(session.id).length;
+  assert.ok(!(await turn(app, session, { resume: true })).some(event => event.type === 'error'));
+  assert.equal(calls, 2); assert.equal(app.store.messages(session.id).length, before + 1);
+});
+
+test('whatever is left, every offer costs no more than that and asks for less than before', () => fuzz(random => {
+  const models = providers.flatMap(provider => provider.modelIds.map(id => modelName(provider, id))), model = random.pick(models);
+  const settings = { maxTokens: random.between(128, 200000), priceOverrides: random.pick([{}, { [model]: { input: random.next() * 20, output: random.next() * 90 } }, { [model]: { input: 0, output: 0 } }]) };
+  const maxTokens = outputLimit(settings, describeModel(model)), counted = { tokens: random.between(0, 900000), estimated: random.pick([true, false]) }, cache = random.pick(['off', '5m', '1h'] as const), extra = random.pick([0, random.next()]), room = random.next() * random.pick([0, .01, 1, 20]);
+  const cost = (name: string, tokens: number) => reserveFor({ model: name, maxTokens: tokens, cache }, counted, getPrice(name, settings.priceOverrides)!, extra);
+  for (const way of waysOut({ request: { model, maxTokens, cache }, counted, settings, models: { describe: describeModel, siblings: () => [] }, allowance: () => extra }, room)) {
+    assert.ok(way.cost <= room, `${JSON.stringify(way)} does not fit into ${room}`);
+    assert.equal(way.cost, cost(way.model ?? model, way.maxTokens ?? (way.model ? outputLimit(settings, describeModel(way.model)) : maxTokens)));
+    if (way.maxTokens) assert.ok(way.maxTokens >= 4000 && way.maxTokens < maxTokens);
+    if (way.model) assert.ok(way.model !== model && providerOf(way.model).provider === providerOf(model).provider);
+  }
+}));

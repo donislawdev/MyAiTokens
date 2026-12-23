@@ -10,9 +10,9 @@ import { askInProject, isNarrow, openConversation, screens } from './screens.ts'
 
 const [browser, demo] = await Promise.all([openBrowser(), startDemo()]);
 after(async () => { await Promise.all([browser.close(), demo.stop()]); });
-async function person(): Promise<Page> {
+async function person({ address } = demo): Promise<Page> {
   const page = await browser.page();
-  await page.open(demo.address);
+  await page.open(address);
   return page;
 }
 
@@ -87,6 +87,20 @@ test('a wrong key is refused with a reason, a good one brings its models, and a 
   await page.click('Save changes'); await page.waitFor('of your $12.50 budget');
   // The refused key is an answer with an error status, which the browser writes down. Nothing else may be there.
   assert.deepEqual(page.errors.filter(error => !/api\/connection/.test(error)), []);
+});
+
+test('when a limit stops a message, one click sends it in a way that fits', async context => {
+  // A demo of its own, because a limit counts for every conversation.
+  const own = await startDemo();
+  context.after(() => own.stop());
+  const page = await person(own);
+  await page.run(async () => { const { csrf } = await fetch('/api/bootstrap').then(answer => answer.json()); await fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify({ turnLimit: 0.3 }) }); });
+  await send(page, 'What is a regular expression?');
+  await page.waitFor('Not sent: this request could cost up to'); await page.waitFor('Claude Haiku 5.5, up to');
+  await page.click('Shorter answer, up to');
+  await page.waitGone('Not sent:'); await until('the answer', () => page.run(() => !!document.querySelector('.message:not(.mine) .prose') && !document.querySelector('.live')), 12000);
+  assert.equal(await page.run(() => document.querySelectorAll('.message.mine').length), 1, 'the message is there once');
+  assert.deepEqual(page.errors, []);
 });
 
 test('a conversation opens at its end, whatever the size of the window', async () => {

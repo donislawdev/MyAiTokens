@@ -11,7 +11,7 @@ import { toast } from '../parts/toast.ts';
 import { money, t } from '../texts/index.ts';
 import { openProjectDialog } from '../views/project-dialog.ts';
 import { openSettings } from '../views/settings.ts';
-import type { Mode, Session, StoredMessage } from '../../src/types.ts';
+import type { Mode, Session, StoredMessage, WayOut } from '../../src/types.ts';
 
 // --- Which one is open. The address of the page names it, so a reload, a bookmark, and the Back button lead to it. ---
 const addressOf = (id: string | null) => id ? `#/${id}` : '#/';
@@ -104,16 +104,34 @@ async function start(again: boolean) {
       keepComposerFor(id); page.next.instructions = '';
       await loadConversation(id); go(id);
     }
-    begin(id, 'run');
     const files = attachments.map(file => file.kind === 'text' ? { name: file.name, text: file.text } : { name: file.name, data: file.dataUrl?.slice(file.dataUrl.indexOf(',') + 1) });
-    await post(`/api/sessions/${id}/run`, { detach: true, ...(again ? { retry: true } : { text: text.trim(), attachments: files, ...(replaced >= 0 ? { editFrom: editing } : {}) }) });
-    started(id);
+    await launch(id, again ? { retry: true } : { text: text.trim(), attachments: files, ...(replaced >= 0 ? { editFrom: editing } : {}) });
     if (!again) { if (openId() === id) clearComposer(); else forgetDraft(id); }
     await catchUpWith(id);
-  } catch (error) {
-    if (id && page.runs.get(id)?.sending) page.runs.delete(id); // It never started.
-    page.problems = [{ text: messageOf(error), error: true }];
-  } finally { page.sending = false; changed('run', 'open', 'app'); }
+  } catch (error) { neverStarted(id, error); }
+  finally { page.sending = false; changed('run', 'open', 'app'); }
+}
+async function launch(id: string, message: object) {
+  begin(id, 'run');
+  await post(`/api/sessions/${id}/run`, { detach: true, ...message });
+  started(id);
+}
+function neverStarted(id: string | null, error: unknown) {
+  if (id && page.runs.get(id)?.sending) page.runs.delete(id);
+  page.problems = [{ text: messageOf(error), error: true }];
+}
+// Sends the request that a limit stopped or that failed. Everything that the conversation already has stays, so there is nothing to ask.
+export async function resume({ model, maxTokens }: Pick<WayOut, 'model' | 'maxTokens'> = {}) {
+  const id = openId();
+  if (!id || busy()) return;
+  if (keyMissing()) { openSettings('providers'); return; }
+  page.sending = true; page.problems = []; changed('run', 'open');
+  try {
+    if (model) await change(id, { model });
+    await launch(id, { resume: true, maxTokens });
+    await catchUpWith(id);
+  } catch (error) { neverStarted(id, error); }
+  finally { page.sending = false; changed('run', 'open', 'app'); }
 }
 // Says what a retry or an edit throws away, when there is something to say.
 async function mayDiscard(index: number, keepFirst: boolean): Promise<boolean> {

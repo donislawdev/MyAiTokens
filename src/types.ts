@@ -142,9 +142,11 @@ export interface BatchEntry { path: string; ok?: boolean; severity: string; summ
 export interface Progress { round: number; phase: string; startedAt: number; silentMs: number; quietMs: number; outputTokens: number; inputTokens: number; cost: number }
 // `approximate`: the provider cannot count tokens before a request is sent.
 export interface Estimate { inputTokens: number; reserve: number; round: number; approximate?: boolean }
+// What would let a request through that a limit stopped, and the most it could then cost. Without a model or a length, it is the same request in a new turn.
+export interface WayOut { model?: string; maxTokens?: number; cost: number }
 export interface RunEvents {
   start: { kind: string; startedAt: number };
-  text: { text: string }; thinking: { text: string }; message: StoredMessage; status: { text: string }; notice: { text: string }; error: { message: string };
+  text: { text: string }; thinking: { text: string }; message: StoredMessage; status: { text: string }; notice: { text: string }; error: { message: string; ways?: WayOut[] };
   estimate: Estimate; progress: Progress; usage: { cost: number; tokens?: Usage; estimated: boolean };
   output: { id: string; text: string }; action: Action & { canRemember?: boolean }; tool: { name: string; input: unknown };
   reserve: { id: string; amount: number }; settle: { id: string };

@@ -15,6 +15,8 @@ The first public version.
   be changed in the middle of a conversation.
 - A total budget and limits for a day, a conversation and a single message. A request that could go over a
   limit is not sent.
+- When a limit stops a request, the app offers a shorter answer or a less expensive model that fits, and one
+  click sends it. A task that failed can be sent again without losing anything.
 - A record of spending by day, by model and by request, with a download as CSV.
 - Three approval modes for changes to files and commands. Saved changes can be undone.
 - Web search, images and PDFs, reviews of changes and pull requests, and summaries of long conversations.

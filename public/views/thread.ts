@@ -22,6 +22,7 @@ import { decisions, writeOutputs } from './approval.ts';
 import { focusPrompt } from '../actions/conversations.ts';
 import { openProjectDialog } from './project-dialog.ts';
 import { openSettings } from './settings.ts';
+import { stoppedNote } from './stopped-note.ts';
 
 // --- Before the first message ---
 const starters = {
@@ -138,8 +139,10 @@ function entries(): Entry[] {
   closeTurn();
   const plan = currentPlan(messages);
   if (plan.length) result.push(planEntry(plan));
-  const notices = [...(running ? running.notices : page.open?.lastRun?.notices ?? []), ...page.problems];
-  for (const [index, { text, error }] of notices.entries()) result.push({ key: `notice-${index}`, stamp: `${error}${text}`, draw: () => note(error ? 'bad' : '', text) });
+  // The buttons belong to the last problem, and only while there is something that can be sent again.
+  const notices = running ? running.notices : page.open?.lastRun?.notices ?? [], unanswered = idle && messages.at(-1)?.role === 'user', offer = unanswered ? notices.findLastIndex(notice => notice.error) : -1;
+  for (const [index, notice] of [...notices, ...page.problems].entries()) result.push({ key: `notice-${index}`, stamp: JSON.stringify([notice, index === offer]), draw: () => index === offer ? stoppedNote(notice) : note(notice.error ? 'bad' : '', notice.text) });
+  if (unanswered && offer < 0) result.push({ key: 'unanswered', draw: () => stoppedNote({ text: t('message.unanswered'), error: false }) });
   return result;
 }
 

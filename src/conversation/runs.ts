@@ -28,7 +28,7 @@ function reduce(run: Run, { type, data }: AnyRunEvent) {
   else if (type === 'usage') { live.turnCost += data.cost || 0; live.cacheRead += data.tokens?.cache_read_input_tokens || 0; live.progress = null; }
   else if (type === 'output') live.outputs[data.id] = ((live.outputs[data.id] || '') + data.text).slice(-64000);
   else if (type === 'notice') live.notices = [...live.notices, { text: data.text, error: false }].slice(-50);
-  else if (type === 'error') live.notices = [...live.notices, { text: data.message, error: true }].slice(-50);
+  else if (type === 'error') live.notices = [...live.notices, { text: data.message, error: true, ...(data.ways ? { ways: data.ways } : {}) }].slice(-50);
   else if (type === 'action') { if (data.status === 'pending') live.waiting.add(data.id); else live.waiting.delete(data.id); }
   else if (type === 'reserve') run.reserved.set(data.id, data.amount);
   else if (type === 'settle') run.reserved.delete(data.id);

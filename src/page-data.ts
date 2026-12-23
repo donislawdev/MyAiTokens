@@ -1,6 +1,6 @@
 // What the server tells the page. Both sides use these types, so an answer and what the page reads from it cannot drift apart.
 import type {
-  Action, Compaction, DataUse, Estimate, ModelInfo, Mode, Price, Progress, RunEvents, RunEventType, SessionSummary, Session, Settings, StoredMessage
+  Action, Compaction, DataUse, Estimate, ModelInfo, Mode, Price, Progress, RunEvents, RunEventType, SessionSummary, Session, Settings, StoredMessage, WayOut
 } from './types.ts';
 
 export interface ProviderSummary {
@@ -28,7 +28,7 @@ export interface AppSummary extends Money {
 export interface Bootstrap extends AppSummary { csrf: string }
 
 export type ActionView = Action & { canRemember?: boolean };
-export interface Notice { text: string; error: boolean }
+export interface Notice { text: string; error: boolean; ways?: WayOut[] }
 export interface RunSnapshot {
   kind: string; startedAt: number; seq: number; draft: string; thinking: string; status: string; estimate: Estimate | null; progress: Progress | null;
   turnCost: number; cacheRead: number; outputs: Record<string, string>; notices: Notice[]; waiting: number;
