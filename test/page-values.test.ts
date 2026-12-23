@@ -345,7 +345,7 @@ test('while somebody points at the list, only what is new, gone or pinned change
     ['ACeb', 'ACb', 'aceb'],
     ['Bca', 'abc', 'bca'],
     ['cab', 'Cab', 'cab'],
-    ['ba', '', 'ba']
+    ['cb', '', 'cb']
   ]) {
     assert.equal(order(now, shown), expected, `${now} after ${shown}`);
   }
