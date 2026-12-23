@@ -147,6 +147,8 @@ test('the rules of main ask only for checks that exist and run for every pull re
     .find(({ type }) => type === 'required_status_checks')
     .parameters.required_status_checks.map(({ context }) => context);
   assert.ok(wanted.length > 5);
+  // GitHub often has no free machine with macOS for half an hour or more. Its check runs, and no change has to wait for it.
+  assert.ok(!wanted.includes('macos-latest'));
   assert.deepEqual(
     wanted.filter((name: string) => !names.includes(name)),
     []
