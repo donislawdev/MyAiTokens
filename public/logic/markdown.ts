@@ -7,8 +7,16 @@
 // block quotes, horizontal rules, pipe tables, and inline code, bold, italic, strikethrough, and http(s) links.
 
 export type Inline = { type: 'text' | 'code' | 'strong' | 'em' | 'del'; text: string } | { type: 'link'; text: string; href: string };
-interface ListItem { lines: Inline[][]; blocks: Block[] }
-interface ListBlock { type: 'list'; ordered: boolean; start: number; items: ListItem[] }
+interface ListItem {
+  lines: Inline[][];
+  blocks: Block[];
+}
+interface ListBlock {
+  type: 'list';
+  ordered: boolean;
+  start: number;
+  items: ListItem[];
+}
 type Align = 'left' | 'center' | 'right' | '';
 export type Block =
   | { type: 'code'; lang: string; code: string }
@@ -32,11 +40,17 @@ const separatorPattern = /^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?$/;
 // Three or more backticks or tildes on a line of their own. Backticks followed by more backticks are code inside a sentence.
 const fencePattern = /^\s*(?:(`{3,})([^`]*)|(~{3,})(.*))$/s;
 // Alternatives in order: code, bold, strikethrough, link, italic with * (no space just inside), italic with _ (whole words only).
-const inlinePattern = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(~~[^~\n]+~~)|(\[[^\]\n]{1,300}\]\([^)\s]{1,2000}\))|(\*(?=[^*\s])[^*\n]*[^*\s]\*)|((?<![A-Za-z0-9_])_(?=[^_\s])[^_\n]*[^_\s]_(?![A-Za-z0-9_]))/g;
+const inlinePattern =
+  /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(~~[^~\n]+~~)|(\[[^\]\n]{1,300}\]\([^)\s]{1,2000}\))|(\*(?=[^*\s])[^*\n]*[^*\s]\*)|((?<![A-Za-z0-9_])_(?=[^_\s])[^_\n]*[^_\s]_(?![A-Za-z0-9_]))/g;
 
 // Links must be plain http or https. javascript:, data:, and the rest stay as text.
 export function safeUrl(value: string): string | null {
-  try { const url = new URL(value); return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null; } catch { return null; }
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
+  } catch {
+    return null;
+  }
 }
 
 export function parseInline(text: string): Inline[] {
@@ -68,7 +82,11 @@ function unindent(line: string, columns: number): string {
   while (columns > 0 && (line[index] === ' ' || line[index] === '\t')) columns -= line[index++] === '\t' ? TAB : 1;
   return ' '.repeat(Math.max(0, -columns)) + line.slice(index);
 }
-interface Fence { indent: number; mark: string; lang: string }
+interface Fence {
+  indent: number;
+  mark: string;
+  lang: string;
+}
 function fenceStart(line: string): Fence | null {
   const match = fencePattern.exec(line);
   return match ? { indent: indentOf(line), mark: match[1] ?? match[3], lang: (match[2] ?? match[4]).trim() } : null;
@@ -84,9 +102,20 @@ function fenceEnd(lines: string[], from: number, { mark }: Fence): number {
   return index;
 }
 const paragraph = (lines: string[]): Block => ({ type: 'paragraph', lines: lines.map(line => parseInline(line.trim())) });
-const splitRow = (line: string) => line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/).map(cell => cell.trim().replaceAll(String.raw`\|`, '|'));
+const splitRow = (line: string) =>
+  line
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/(?<!\\)\|$/, '')
+    .split(/(?<!\\)\|/)
+    .map(cell => cell.trim().replaceAll(String.raw`\|`, '|'));
 
-interface ListStart { ordered: boolean; indent: number; start?: number; text: string }
+interface ListStart {
+  ordered: boolean;
+  indent: number;
+  start?: number;
+  text: string;
+}
 function listStart(line: string): ListStart | null {
   if (rulePattern.test(line)) return null;
   let match = bulletPattern.exec(line);
@@ -96,7 +125,14 @@ function listStart(line: string): ListStart | null {
 }
 
 function isTableStart(lines: string[], index: number): boolean {
-  if (index + 1 >= lines.length || !lines[index].includes('|') || !lines[index + 1].includes('|') || !separatorPattern.test(lines[index + 1].trim())) return false;
+  if (
+    index + 1 >= lines.length ||
+    !lines[index].includes('|') ||
+    !lines[index + 1].includes('|') ||
+    !separatorPattern.test(lines[index + 1].trim())
+  ) {
+    return false;
+  }
   const columns = splitRow(lines[index]).length;
   return columns <= 50 && columns === splitRow(lines[index + 1]).length;
 }
@@ -104,7 +140,9 @@ function isTableStart(lines: string[], index: number): boolean {
 // Whether a line ends the paragraph above it. A bullet or "1." starts a list even without a blank line, as models often write.
 function startsBlock(lines: string[], index: number): boolean {
   const line = lines[index];
-  if (headingPattern.test(line) || rulePattern.test(line) || quotePattern.test(line) || fenceStart(line) || isTableStart(lines, index)) return true;
+  if (headingPattern.test(line) || rulePattern.test(line) || quotePattern.test(line) || fenceStart(line) || isTableStart(lines, index)) {
+    return true;
+  }
   const item = listStart(line);
   return !!item?.text && (!item.ordered || item.start === 1);
 }
@@ -122,7 +160,8 @@ function pastCode(lines: string[], index: number): number {
 }
 // What belongs to one item of a list: the other lines of its text, everything more indented below it, and the line after it.
 function itemLines(raw: string[], lines: string[], from: number, inner: number): { own: string[]; nested: string[]; next: number } {
-  const own: string[] = [], nested: string[] = [];
+  const own: string[] = [];
+  const nested: string[] = [];
   let index = from;
   while (index < lines.length) {
     const line = lines[index];
@@ -130,20 +169,25 @@ function itemLines(raw: string[], lines: string[], from: number, inner: number):
       // A blank line stays inside the item only when more indented content follows it.
       const next = pastBlank(lines, index);
       if (next === lines.length || indentOf(lines[next]) < inner) break;
-      nested.push(''); index = next;
+      nested.push('');
+      index = next;
     } else if (indentOf(line) >= inner) {
       const next = pastCode(lines, index);
       for (const text of raw.slice(index, next)) nested.push(unindent(text, inner));
       index = next;
     } else if (listStart(line) || startsBlock(lines, index)) break;
-    else { own.push(line.trim()); index++; }
+    else {
+      own.push(line.trim());
+      index++;
+    }
   }
   return { own, nested, next: index };
 }
 // `first` is the marker found on line `from`. `raw` holds the same lines as they were written, for the code in them.
 function parseList({ raw, lines, index: from, depth }: Place, first: ListStart): [ListBlock, number] {
   const list: ListBlock = { type: 'list', ordered: first.ordered, start: first.start ?? 1, items: [] };
-  const belongs = (start: ListStart | null): start is ListStart => !!start && start.ordered === first.ordered && Math.abs(start.indent - first.indent) <= 1;
+  const belongs = (start: ListStart | null): start is ListStart =>
+    !!start && start.ordered === first.ordered && Math.abs(start.indent - first.indent) <= 1;
   let index = from;
   while (index < lines.length && list.items.length < 500) {
     const start = listStart(lines[index]);
@@ -157,26 +201,47 @@ function parseList({ raw, lines, index: from, depth }: Place, first: ListStart):
   return [list, index];
 }
 // What stands inside a quote or an item. Nested very deeply, it becomes plain text instead of recursing without limit.
-const deeper = (lines: string[], depth: number): Block[] => depth < MAX_DEPTH ? parseSegment(lines.join('\n'), depth + 1) : [paragraph(lines.filter(Boolean))];
+const deeper = (lines: string[], depth: number): Block[] =>
+  depth < MAX_DEPTH ? parseSegment(lines.join('\n'), depth + 1) : [paragraph(lines.filter(Boolean))];
 
 // Each of these reads one kind of block at a line, and says which line comes after it. Null: something else starts there.
-interface Place { raw: string[]; lines: string[]; index: number; depth: number }
+interface Place {
+  raw: string[];
+  lines: string[];
+  index: number;
+  depth: number;
+}
 type Reader = (place: Place) => [Block, number] | null;
 const readCode: Reader = ({ raw, lines, index }) => {
   const fence = fenceStart(lines[index]);
   if (!fence) return null;
-  const end = fenceEnd(lines, index, fence), code = raw.slice(index + 1, end).map(item => unindent(item, fence.indent)).join('\n');
+  const end = fenceEnd(lines, index, fence);
+  const code = raw
+    .slice(index + 1, end)
+    .map(item => unindent(item, fence.indent))
+    .join('\n');
   return [{ type: 'code', lang: fence.lang, code: end < lines.length && end > index + 1 ? `${code}\n` : code }, end + 1];
 };
 const readHeading: Reader = ({ lines, index }) => {
   const heading = headingPattern.exec(lines[index]);
   return heading && [{ type: 'heading', level: heading[1].length, children: parseInline(heading[2]) }, index + 1];
 };
-const readRule: Reader = ({ lines, index }) => rulePattern.test(lines[index]) ? [{ type: 'rule' }, index + 1] : null;
+const readRule: Reader = ({ lines, index }) => (rulePattern.test(lines[index]) ? [{ type: 'rule' }, index + 1] : null);
 const readQuote: Reader = ({ raw, lines, index, depth }) => {
   let end = index;
   while (end < lines.length && quotePattern.test(lines[end])) end++;
-  return end === index ? null : [{ type: 'quote', blocks: deeper(raw.slice(index, end).map(line => line.replace(/^\s{0,3}>\s?/, '')), depth) }, end];
+  return end === index
+    ? null
+    : [
+        {
+          type: 'quote',
+          blocks: deeper(
+            raw.slice(index, end).map(line => line.replace(/^\s{0,3}>\s?/, '')),
+            depth
+          )
+        },
+        end
+      ];
 };
 function alignment(cell: string): Align {
   if (cell.endsWith(':')) return cell.startsWith(':') ? 'center' : 'right';
@@ -184,12 +249,14 @@ function alignment(cell: string): Align {
 }
 const readTable: Reader = ({ lines, index }) => {
   if (!isTableStart(lines, index)) return null;
-  const header = splitRow(lines[index]), align = splitRow(lines[index + 1]).map(alignment), rows: Inline[][][] = [];
+  const header = splitRow(lines[index]);
+  const align = splitRow(lines[index + 1]).map(alignment);
+  const rows: Inline[][][] = [];
   let next = index + 2;
   while (next < lines.length && lines[next].trim() && lines[next].includes('|') && rows.length < 500) {
     const cells = splitRow(lines[next++]);
     // A row with more cells than the header keeps them all, in its last column.
-    rows.push(header.map((_, column) => parseInline(column < header.length - 1 ? cells[column] ?? '' : cells.slice(column).join(' | '))));
+    rows.push(header.map((_, column) => parseInline(column < header.length - 1 ? (cells[column] ?? '') : cells.slice(column).join(' | '))));
   }
   return [{ type: 'table', align, header: header.map(cell => parseInline(cell)), rows }, next];
 };
@@ -203,12 +270,22 @@ function readParagraph({ lines, index }: Place): [Block, number] {
   return [paragraph(lines.slice(index, end)), end];
 }
 function parseSegment(text: string, depth: number): Block[] {
-  const raw = text.split('\n'), lines = raw.map(tidy), blocks: Block[] = [];
+  const raw = text.split('\n');
+  const lines = raw.map(tidy);
+  const blocks: Block[] = [];
   let index = pastBlank(lines, 0);
   while (index < lines.length) {
     const place = { raw, lines, index, depth };
-    const [block, next] = readCode(place) ?? readHeading(place) ?? readRule(place) ?? readQuote(place) ?? readTable(place) ?? readList(place) ?? readParagraph(place);
-    blocks.push(block); index = pastBlank(lines, next);
+    const [block, next] =
+      readCode(place) ??
+      readHeading(place) ??
+      readRule(place) ??
+      readQuote(place) ??
+      readTable(place) ??
+      readList(place) ??
+      readParagraph(place);
+    blocks.push(block);
+    index = pastBlank(lines, next);
   }
   return blocks;
 }

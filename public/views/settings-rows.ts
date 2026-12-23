@@ -15,12 +15,16 @@ export interface Form {
   // The rows on the screen, to show a problem next to its field.
   rows: Map<keyof Settings, SettingRow>;
 }
-export const section = (title: string, text: string, ...parts: (Node | null)[]) => h('section', null, h('header', null, h('h3', null, title), text ? h('p', { class: 'quiet' }, text) : null), parts);
+export const section = (title: string, text: string, ...parts: (Node | null)[]) =>
+  h('section', null, h('header', null, h('h3', null, title), text ? h('p', { class: 'quiet' }, text) : null), parts);
 // A way out of the app that is as easy to find as any other button.
 export const rowsOf = (...rows: (Node | null)[]) => h('div', null, rows);
 
 type Flag = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings];
-const add = (form: Form, key: keyof Settings, row: SettingRow) => { form.rows.set(key, row); return row.node; };
+const add = (form: Form, key: keyof Settings, row: SettingRow) => {
+  form.rows.set(key, row);
+  return row.node;
+};
 
 export function problemText(problem: SettingProblem): string {
   if (problem.kind === 'prices') return t('settings.errorPrices');
@@ -34,22 +38,70 @@ function check(form: Form, key: keyof Settings, appear: boolean) {
   if (appear || !problem) form.rows.get(key)?.showError(problem ? problemText(problem) : '');
 }
 export function numberRow(form: Form, key: NumberSetting): HTMLElement {
-  const { unit } = numberRules[key], input = h('input', { class: 'input', inputMode: 'decimal', autocomplete: 'off', value: form.edits.numberText(key) });
-  input.addEventListener('input', () => { form.edits.setNumber(key, input.value); check(form, key, false); form.touched(); });
+  const { unit } = numberRules[key];
+  const input = h('input', { class: 'input', inputMode: 'decimal', autocomplete: 'off', value: form.edits.numberText(key) });
+  input.addEventListener('input', () => {
+    form.edits.setNumber(key, input.value);
+    check(form, key, false);
+    form.touched();
+  });
   input.addEventListener('blur', () => check(form, key, true));
-  return add(form, key, setting({ name: t(`setting.${key}.label`), hint: t(`setting.${key}.hint`), control: h('span', { class: 'unit' }, input, t(`unit.${unit}`)), input }));
+  return add(
+    form,
+    key,
+    setting({
+      name: t(`setting.${key}.label`),
+      hint: t(`setting.${key}.hint`),
+      control: h('span', { class: 'unit' }, input, t(`unit.${unit}`)),
+      input
+    })
+  );
 }
 export function flagRow(form: Form, key: Flag): HTMLElement {
-  const control = toggle('', form.edits.get(key), on => { form.edits.set(key, on); form.touched(); }, { labelledBy: `flag-${key}` });
+  const control = toggle(
+    '',
+    form.edits.get(key),
+    on => {
+      form.edits.set(key, on);
+      form.touched();
+    },
+    { labelledBy: `flag-${key}` }
+  );
   const row = setting({ name: t(`setting.${key}.label`), hint: t(`setting.${key}.hint`), control });
   const name = row.node.querySelector('.setting-name');
   if (name) name.id = `flag-${key}`;
   return add(form, key, row);
 }
 type Chosen = 'cacheMode' | 'webCareful' | 'thinkingLevel' | 'model' | 'summaryModel' | 'exploreModel';
-interface ChoiceOptions<T extends string> { value: T; text: string; groups: () => { label?: string; choices: Choice<T>[] }[]; onpick: (value: T) => unknown; foot?: { label: string; more?: string; run: () => unknown }; hint?: string }
-export function choiceRow<T extends string>(form: Form, key: Chosen, { value, text, groups, onpick, foot, hint = '' }: ChoiceOptions<T>): HTMLElement {
-  const label = t(`setting.${key}.label`), count = groups().reduce((sum, group) => sum + group.choices.length, 0);
-  const control = chooser({ label, text, value, wide: true, groups, foot, search: searchFrom(count), none: t('model.none'), onpick: picked => { onpick(picked); form.touched(); form.redraw(); } });
+interface ChoiceOptions<T extends string> {
+  value: T;
+  text: string;
+  groups: () => { label?: string; choices: Choice<T>[] }[];
+  onpick: (value: T) => unknown;
+  foot?: { label: string; more?: string; run: () => unknown };
+  hint?: string;
+}
+export function choiceRow<T extends string>(
+  form: Form,
+  key: Chosen,
+  { value, text, groups, onpick, foot, hint = '' }: ChoiceOptions<T>
+): HTMLElement {
+  const label = t(`setting.${key}.label`);
+  const count = groups().reduce((sum, group) => sum + group.choices.length, 0);
+  const control = chooser({
+    label,
+    text,
+    value,
+    wide: true,
+    groups,
+    foot,
+    search: searchFrom(count),
+    none: t('model.none'),
+    onpick: picked => {
+      onpick(picked);
+      form.touched();
+      form.redraw();
+    }
+  });
   return add(form, key, setting({ name: label, hint: [t(`setting.${key}.hint`), hint].filter(Boolean).join(' '), control }));
 }

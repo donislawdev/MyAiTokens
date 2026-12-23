@@ -26,46 +26,69 @@ const placeOf = (name: string) => path.join(dist, name);
 
 // --- What was typed ---
 export const stepNames = ['ready', 'local', 'release', 'page'] as const;
-export function readArguments(typed: string[]): { step: typeof stepNames[number]; mac?: string } {
-  const [name, ...rest] = typed, step = stepNames.find(known => known === name);
+export function readArguments(typed: string[]): { step: (typeof stepNames)[number]; mac?: string } {
+  const [name, ...rest] = typed;
+  const step = stepNames.find(known => known === name);
   if (!step) throw new Error(`Say one of these: ${stepNames.join(', ')}.`);
   if (!rest.length && step !== 'release') return { step };
   const [option, mac = ''] = rest;
   // It goes to ssh, which would take a name that starts with a hyphen for one of its options.
-  if (rest.length !== 2 || option !== '--mac' || !/^\w[\w.-]*(@\w[\w.-]*)?$/.test(mac)) throw new Error(`Say which Mac signs: npm run sign -- ${step} --mac you@the-mac`);
+  if (rest.length !== 2 || option !== '--mac' || !/^\w[\w.-]*(@\w[\w.-]*)?$/.test(mac)) {
+    throw new Error(`Say which Mac signs: npm run sign -- ${step} --mac you@the-mac`);
+  }
   return { step, mac };
 }
 
 // --- macOS ---
-const ssh = (mac: string, command: string) => execFileSync(findProgram('ssh'), [mac, command], { encoding: 'utf8', stdio: ['inherit', 'pipe', 'inherit'] }).trim();
+const ssh = (mac: string, command: string) =>
+  execFileSync(findProgram('ssh'), [mac, command], { encoding: 'utf8', stdio: ['inherit', 'pipe', 'inherit'] }).trim();
 function macIsReady(mac: string) {
   const known = ssh(mac, "security find-certificate -a -c 'Developer ID Application' -Z; xcrun --find notarytool");
   refuse([
-    ...(known.includes(pin.macos.certificate.toUpperCase()) ? [] : ['The certificate of packaging/codesign.json is not on the Mac. After a renewal, the value in that file has to change too.']),
+    ...(known.includes(pin.macos.certificate.toUpperCase())
+      ? []
+      : ['The certificate of packaging/codesign.json is not on the Mac. After a renewal, the value in that file has to change too.']),
     ...(known.includes('/notarytool') ? [] : ['The Mac has no notarytool. It is a part of Xcode.'])
   ]);
   console.log('The Mac has the certificate and the tools.');
 }
 function filesIn(place: string): Map<string, string> {
-  const names = readdirSync(place, { recursive: true, withFileTypes: true }).filter(entry => !entry.isDirectory()).map(entry => path.join(entry.parentPath, entry.name));
+  const names = readdirSync(place, { recursive: true, withFileTypes: true })
+    .filter(entry => !entry.isDirectory())
+    .map(entry => path.join(entry.parentPath, entry.name));
   return new Map(names.map(file => [path.relative(place, file).replaceAll(path.sep, '/'), digestOf(file)]));
 }
 // A signature changes the program and adds two files. Anything else in the app is still what GitHub has built.
 export function changesBySigning(before: string, after: string): string[] {
-  const old = filesIn(before), now = filesIn(after), expected = new Set([macProgram, 'Contents/_CodeSignature/CodeResources', 'Contents/CodeResources'].map(name => `${bundle}/${name}`));
-  return [...new Set([...old.keys(), ...now.keys()])].filter(name => old.get(name) !== now.get(name) && !(expected.has(name) && now.has(name)));
+  const old = filesIn(before);
+  const now = filesIn(after);
+  const expected = new Set(
+    [macProgram, 'Contents/_CodeSignature/CodeResources', 'Contents/CodeResources'].map(name => `${bundle}/${name}`)
+  );
+  return [...new Set([...old.keys(), ...now.keys()])].filter(
+    name => old.get(name) !== now.get(name) && !(expected.has(name) && now.has(name))
+  );
 }
 async function signMac(mac: string, unsigned: string, output: string) {
   const there = ssh(mac, 'mktemp -d "$HOME/my-ai-tokens-signing.XXXXXX"');
   if (!/^\/[\w./-]+$/.test(there)) throw new Error('The Mac did not name a folder for the work.');
-  const here = mkdtempSync(path.join(tmpdir(), 'my-ai-tokens-signed-')), signed = path.join(here, 'signed.tar.gz');
+  const here = mkdtempSync(path.join(tmpdir(), 'my-ai-tokens-signed-'));
+  const signed = path.join(here, 'signed.tar.gz');
   try {
     await run('scp', ['-q', path.join(import.meta.dirname, 'sign-macos.sh'), `${mac}:${there}/sign.sh`]);
     await run('scp', ['-q', unsigned, `${mac}:${there}/app.tar.gz`]);
-    execFileSync(findProgram('ssh'), ['-t', mac, `bash ${there}/sign.sh ${there} ${pin.macos.certificate} ${pin.macos.profile}`], { stdio: 'inherit' });
+    execFileSync(findProgram('ssh'), ['-t', mac, `bash ${there}/sign.sh ${there} ${pin.macos.certificate} ${pin.macos.profile}`], {
+      stdio: 'inherit'
+    });
     await run('scp', ['-q', `${mac}:${there}/signed.tar.gz`, signed]);
     const [before, after] = ['before', 'after'].map(name => path.join(here, name));
-    for (const [archive, place] of [[unsigned, before], [signed, after]]) { mkdirSync(place); await run(tar, ['-xzf', archive, '-C', place]); }
+    for (const [archive, place] of [
+      [unsigned, before],
+      [signed, after]
+    ]) {
+      mkdirSync(place);
+      await run(tar, ['-xzf', archive, '-C', place]);
+    }
     refuse(changesBySigning(before, after).map(name => `${name} is not what was sent to the Mac.`));
     cpSync(signed, output);
   } finally {
@@ -78,13 +101,23 @@ async function signMac(mac: string, unsigned: string, output: string) {
 type SignFile = (name: string, file: string) => Promise<void>;
 // Asked before anything else. What is missing after the card has signed one file would leave half a release.
 async function windowsIsReady(): Promise<SignFile> {
-  const signtool = findSigntool(), certificate = await findCertificate(), days = certificate ? daysLeft(certificate.ends) : 0;
+  const signtool = findSigntool();
+  const certificate = await findCertificate();
+  const days = certificate ? daysLeft(certificate.ends) : 0;
   findWix();
   refuse([
     ...(signtool ? [] : ['signtool.exe is not here. It is a part of the Windows SDK, under "Windows SDK Signing Tools".']),
-    ...(!certificate ? ['The certificate of packaging/codesign.json is not here. Is the card in the reader, and does its program see it? After a renewal, the value in that file has to change too.'] : days < 0 ? [`The certificate ended ${-days} days ago.`] : [])
+    ...(!certificate
+      ? [
+          'The certificate of packaging/codesign.json is not here. Is the card in the reader, and does its program see it? After a renewal, the value in that file has to change too.'
+        ]
+      : days < 0
+        ? [`The certificate ended ${-days} days ago.`]
+        : [])
   ]);
-  console.log(`The certificate for Windows is here, for ${days} more days.${days < 90 ? ' A renewed one has another value for packaging/codesign.json.' : ''}`);
+  console.log(
+    `The certificate for Windows is here, for ${days} more days.${days < 90 ? ' A renewed one has another value for packaging/codesign.json.' : ''}`
+  );
   return async (name, file) => {
     console.log(`Signing ${name}. The program of the card may ask for the PIN.`);
     await sign(signtool!, certificate!.thumbprint, 'My AI Tokens', file);
@@ -107,14 +140,48 @@ function fetchBuild(): (kind: Kind) => string {
     ...(git('status', '--porcelain') ? ['This folder has changes that are not in the tag.'] : [])
   ]);
   if (!readPage()?.isDraft) throw new Error(`There is no draft of ${tag}. The workflow "release" opens it after the tag is pushed.`);
-  const [build] = JSON.parse(gh('run', 'list', '--workflow', 'release.yml', '--branch', tag, '--commit', git('rev-parse', 'HEAD'), '--status', 'success', '--limit', '1', '--json', 'databaseId')) as { databaseId: number }[];
+  const [build] = JSON.parse(
+    gh(
+      'run',
+      'list',
+      '--workflow',
+      'release.yml',
+      '--branch',
+      tag,
+      '--commit',
+      git('rev-parse', 'HEAD'),
+      '--status',
+      'success',
+      '--limit',
+      '1',
+      '--json',
+      'databaseId'
+    )
+  ) as { databaseId: number }[];
   if (!build) throw new Error(`The workflow "release" has not succeeded for ${tag}.`);
-  const place = placeOf('unsigned'), wanted = [files.zip, files.macos, files.linux].sort();
-  rmSync(place, { recursive: true, force: true }); mkdirSync(place, { recursive: true });
-  for (const system of ['windows', 'macos', 'ubuntu']) gh('run', 'download', String(build.databaseId), '--name', `unsigned-${tag}-${system}-latest`, '--dir', place);
+  const place = placeOf('unsigned');
+  const wanted = [files.zip, files.macos, files.linux].sort();
+  rmSync(place, { recursive: true, force: true });
+  mkdirSync(place, { recursive: true });
+  for (const system of ['windows', 'macos', 'ubuntu']) {
+    gh('run', 'download', String(build.databaseId), '--name', `unsigned-${tag}-${system}-latest`, '--dir', place);
+  }
   const found = readdirSync(place).sort();
   refuse(found.join() === wanted.join() ? [] : [`The build has ${found.join(', ')}, and not ${wanted.join(', ')}.`]);
-  for (const name of wanted) gh('attestation', 'verify', path.join(place, name), '--repo', repository, '--signer-workflow', `${repository}/.github/workflows/release.yml`, '--source-ref', `refs/tags/${tag}`, '--deny-self-hosted-runners');
+  for (const name of wanted) {
+    gh(
+      'attestation',
+      'verify',
+      path.join(place, name),
+      '--repo',
+      repository,
+      '--signer-workflow',
+      `${repository}/.github/workflows/release.yml`,
+      '--source-ref',
+      `refs/tags/${tag}`,
+      '--deny-self-hosted-runners'
+    );
+  }
   return kind => path.join(place, path.basename(packageFile(kind)));
 }
 const signedDigests = () => Object.fromEntries([...packages, files.contents, files.sums].map(name => [name, digestOf(placeOf(name))]));
@@ -130,26 +197,41 @@ function upload() {
   gh('workflow', 'run', 'attest-release.yml', '--ref', tag, '-f', `digest=${digestOf(placeOf(files.sums))}`);
 }
 async function waitForPage(minutes: number) {
-  if (!existsSync(placeOf(files.sums))) throw new Error('The signed files are not in dist/, so there is nothing to compare the draft with.');
+  if (!existsSync(placeOf(files.sums))) {
+    throw new Error('The signed files are not in dist/, so there is nothing to compare the draft with.');
+  }
   for (const end = Date.now() + minutes * 60000; ; await new Promise(resolve => setTimeout(resolve, 10000))) {
-    const page = readPage(), problems = page ? pageProblems(page, signedDigests(), [files.statement]) : [`There is no draft of ${tag}.`];
+    const page = readPage();
+    const problems = page ? pageProblems(page, signedDigests(), [files.statement]) : [`There is no draft of ${tag}.`];
     if (page && !page.isDraft) throw new Error(`${tag} is published already.`);
     if (!problems.length) return console.log(`The draft of ${tag} is complete. Read it, then publish it: ${manifest.homepage}/releases`);
-    if (Date.now() > end) throw new Error(`Do not publish yet.\n${problems.join('\n')}\nThe workflow "attest-release" says why its statement is missing. To look again: npm run sign -- page`);
+    if (Date.now() > end) {
+      throw new Error(
+        `Do not publish yet.\n${problems.join('\n')}\nThe workflow "attest-release" says why its statement is missing. To look again: npm run sign -- page`
+      );
+    }
   }
 }
 
-const steps: Record<typeof stepNames[number], (mac?: string) => Promise<void>> = {
+const steps: Record<(typeof stepNames)[number], (mac?: string) => Promise<void>> = {
   async ready(mac) {
     await windowsIsReady();
     if (mac) macIsReady(mac);
   },
   async local(mac) {
     const app = packageFile('macos-arm64.tar.gz');
-    if (mac && !existsSync(app)) throw new Error(`${app} is not there. A Mac makes it with "npm run package", and so does the workflow "release" when it is started by hand.`);
+    if (mac && !existsSync(app)) {
+      throw new Error(
+        `${app} is not there. A Mac makes it with "npm run package", and so does the workflow "release" when it is started by hand.`
+      );
+    }
     const signFile = await windowsIsReady();
-    if (mac) { macIsReady(mac); await signMac(mac, app, app); }
-    await makeFiles(); await signWindows(signFile);
+    if (mac) {
+      macIsReady(mac);
+      await signMac(mac, app, app);
+    }
+    await makeFiles();
+    await signWindows(signFile);
     console.log(`\n${[...(mac ? [app] : []), packageFile('windows-x64.zip'), packageFile('windows-x64.msi')].join('\n')}`);
   },
   async release(mac) {
@@ -157,9 +239,11 @@ const steps: Record<typeof stepNames[number], (mac?: string) => Promise<void>> =
     macIsReady(mac!);
     const built = fetchBuild();
     await signMac(mac!, built('macos-arm64.tar.gz'), packageFile('macos-arm64.tar.gz'));
-    await extract(built('windows-x64.zip')); await signWindows(signFile);
+    await extract(built('windows-x64.zip'));
+    await signWindows(signFile);
     cpSync(built('linux-x64.tar.gz'), packageFile('linux-x64.tar.gz'));
-    upload(); await waitForPage(10);
+    upload();
+    await waitForPage(10);
   },
   page: () => waitForPage(0)
 };
@@ -168,5 +252,8 @@ if (import.meta.main) {
     const { step, mac } = readArguments(process.argv.slice(2));
     if (process.platform !== 'win32') throw new Error('Signing starts on the Windows computer that has the card.');
     await steps[step](mac);
-  } catch (error) { console.error(`\n${errorMessage(error)}\n`); process.exitCode = 1; }
+  } catch (error) {
+    console.error(`\n${errorMessage(error)}\n`);
+    process.exitCode = 1;
+  }
 }

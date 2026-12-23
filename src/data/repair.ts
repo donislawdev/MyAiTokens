@@ -12,11 +12,18 @@ export function repairToolHistory(store: Store, conversations: string[]) {
       const calls = message.content.filter(block => block.type === 'tool_use');
       if (!calls.length) continue;
       const next = messages[index + 1];
-      const recorded = new Set(next?.role === 'user' ? next.content.filter(block => block.type === 'tool_result').map(block => block.tool_use_id) : []);
-      const missing = calls.filter(call => !recorded.has(call.id)).map((call): ContentBlock => ({
-        type: 'tool_result', tool_use_id: call.id, is_error: true,
-        content: 'The application stopped before this tool result was recorded. A previously approved action may already have run. Inspect the workspace before retrying; do not assume the action succeeded or failed.'
-      }));
+      const recorded = new Set(
+        next?.role === 'user' ? next.content.filter(block => block.type === 'tool_result').map(block => block.tool_use_id) : []
+      );
+      const missing = calls
+        .filter(call => !recorded.has(call.id))
+        .map((call): ContentBlock => ({
+          type: 'tool_result',
+          tool_use_id: call.id,
+          is_error: true,
+          content:
+            'The application stopped before this tool result was recorded. A previously approved action may already have run. Inspect the workspace before retrying; do not assume the action succeeded or failed.'
+        }));
       if (!missing.length) continue;
       if (!next) store.addMessage(id, 'user', missing);
       else if (next.role === 'user') {

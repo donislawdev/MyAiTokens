@@ -6,13 +6,40 @@ import { isPrivateFile, systemFolderReason } from '../safety.ts';
 import { errorCode, isText } from '../values.ts';
 
 // Dependencies, build output, and the app's own data. Files that hold secrets are listed in safety.ts.
-const excluded = new Set(['.git', 'node_modules', '.next', 'dist', 'build', 'coverage', 'vendor', '.venv', 'venv', '__pycache__', oldFolder]);
+const excluded = new Set([
+  '.git',
+  'node_modules',
+  '.next',
+  'dist',
+  'build',
+  'coverage',
+  'vendor',
+  '.venv',
+  'venv',
+  '__pycache__',
+  oldFolder
+]);
 export function allowedPath(relative: unknown): relative is string {
-  return isText(relative) && relative.length > 0 && !relative.includes('\0') &&
-    !path.isAbsolute(relative) && !relative.includes(':') &&
-    relative.split(/[\\/]/).every(part => part && part !== '..' && part !== '.' && part === part.trim() && !/[. ]$/.test(part) &&
-      !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part) && !excluded.has(part.toLowerCase())) &&
-    !isPrivateFile(relative);
+  return (
+    isText(relative) &&
+    relative.length > 0 &&
+    !relative.includes('\0') &&
+    !path.isAbsolute(relative) &&
+    !relative.includes(':') &&
+    relative
+      .split(/[\\/]/)
+      .every(
+        part =>
+          part &&
+          part !== '..' &&
+          part !== '.' &&
+          part === part.trim() &&
+          !/[. ]$/.test(part) &&
+          !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part) &&
+          !excluded.has(part.toLowerCase())
+      ) &&
+    !isPrivateFile(relative)
+  );
 }
 
 export async function rootPath(input: unknown): Promise<string> {
@@ -26,9 +53,18 @@ export async function rootPath(input: unknown): Promise<string> {
 }
 // A project folder can be replaced while the app is open (a junction, another drive). Work stops until it is opened again.
 export async function verifyRoot(root: string) {
-  if (path.relative(root, await rootPath(root)) !== '') throw new Error('The workspace target changed. Open the project again before continuing.');
+  if (path.relative(root, await rootPath(root)) !== '') {
+    throw new Error('The workspace target changed. Open the project again before continuing.');
+  }
 }
 // Pathspecs that keep dependencies and build output out of git ls-files and git grep, even when .gitignore does not list them. They only
 // make the output smaller: every path Git returns still goes through allowedPath.
 export const excludeSpecs = [...excluded].flatMap(name => [`:(exclude,glob)**/${name}`, `:(exclude,glob)**/${name}/**`]);
-export const exists = (filename: string): Promise<boolean> => fs.lstat(filename).then(() => true, (error: unknown) => { if (errorCode(error) === 'ENOENT') return false; throw error; });
+export const exists = (filename: string): Promise<boolean> =>
+  fs.lstat(filename).then(
+    () => true,
+    (error: unknown) => {
+      if (errorCode(error) === 'ENOENT') return false;
+      throw error;
+    }
+  );

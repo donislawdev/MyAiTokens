@@ -24,15 +24,26 @@ import { staticFiles } from './static.ts';
 
 // Tests and the demo pass simulated providers (by their id), keys, and their own folder; the real app uses the defaults.
 // `safe` is where keys can be saved, given the folder of the data. Without it they are only in memory.
-export interface AppOptions { dataDir?: string; environment?: Record<string, string | undefined>; clients?: Record<string, ProviderClient>; screenshot?: TakeScreenshot; safe?: (folder: string) => KeySafe; extraPages?: Record<string, string> }
+export interface AppOptions {
+  dataDir?: string;
+  environment?: Record<string, string | undefined>;
+  clients?: Record<string, ProviderClient>;
+  screenshot?: TakeScreenshot;
+  safe?: (folder: string) => KeySafe;
+  extraPages?: Record<string, string>;
+}
 
 export function createApp(options: AppOptions = {}) {
   const dataDir = options.dataDir || dataFolder(appFolder);
   const connections = new Connections(options.environment ?? process.env, options.clients, new SavedKeys(options.safe?.(dataDir) ?? null));
-  const screenshot: TakeScreenshot = options.screenshot || (({ session, path: file, ...rest }) => takeScreenshot({ url: previewUrl(port(), state.session.previewToken, session.id, file), ...rest }));
+  const screenshot: TakeScreenshot =
+    options.screenshot ||
+    (({ session, path: file, ...rest }) =>
+      takeScreenshot({ url: previewUrl(port(), state.session.previewToken, session.id, file), ...rest }));
   const state = new AppState({ dataDir, connections, screenshot });
   const { store, runs, processes, session } = state;
-  const streams = new Set<http.ServerResponse>(), staticFile = staticFiles(options.extraPages);
+  const streams = new Set<http.ServerResponse>();
+  const staticFile = staticFiles(options.extraPages);
   const routes = [...taskRoutes(state, streams), ...conversationRoutes(state), ...projectRoutes(state), ...settingsRoutes(state)];
   const batchTimer = setInterval(() => state.pollBatches().catch(() => {}), 120000);
   batchTimer.unref();
@@ -57,14 +68,16 @@ export function createApp(options: AppOptions = {}) {
   }
   const server = http.createServer(async (request, response) => {
     setSecurityHeaders(response);
-    try { await handle(request, response); }
-    catch (error) {
+    try {
+      await handle(request, response);
+    } catch (error) {
       if (response.headersSent) response.end();
       else sendJson(response, { error: errorMessage(error) || 'Unexpected server error.' }, errorStatus(error) || 400);
     }
   });
   const port = () => (server.address() as AddressInfo | null)?.port ?? 0;
-  server.requestTimeout = 0; server.headersTimeout = 10000;
+  server.requestTimeout = 0;
+  server.headersTimeout = 10000;
 
   // Stops every running task and closes the event streams, which would otherwise keep the server from shutting down.
   // The returned promise settles once the stopped tasks have saved what they had (at most about three seconds).
@@ -75,5 +88,14 @@ export function createApp(options: AppOptions = {}) {
     for (const stream of streams) stream.end();
     for (let waited = 0; runs.size && waited < 3000; waited += 50) await new Promise(resolve => setTimeout(resolve, 50));
   };
-  return { server, store, runs, processes, stop, openSavedKeys: () => connections.openSaved(), loadModels: () => connections.load(), pollBatches: (minimumMs = 0) => state.pollBatches(minimumMs) };
+  return {
+    server,
+    store,
+    runs,
+    processes,
+    stop,
+    openSavedKeys: () => connections.openSaved(),
+    loadModels: () => connections.load(),
+    pollBatches: (minimumMs = 0) => state.pollBatches(minimumMs)
+  };
 }

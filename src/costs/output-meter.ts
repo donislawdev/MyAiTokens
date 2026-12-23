@@ -10,16 +10,32 @@ export class OutputMeter {
   private reportedReasoning = 0;
 
   // What the user sees of the reasoning is a summary, so the two figures describe the same tokens and the larger one counts.
-  get tokens(): number { return Math.round(this.written / charactersPerToken) + Math.max(Math.round(this.shownReasoning / charactersPerToken), this.reportedReasoning); }
+  get tokens(): number {
+    return (
+      Math.round(this.written / charactersPerToken) + Math.max(Math.round(this.shownReasoning / charactersPerToken), this.reportedReasoning)
+    );
+  }
 
   // Counts everything that passes through to `handlers`.
   watch(handlers: StreamHandlers): StreamHandlers {
     return {
       ...handlers,
-      text: text => { this.written += text.length; handlers.text?.(text); },
-      thinking: text => { this.shownReasoning += text.length; handlers.thinking?.(text); },
-      thinkingTokens: tokens => { this.reportedReasoning += Math.max(0, tokens); handlers.thinkingTokens?.(tokens); },
-      toolCall: (name, characters) => { this.written += characters; handlers.toolCall?.(name, characters); }
+      text: text => {
+        this.written += text.length;
+        handlers.text?.(text);
+      },
+      thinking: text => {
+        this.shownReasoning += text.length;
+        handlers.thinking?.(text);
+      },
+      thinkingTokens: tokens => {
+        this.reportedReasoning += Math.max(0, tokens);
+        handlers.thinkingTokens?.(tokens);
+      },
+      toolCall: (name, characters) => {
+        this.written += characters;
+        handlers.toolCall?.(name, characters);
+      }
     };
   }
 }

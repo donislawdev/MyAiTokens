@@ -9,16 +9,31 @@ import { isText } from '../values.ts';
 import type { ShowMedia } from './file-tools.ts';
 import type { CodeContext } from './turn-context.ts';
 
-export const mediaViewer = ({ store, session, model, history }: CodeContext): ShowMedia => (name, type, bytes, pdf, description) => {
-  const problem = mediaProblem(model, type);
-  if (problem) throw new Error(problem);
-  checkAttachmentLimits([...history, { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: type, data: Buffer.from(bytes).toString('base64') } }] }]);
-  const blob = store.addBlob(session.id, name, type, bytes);
-  return [{ type: 'text', text: `[${name} · ${description}. It is attached below.]` }, { type: 'attachment', kind: pdf ? 'pdf' : 'image', name, media_type: type, blob }];
-};
+export const mediaViewer =
+  ({ store, session, model, history }: CodeContext): ShowMedia =>
+  (name, type, bytes, pdf, description) => {
+    const problem = mediaProblem(model, type);
+    if (problem) throw new Error(problem);
+    checkAttachmentLimits([
+      ...history,
+      {
+        role: 'user',
+        content: [{ type: 'image', source: { type: 'base64', media_type: type, data: Buffer.from(bytes).toString('base64') } }]
+      }
+    ]);
+    const blob = store.addBlob(session.id, name, type, bytes);
+    return [
+      { type: 'text', text: `[${name} · ${description}. It is attached below.]` },
+      { type: 'attachment', kind: pdf ? 'pdf' : 'image', name, media_type: type, blob }
+    ];
+  };
 
 // A picture of an HTML or SVG file from the project, taken by the browser that is installed on this computer.
-export async function screenshotFile({ workspace, session, screenshot, signal, emit }: CodeContext, show: ShowMedia, input: ToolInput): Promise<ToolResultPart[]> {
+export async function screenshotFile(
+  { workspace, session, screenshot, signal, emit }: CodeContext,
+  show: ShowMedia,
+  input: ToolInput
+): Promise<ToolResultPart[]> {
   if (!screenshot) throw new Error('Screenshots are not available in this app.');
   const path = workspace.relativize(input.path);
   if (!isText(path) || !previewable(path)) throw new Error('Give the path of an HTML, SVG, or image file in the project.');
@@ -26,5 +41,11 @@ export async function screenshotFile({ workspace, session, screenshot, signal, e
   emit('status', { text: 'Taking a screenshot…' });
   const size = screenshotSize(input.width, input.height);
   const bytes = await screenshot({ session, path, ...size, signal });
-  return show(`screenshot of ${path.slice(0, 150)} (${size.width}x${size.height})`, 'image/png', bytes, false, `screenshot, ${size.width}x${size.height} pixels`);
+  return show(
+    `screenshot of ${path.slice(0, 150)} (${size.width}x${size.height})`,
+    'image/png',
+    bytes,
+    false,
+    `screenshot, ${size.width}x${size.height} pixels`
+  );
 }

@@ -30,34 +30,77 @@ Keep exact identifiers. Do not invent anything that is not in the conversation. 
 const maxTokens = 16000;
 
 interface CompactionInput {
-  store: Store; session: Session; models: Pick<ModelAccess, 'count' | 'message' | 'describe'>; signal?: AbortSignal; emit?: Emit; turnCost?: number; settings?: Settings;
+  store: Store;
+  session: Session;
+  models: Pick<ModelAccess, 'count' | 'message' | 'describe'>;
+  signal?: AbortSignal;
+  emit?: Emit;
+  turnCost?: number;
+  settings?: Settings;
 }
-export async function compactSession({ store, session, models, signal, emit = () => {}, turnCost = 0, settings = store.settings() }: CompactionInput) {
+export async function compactSession({
+  store,
+  session,
+  models,
+  signal,
+  emit = () => {},
+  turnCost = 0,
+  settings = store.settings()
+}: CompactionInput) {
   // Summaries can use a cheaper model than the conversation itself.
   const model = settings.summaryModel || settings.model;
   const price = getPrice(model, settings.priceOverrides);
   if (!price) throw new Error(`No token prices are known for the summary model "${model}". Choose another summary model in Settings.`);
   const messages = sharedMessages(store, session.id);
   const plan = planCompaction(messages, store.compaction(session.id), settings.compactKeep);
-  if (!plan) throw Object.assign(new Error('There is nothing to summarize yet. The most recent turns are always kept as written.'), { code: 'NOTHING' });
+  if (!plan) {
+    throw Object.assign(new Error('There is nothing to summarize yet. The most recent turns are always kept as written.'), {
+      code: 'NOTHING'
+    });
+  }
   const about = models.describe(model);
   // Not cached: it is sent once.
   const request: ModelRequest = {
-    model, maxTokens: outputLimit({ maxTokens }, about), system, thinking: leastThinking(about.thinking),
-    messages: [{ role: 'user', content: [{ type: 'text', text: `<conversation>\n${transcript(messages.slice(plan.from, plan.to), plan.previousSummary)}\n</conversation>\n\n${instruction}` }] }]
+    model,
+    maxTokens: outputLimit({ maxTokens }, about),
+    system,
+    thinking: leastThinking(about.thinking),
+    messages: [
+      {
+        role: 'user',
+        content: [
+          {
+            type: 'text',
+            text: `<conversation>\n${transcript(messages.slice(plan.from, plan.to), plan.previousSummary)}\n</conversation>\n\n${instruction}`
+          }
+        ]
+      }
+    ]
   };
   emit('status', { text: 'Counting tokens for the summary…' });
-  const counted = await models.count(request, signal), inputTokens = counted.tokens;
+  const counted = await models.count(request, signal);
+  const inputTokens = counted.tokens;
   signal?.throwIfAborted();
   const reserve = reserveFor(request, counted, price);
   const requests = new PaidRequests({ store, session, settings, models, signal, emit }, turnCost);
   requests.guard(reserve);
   emit('status', { text: 'Summarizing earlier messages…' });
-  const sent = await requests.send({ request, price, inputTokens, reserve, note: 'Context compaction', interruptedNote: 'Context compaction · interrupted, estimated from the tokens received' });
+  const sent = await requests.send({
+    request,
+    price,
+    inputTokens,
+    reserve,
+    note: 'Context compaction',
+    interruptedNote: 'Context compaction · interrupted, estimated from the tokens received'
+  });
   if (!sent.ok) throw sent.error;
   const { result, cost } = sent;
   const { state, text: summary, problem } = readOutcome(result, providerOf(model).provider.assistant);
-  if (state !== 'complete' || !summary) throw new Error(`${problem || 'The model returned an empty summary.'} The conversation was left unchanged. Try again, or choose another summary model in Settings.`);
+  if (state !== 'complete' || !summary) {
+    throw new Error(
+      `${problem || 'The model returned an empty summary.'} The conversation was left unchanged. Try again, or choose another summary model in Settings.`
+    );
+  }
   store.saveCompaction(session.id, summary, messages[plan.to].id);
   return { cost, summarized: plan.to - plan.from, summaryLength: summary.length };
 }

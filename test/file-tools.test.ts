@@ -15,14 +15,20 @@ import { read, toolResults } from './support/helpers.ts';
 const { reverseProposal } = loosely(approvalModule);
 const { syntaxProblem } = loosely(checksModule);
 
-const present = (app, file) => fs.access(path.join(app.root, file)).then(() => true, () => false);
+const present = (app, file) =>
+  fs.access(path.join(app.root, file)).then(
+    () => true,
+    () => false
+  );
 
 test('delete_file and rename_file are proposed, applied, and protected like other edits', async t => {
-  const root = await fixture(t); const workspace = new Workspace(await rootPath(root));
+  const root = await fixture(t);
+  const workspace = new Workspace(await rootPath(root));
   await fs.writeFile(path.join(root, 'a.txt'), 'alpha\n');
   await fs.writeFile(path.join(root, 'b.txt'), 'beta\n');
   const removal = await proposeChange(workspace, 'delete_file', { path: 'a.txt' });
-  assert.equal(removal.after, null); assert.equal(removal.before, 'alpha\n');
+  assert.equal(removal.after, null);
+  assert.equal(removal.before, 'alpha\n');
   assert.equal(await applyChange(workspace, removal), 'Deleted a.txt');
   await assert.rejects(fs.access(path.join(root, 'a.txt')));
   await assert.rejects(proposeChange(workspace, 'delete_file', { path: 'a.txt' }), /does not exist/);
@@ -42,22 +48,49 @@ test('delete_file and rename_file are proposed, applied, and protected like othe
 });
 
 test('edit_file can apply several edits in one proposal, each against the text left by the one before', async t => {
-  const root = await fixture(t); const workspace = new Workspace(await rootPath(root));
+  const root = await fixture(t);
+  const workspace = new Workspace(await rootPath(root));
   await fs.writeFile(path.join(root, 'm.js'), 'one\ntwo\nthree\n');
-  const edit = await proposeChange(workspace, 'edit_file', { path: 'm.js', edits: [{ old_text: 'one', new_text: '1' }, { old_text: 'three', new_text: '3' }] });
+  const edit = await proposeChange(workspace, 'edit_file', {
+    path: 'm.js',
+    edits: [
+      { old_text: 'one', new_text: '1' },
+      { old_text: 'three', new_text: '3' }
+    ]
+  });
   assert.equal(edit.after, '1\ntwo\n3\n');
-  const chained = await proposeChange(workspace, 'edit_file', { path: 'm.js', edits: [{ old_text: 'one', new_text: 'two' }, { old_text: 'two\ntwo', new_text: 'x' }] });
+  const chained = await proposeChange(workspace, 'edit_file', {
+    path: 'm.js',
+    edits: [
+      { old_text: 'one', new_text: 'two' },
+      { old_text: 'two\ntwo', new_text: 'x' }
+    ]
+  });
   assert.equal(chained.after, 'x\nthree\n');
-  await assert.rejects(proposeChange(workspace, 'edit_file', { path: 'm.js', edits: [{ old_text: 'one', new_text: '1' }, { old_text: 'missing', new_text: 'x' }] }), /Edit 2 of 2/);
+  await assert.rejects(
+    proposeChange(workspace, 'edit_file', {
+      path: 'm.js',
+      edits: [
+        { old_text: 'one', new_text: '1' },
+        { old_text: 'missing', new_text: 'x' }
+      ]
+    }),
+    /Edit 2 of 2/
+  );
   await assert.rejects(proposeChange(workspace, 'edit_file', { path: 'm.js', edits: [] }), /between 1 and 50/);
-  await assert.rejects(proposeChange(workspace, 'edit_file', { path: 'm.js', old_text: 'one', new_text: '1', edits: [{ old_text: 'two', new_text: '2' }] }), /not both/);
+  await assert.rejects(
+    proposeChange(workspace, 'edit_file', { path: 'm.js', old_text: 'one', new_text: '1', edits: [{ old_text: 'two', new_text: '2' }] }),
+    /not both/
+  );
   await applyChange(workspace, edit);
   assert.equal(await fs.readFile(path.join(root, 'm.js'), 'utf8'), '1\ntwo\n3\n');
 });
 
 test('the agent offers delete, rename, and multi-edit tools', () => {
   const names = tools.map(tool => tool.name);
-  for (const name of ['list_files', 'read_file', 'search_files', 'edit_file', 'create_file', 'delete_file', 'rename_file', 'run_command']) assert.ok(names.includes(name), name);
+  for (const name of ['list_files', 'read_file', 'search_files', 'edit_file', 'create_file', 'delete_file', 'rename_file', 'run_command']) {
+    assert.ok(names.includes(name), name);
+  }
   assert.deepEqual(tools.find(tool => tool.name === 'edit_file')!.input_schema.required, ['path']);
   assert.ok(tools.find(tool => tool.name === 'edit_file')!.input_schema.properties.edits);
 });
@@ -75,11 +108,23 @@ test('a saved file change can be reverted, and Claude is told once on the next m
   assert.equal(app.store.getAction(action.id).status, 'reverted');
   assert.equal((await app.request(`/api/actions/${action.id}/revert`, {})).status, 409);
   const actions = app.store.actions(session.id);
-  assert.equal(actions.length, 2); assert.equal(actions[1].payload.revertOf, action.id); assert.equal(actions[1].status, 'completed');
+  assert.equal(actions.length, 2);
+  assert.equal(actions[1].payload.revertOf, action.id);
+  assert.equal(actions[1].status, 'completed');
   await turn(app, session, { text: 'Continue' });
-  assert.ok(app.bodies.at(-1).messages.at(-1).content.some(block => block.type === 'text' && /reverted changes to main\.js/.test(block.text)));
+  assert.ok(
+    app.bodies
+      .at(-1)
+      .messages.at(-1)
+      .content.some(block => block.type === 'text' && /reverted changes to main\.js/.test(block.text))
+  );
   await turn(app, session, { text: 'And again' });
-  assert.ok(!app.bodies.at(-1).messages.at(-1).content.some(block => /reverted changes/.test(block.text ?? '')));
+  assert.ok(
+    !app.bodies
+      .at(-1)
+      .messages.at(-1)
+      .content.some(block => /reverted changes/.test(block.text ?? ''))
+  );
 });
 
 test('a revert refuses to overwrite later changes to the same file', async t => {
@@ -91,7 +136,8 @@ test('a revert refuses to overwrite later changes to the same file', async t => 
   const [action] = app.store.actions(session.id);
   await fs.writeFile(path.join(app.root, 'main.js'), 'edited by hand');
   const blocked = await app.request(`/api/actions/${action.id}/revert`, {});
-  assert.equal(blocked.status, 409); assert.match((await blocked.json()).error, /changed since/);
+  assert.equal(blocked.status, 409);
+  assert.match((await blocked.json()).error, /changed since/);
   assert.equal(await read(app, 'main.js'), 'edited by hand');
   assert.equal(app.store.getAction(action.id).status, 'completed');
   assert.equal((await app.request('/api/actions/not-an-action/revert', {})).status, 404);
@@ -102,19 +148,32 @@ test('reverting a created file removes it, and reverting a delete or rename rest
   await fs.writeFile(path.join(app.root, 'keep.txt'), 'keep me\n');
   await fs.writeFile(path.join(app.root, 'move.txt'), 'move me\n');
   const session = await app.create('code');
-  app.queue.push(toolResponse('create_file', { path: 'made.txt', content: 'hello\n' }, 't1'), toolResponse('delete_file', { path: 'keep.txt' }, 't2'),
-    toolResponse('rename_file', { path: 'move.txt', new_path: 'moved/there.txt' }, 't3'), textResponse('All done.'));
+  app.queue.push(
+    toolResponse('create_file', { path: 'made.txt', content: 'hello\n' }, 't1'),
+    toolResponse('delete_file', { path: 'keep.txt' }, 't2'),
+    toolResponse('rename_file', { path: 'move.txt', new_path: 'moved/there.txt' }, 't3'),
+    textResponse('All done.')
+  );
   await turn(app, session, { text: 'Do three things' });
-  assert.equal(await present(app, 'made.txt'), true); assert.equal(await present(app, 'keep.txt'), false);
-  assert.equal(await present(app, 'move.txt'), false); assert.equal(await read(app, 'moved/there.txt'), 'move me\n');
+  assert.equal(await present(app, 'made.txt'), true);
+  assert.equal(await present(app, 'keep.txt'), false);
+  assert.equal(await present(app, 'move.txt'), false);
+  assert.equal(await read(app, 'moved/there.txt'), 'move me\n');
   const originals = app.store.actions(session.id).filter(action => !action.payload.revertOf);
   assert.equal(originals.length, 3);
   for (const action of originals) assert.equal((await app.request(`/api/actions/${action.id}/revert`, {})).status, 200);
   assert.equal(await present(app, 'made.txt'), false);
   assert.equal(await read(app, 'keep.txt'), 'keep me\n');
-  assert.equal(await read(app, 'move.txt'), 'move me\n'); assert.equal(await present(app, 'moved/there.txt'), false);
+  assert.equal(await read(app, 'move.txt'), 'move me\n');
+  assert.equal(await present(app, 'moved/there.txt'), false);
   assert.deepEqual(reverseProposal({ repo: 'r', path: 'a', before: 'x', after: 'y' }), { repo: 'r', path: 'a', before: 'y', after: 'x' });
-  assert.deepEqual(reverseProposal({ repo: 'r', path: 'a', renameTo: 'b', before: 'x', after: 'x' }), { repo: 'r', path: 'b', renameTo: 'a', before: 'x', after: 'x' });
+  assert.deepEqual(reverseProposal({ repo: 'r', path: 'a', renameTo: 'b', before: 'x', after: 'x' }), {
+    repo: 'r',
+    path: 'b',
+    renameTo: 'a',
+    before: 'x',
+    after: 'x'
+  });
 });
 
 test('read_files, file_outline, copy_file, and create_directory work like the other file tools, and can be undone', async t => {
@@ -123,20 +182,31 @@ test('read_files, file_outline, copy_file, and create_directory work like the ot
   await fs.writeFile(path.join(app.root, 'b.md'), '# Title\n');
   await fs.writeFile(path.join(app.root, '.env'), 'SECRET=1');
   const session = await app.create('code');
-  app.queue.push(toolResponse('read_files', { paths: ['a.js', 'b.md', '.env', 'missing.txt'] }, 't1'), toolResponse('file_outline', { path: 'a.js' }, 't2'),
-    toolResponse('copy_file', { path: 'a.js', new_path: 'copy/a.js' }, 't3'), toolResponse('create_directory', { path: 'empty' }, 't4'),
-    toolResponse('copy_file', { path: 'a.js', new_path: 'b.md' }, 't5'), textResponse('Done.'));
+  app.queue.push(
+    toolResponse('read_files', { paths: ['a.js', 'b.md', '.env', 'missing.txt'] }, 't1'),
+    toolResponse('file_outline', { path: 'a.js' }, 't2'),
+    toolResponse('copy_file', { path: 'a.js', new_path: 'copy/a.js' }, 't3'),
+    toolResponse('create_directory', { path: 'empty' }, 't4'),
+    toolResponse('copy_file', { path: 'a.js', new_path: 'b.md' }, 't5'),
+    textResponse('Done.')
+  );
   await turn(app, session, { text: 'Use the tools' });
   const [many, outline, copied, made, refused] = toolResults(app.bodies.at(-1));
   assert.match(many.text, /\[a\.js · lines 1-1 of 1\][\s\S]*\[b\.md · lines 1-1 of 1\]/);
-  assert.match(many.text, /\[\.env: .*excluded/); assert.match(many.text, /\[missing\.txt: /); assert.doesNotMatch(many.text, /SECRET/);
+  assert.match(many.text, /\[\.env: .*excluded/);
+  assert.match(many.text, /\[missing\.txt: /);
+  assert.doesNotMatch(many.text, /SECRET/);
   assert.match(outline.text, /outline .*\n1\texport function a\(\) \{\}/);
-  assert.equal(copied.text, 'Saved copy/a.js'); assert.equal(await read(app, 'copy/a.js'), 'export function a() {}\n');
-  assert.equal(made.text, 'Created folder empty'); assert.ok((await fs.stat(path.join(app.root, 'empty'))).isDirectory());
-  assert.equal(refused.is_error, true); assert.match(refused.text, /already exists/);
+  assert.equal(copied.text, 'Saved copy/a.js');
+  assert.equal(await read(app, 'copy/a.js'), 'export function a() {}\n');
+  assert.equal(made.text, 'Created folder empty');
+  assert.ok((await fs.stat(path.join(app.root, 'empty'))).isDirectory());
+  assert.equal(refused.is_error, true);
+  assert.match(refused.text, /already exists/);
   const actions = app.store.actions(session.id).filter(action => action.kind === 'file');
   for (const action of actions) assert.equal((await app.request(`/api/actions/${action.id}/revert`, {})).status, 200);
-  assert.equal(await present(app, 'copy/a.js'), false); assert.equal(await present(app, 'empty'), false);
+  assert.equal(await present(app, 'copy/a.js'), false);
+  assert.equal(await present(app, 'empty'), false);
 });
 
 test('a syntax error is reported only when the edit introduced it', async () => {

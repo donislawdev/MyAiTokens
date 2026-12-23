@@ -3,7 +3,8 @@ export const baseName = (folder: string) => folder.split(/[\\/]/).findLast(Boole
 
 // The parts of a path, each with the path that leads to it: C:\ > Users > me, or / > home > me.
 export function pathParts(full: string): { name: string; path: string }[] {
-  const windows = /^[A-Za-z]:|^\\\\/.test(full), separator = windows ? '\\' : '/';
+  const windows = /^[A-Za-z]:|^\\\\/.test(full);
+  const separator = windows ? '\\' : '/';
   const parts: { name: string; path: string }[] = [];
   let walked = full.startsWith('\\\\') ? '\\\\' : full.startsWith('/') ? '/' : '';
   if (walked === '/') parts.push({ name: '/', path: '/' });

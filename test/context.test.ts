@@ -24,11 +24,22 @@ test('a conversation is kept for reuse, and caching can be turned off', async t 
 
 test('long Code turns let the API leave out old tool results, and stop asking if the model does not support it', async t => {
   let refuse = false;
-  const app = await appFixture(t, { check: body => { if (refuse && body.trimToolResults) throw new ProviderError('Anthropic: context_management: not supported for this model [400]', { kind: 'option', option: 'trimToolResults', status: 400 }); } });
+  const app = await appFixture(t, {
+    check: body => {
+      if (refuse && body.trimToolResults) {
+        throw new ProviderError('Anthropic: context_management: not supported for this model [400]', {
+          kind: 'option',
+          option: 'trimToolResults',
+          status: 400
+        });
+      }
+    }
+  });
   const session = await app.create('code');
   await turn(app, session, { text: 'Hello' });
   const { from, keep } = app.bodies.at(-1).trimToolResults;
-  assert.equal(from, 100000); assert.ok(keep.includes('update_plan'));
+  assert.equal(from, 100000);
+  assert.ok(keep.includes('update_plan'));
   refuse = true;
   const events = await turn(app, session, { text: 'Again' });
   assert.ok(!events.some(event => event.type === 'error'));
@@ -50,8 +61,15 @@ test('large tool results of finished turns are replaced in later requests, and o
   const session = await app.create('code');
   const big = Array.from({ length: 200 }, (_, index) => `line ${index} of a long file`).join('\n');
   await fs.writeFile(path.join(app.root, 'big.txt'), big);
-  const reads = id => ({ content: [{ type: 'tool_use', id, name: 'read_file', input: { path: 'big.txt' } }], usage, stop_reason: 'tool_use' });
-  app.queue.push(reads('r-1'), body => { assert.match(JSON.stringify(body.messages.at(-1)), /line 199 of a long file/); return textResponse('Read it.'); });
+  const reads = id => ({
+    content: [{ type: 'tool_use', id, name: 'read_file', input: { path: 'big.txt' } }],
+    usage,
+    stop_reason: 'tool_use'
+  });
+  app.queue.push(reads('r-1'), body => {
+    assert.match(JSON.stringify(body.messages.at(-1)), /line 199 of a long file/);
+    return textResponse('Read it.');
+  });
   await turn(app, session, { text: 'Read big.txt' });
   app.queue.push(body => {
     const text = JSON.stringify(body.messages);
@@ -63,7 +81,10 @@ test('large tool results of finished turns are replaced in later requests, and o
   assert.match(JSON.stringify(app.store.messages(session.id)), /line 199 of a long file/);
   // With the setting off, everything is sent again.
   await app.request('/api/settings', { pruneResults: false });
-  app.queue.push(body => { assert.match(JSON.stringify(body.messages), /line 199 of a long file/); return textResponse('Ok.'); });
+  app.queue.push(body => {
+    assert.match(JSON.stringify(body.messages), /line 199 of a long file/);
+    return textResponse('Ok.');
+  });
   const events = await turn(app, session, { text: 'A third question' });
   assert.ok(!events.some(event => event.type === 'error'));
 });
@@ -74,10 +95,16 @@ test('a file read twice in one turn is sent once, and a full path inside the pro
   await fs.writeFile(path.join(app.root, 'a.txt'), 'alpha\n');
   const call = (id, input) => ({ type: 'tool_use', id, name: 'read_file', input });
   app.queue.push(
-    () => ({ content: [call('a-1', { path: 'a.txt' }), call('a-2', { path: 'a.txt' }), call('a-3', { path: path.join(app.root, 'a.txt') })], usage, stop_reason: 'tool_use' }),
+    () => ({
+      content: [call('a-1', { path: 'a.txt' }), call('a-2', { path: 'a.txt' }), call('a-3', { path: path.join(app.root, 'a.txt') })],
+      usage,
+      stop_reason: 'tool_use'
+    }),
     body => {
       const [first, second, third] = body.messages.at(-1).content.map(block => block.content);
-      assert.match(first, /alpha/); assert.match(second, /has not changed since you read it/); assert.match(third, /has not changed since you read it/);
+      assert.match(first, /alpha/);
+      assert.match(second, /has not changed since you read it/);
+      assert.match(third, /has not changed since you read it/);
       return textResponse('Done.');
     }
   );

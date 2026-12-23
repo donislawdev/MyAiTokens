@@ -20,7 +20,9 @@ export class Changes {
   // Whether a file was changed since the project check last ran, and how often it ran in this turn.
   private changed = false;
   private checks = 0;
-  constructor(context: CodeContext) { this.context = context; }
+  constructor(context: CodeContext) {
+    this.context = context;
+  }
 
   // Network settings and install-script settings for one command. Commands nobody read run with the network made hard to reach.
   private environment(payload: CommandPayload, decision: Decision) {
@@ -28,24 +30,40 @@ export class Changes {
   }
   private run(payload: CommandPayload, root: string, decision: Decision, actionId: string) {
     const { signal, settings, emit } = this.context;
-    return runCommand(payload, root, signal, { timeout: settings.commandTimeout * 1000, env: this.environment(payload, decision), onOutput: text => emit('output', { id: actionId, text }) });
+    return runCommand(payload, root, signal, {
+      timeout: settings.commandTimeout * 1000,
+      env: this.environment(payload, decision),
+      onOutput: text => emit('output', { id: actionId, text })
+    });
   }
   // What the model gets from a finished command: short output whole, long output as its beginning and end with an id for the rest.
   private describeRun(run: CommandRun) {
     const id = run.output.length > 30000 ? this.context.outputs.keep(this.context.session.id, run.output) : undefined;
-    return { code: run.code, output: previewOutput(run.output, id), timedOut: run.timedOut, cancelled: run.cancelled, ...(id ? { outputId: id, totalCharacters: run.output.length } : {}) };
+    return {
+      code: run.code,
+      output: previewOutput(run.output, id),
+      timedOut: run.timedOut,
+      cancelled: run.cancelled,
+      ...(id ? { outputId: id, totalCharacters: run.output.length } : {})
+    };
   }
 
   // A change is proposed in the folder its path belongs to, and only where the user allowed changes.
   private async filePayload(name: string, input: ToolInput): Promise<{ payload: FilePayload; target: Workspace }> {
     const { folders } = this.context;
     const where = folders.locate(input.path);
-    if (where.folder && !where.folder.write) throw new Error(`@${where.folder.name} is read only. If you need to change it, call request_folder_access with its path and write: true.`);
+    if (where.folder && !where.folder.write) {
+      throw new Error(
+        `@${where.folder.name} is read only. If you need to change it, call request_folder_access with its path and write: true.`
+      );
+    }
     const target = where.workspace;
     let renamed = {};
     if (['rename_file', 'copy_file'].includes(name) && isText(input.new_path)) {
       const to = folders.locate(input.new_path);
-      if (to.workspace !== target) throw new Error(`${name} works within one folder. Read the file and use create_file in the other folder instead.`);
+      if (to.workspace !== target) {
+        throw new Error(`${name} works within one folder. Read the file and use create_file in the other folder instead.`);
+      }
       if (to.folder && !to.folder.write) throw new Error(`@${to.folder.name} is read only.`);
       renamed = { new_path: to.path };
     }
@@ -57,7 +75,8 @@ export class Changes {
     const { actions, careful, signal } = this.context;
     const { payload, target } = await this.filePayload(name, input);
     // Why this action always needs a person, shown on its card (it is also why auto-accept left it alone).
-    const review = reviewReason({ kind: 'file', payload }), held = careful.holds('file');
+    const review = reviewReason({ kind: 'file', payload });
+    const held = careful.holds('file');
     if (review) payload.review = review;
     if (held) payload.careful = held;
     const action = actions.create('file', payload);
@@ -68,19 +87,29 @@ export class Changes {
       let content = await applyChange(target, payload);
       this.changed = true;
       // A syntax error caught now saves a test run and a step later. Only problems the edit introduced are mentioned.
-      const problem = isText(payload.after) && !payload.renameTo && !payload.copyOf ? await syntaxProblem(payload.path, payload.after, payload.before) : null;
+      const problem =
+        isText(payload.after) && !payload.renameTo && !payload.copyOf
+          ? await syntaxProblem(payload.path, payload.after, payload.before)
+          : null;
       if (problem) content += `\n[Syntax check after saving found a problem:\n${problem}\nFix it before continuing.]`;
       actions.update(action, 'completed', content);
       return { content };
-    } catch (error) { actions.update(action, 'failed', errorMessage(error)); throw error; }
+    } catch (error) {
+      actions.update(action, 'failed', errorMessage(error));
+      throw error;
+    }
   }
 
   private commandFolder(cwd: unknown): Workspace {
     const { folders, workspace } = this.context;
     if (cwd === undefined || cwd === '') return workspace;
     const where = folders.locate(cwd);
-    if (where.path) throw new Error('cwd must be the project or an added folder itself, such as "@name". Pass sub-folders as arguments instead.');
-    if (where.folder && !where.folder.write) throw new Error(`Commands run only in folders that allow changes, and @${where.folder.name} is read only.`);
+    if (where.path) {
+      throw new Error('cwd must be the project or an added folder itself, such as "@name". Pass sub-folders as arguments instead.');
+    }
+    if (where.folder && !where.folder.write) {
+      throw new Error(`Commands run only in folders that allow changes, and @${where.folder.name} is read only.`);
+    }
     return where.workspace;
   }
   private async commandPayload(input: unknown, background: boolean): Promise<{ payload: CommandPayload; target: Workspace }> {
@@ -91,7 +120,15 @@ export class Changes {
     const roots = folders.extras.filter(folder => folder.write).map(folder => folder.path);
     // Only what the model may decide. Everything else in the payload is a finding of the app, such as the folders that need no review.
     const { executable, args, reason, cwd } = input;
-    const payload: CommandPayload = { executable, args: [...args], reason, ...(cwd === undefined ? {} : { cwd }), repo: target.root, ...(roots.length ? { roots: [session.repo, ...roots] } : {}), ...(background ? { background: true } : {}) };
+    const payload: CommandPayload = {
+      executable,
+      args: [...args],
+      reason,
+      ...(cwd === undefined ? {} : { cwd }),
+      repo: target.root,
+      ...(roots.length ? { roots: [session.repo, ...roots] } : {}),
+      ...(background ? { background: true } : {})
+    };
     // Package installs: install scripts off (unless the user turned that off), and a check of every package name.
     const safer = settings.blockInstallScripts === false ? null : withoutScripts(payload);
     if (safer) {
@@ -109,7 +146,8 @@ export class Changes {
     const { actions, careful, signal } = this.context;
     if (background && !this.context.processes) throw new Error(noProcesses);
     const { payload, target } = await this.commandPayload(input, background);
-    const review = reviewReason({ kind: 'command', payload }), held = careful.holds('command');
+    const review = reviewReason({ kind: 'command', payload });
+    const held = careful.holds('command');
     if (review) payload.review = review;
     if (held) payload.careful = held;
     const action = actions.create('command', payload);
@@ -118,14 +156,25 @@ export class Changes {
     actions.update(action, 'running');
     try {
       signal.throwIfAborted();
-      const outcome = background ? await this.startProcess(payload, target, decision) : await this.finishCommand(payload, target, decision, action.id);
+      const outcome = background
+        ? await this.startProcess(payload, target, decision)
+        : await this.finishCommand(payload, target, decision, action.id);
       actions.update(action, outcome.failed ? 'failed' : 'completed', outcome.content);
       return outcome;
-    } catch (error) { actions.update(action, 'failed', errorMessage(error)); throw error; }
+    } catch (error) {
+      actions.update(action, 'failed', errorMessage(error));
+      throw error;
+    }
   }
   private async finishCommand(payload: CommandPayload, target: Workspace, decision: Decision, actionId: string) {
     const run = await this.run(payload, target.root, decision, actionId);
-    const content = JSON.stringify({ ...this.describeRun(run), ...(payload.note ? { note: payload.note } : {}), ...(decision === 'auto' && this.context.settings.offlineAuto !== false ? { network: 'blocked (ran without review); if it needs the internet, say so' } : {}) });
+    const content = JSON.stringify({
+      ...this.describeRun(run),
+      ...(payload.note ? { note: payload.note } : {}),
+      ...(decision === 'auto' && this.context.settings.offlineAuto !== false
+        ? { network: 'blocked (ran without review); if it needs the internet, say so' }
+        : {})
+    });
     return { content, failed: !succeeded(run) };
   }
   private async startProcess(payload: CommandPayload, target: Workspace, decision: Decision) {
@@ -142,7 +191,9 @@ export class Changes {
     if (!processes) throw new Error(noProcesses);
     if (input.id === undefined || input.id === '') {
       const list = processes.list(session.id);
-      return list.length ? list.map(item => `${item.id} · ${item.running ? 'running' : `ended (exit code ${item.code})`} · ${item.command}`).join('\n') : 'No background processes in this conversation.';
+      return list.length
+        ? list.map(item => `${item.id} · ${item.running ? 'running' : `ended (exit code ${item.code})`} · ${item.command}`).join('\n')
+        : 'No background processes in this conversation.';
     }
     const waitMs = isInteger(input.wait_seconds) ? Math.min(30, Math.max(0, input.wait_seconds)) * 1000 : 0;
     if (waitMs) emit('status', { text: 'Waiting for process output…' });
@@ -165,26 +216,43 @@ export class Changes {
     const { settings, session, careful, actions, emit, signal } = this.context;
     const check = settings.checkCommands?.[session.repo];
     if (!check || !this.changed || this.checks >= 2) return null;
-    this.changed = false; this.checks++;
+    this.changed = false;
+    this.checks++;
     const held = careful.holds('command');
-    const payload: CommandPayload = { executable: check.executable, args: [...check.args], reason: 'Project check after the model\'s changes (you set it up).', repo: session.repo, check: true, ...(held ? { careful: held } : {}) };
+    const payload: CommandPayload = {
+      executable: check.executable,
+      args: [...check.args],
+      reason: "Project check after the model's changes (you set it up).",
+      repo: session.repo,
+      check: true,
+      ...(held ? { careful: held } : {})
+    };
     const action = actions.create('command', payload);
     // In careful mode the check waits like any command; otherwise it runs at once, with the network made hard to reach.
     const decision = held ? await actions.decide(action) : 'auto';
-    if (!decision) { emit('notice', { text: 'The project check was skipped.' }); return null; }
+    if (!decision) {
+      emit('notice', { text: 'The project check was skipped.' });
+      return null;
+    }
     actions.update(action, 'running');
     emit('status', { text: `Running the project check: ${commandLabel(check)}` });
     let run: CommandRun;
-    try { run = await this.run(payload, session.repo, decision, action.id); }
-    catch (error) {
+    try {
+      run = await this.run(payload, session.repo, decision, action.id);
+    } catch (error) {
       actions.update(action, 'failed', errorMessage(error));
       emit('notice', { text: `The project check could not run: ${errorMessage(error)}` });
       return null;
     }
-    const shown = this.describeRun(run), passed = succeeded(run);
+    const shown = this.describeRun(run);
+    const passed = succeeded(run);
     actions.update(action, passed ? 'completed' : 'failed', JSON.stringify(shown));
     signal.throwIfAborted();
-    emit('notice', { text: passed ? `Project check passed: ${commandLabel(check)}` : `Project check failed: ${commandLabel(check)}. The model gets the output to fix it.` });
+    emit('notice', {
+      text: passed
+        ? `Project check passed: ${commandLabel(check)}`
+        : `Project check failed: ${commandLabel(check)}. The model gets the output to fix it.`
+    });
     if (passed) return null;
     const tail = run.output.length > 8000 ? `[…]\n${run.output.slice(-8000)}` : run.output;
     return `[Automatic project check after your changes: \`${commandLabel(check)}\` ${run.timedOut ? 'timed out' : `failed with exit code ${run.code}`}.${shown.outputId ? ` The full output is read_command_output id "${shown.outputId}".` : ''}]\n${tail}\n[Fix it if your changes caused it. If it failed before your changes or is unrelated, say so briefly and stop.]`;
@@ -193,10 +261,18 @@ export class Changes {
   handlers(): ToolHandlers {
     const file = (name: string): ToolHandlers => ({ [name]: input => this.changeFile(name, input) });
     return {
-      ...file('edit_file'), ...file('create_file'), ...file('delete_file'), ...file('rename_file'), ...file('copy_file'), ...file('create_directory'),
-      run_command: (_input, call) => this.command(call.input, false), start_process: (_input, call) => this.command(call.input, true),
-      read_process_output: input => this.readProcess(input), stop_process: input => this.stopProcess(input),
-      read_command_output: input => this.context.outputs.read(this.context.session.id, input.id, { offset: input.offset, limit: input.limit, contains: input.contains })
+      ...file('edit_file'),
+      ...file('create_file'),
+      ...file('delete_file'),
+      ...file('rename_file'),
+      ...file('copy_file'),
+      ...file('create_directory'),
+      run_command: (_input, call) => this.command(call.input, false),
+      start_process: (_input, call) => this.command(call.input, true),
+      read_process_output: input => this.readProcess(input),
+      stop_process: input => this.stopProcess(input),
+      read_command_output: input =>
+        this.context.outputs.read(this.context.session.id, input.id, { offset: input.offset, limit: input.limit, contains: input.contains })
     };
   }
 }

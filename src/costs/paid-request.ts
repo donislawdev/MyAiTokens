@@ -9,18 +9,33 @@ import { OutputMeter } from './output-meter.ts';
 import { calculateCost, interruptedCost, interruptedUsage } from './pricing.ts';
 
 interface PaidRequest {
-  request: ModelRequest; price: Price; inputTokens: number; reserve: number;
+  request: ModelRequest;
+  price: Price;
+  inputTokens: number;
+  reserve: number;
   // What the usage ledger says about this request, and about one that was cut off.
-  note?: string; interruptedNote: string;
+  note?: string;
+  interruptedNote: string;
 }
-type PaidResult = { ok: true; result: MessageResult; cost: number }
+type PaidResult =
+  | { ok: true; result: MessageResult; cost: number }
   // `rejected`: the API answered with an error before generating anything, so nothing was billed.
   | { ok: false; error: unknown; rejected: boolean; cost: number; usage: Usage };
 
 export class PaidRequests {
   turnCost: number;
-  private context: { store: Store; session: Session; settings: Settings; models: Pick<ModelAccess, 'message'>; signal?: AbortSignal; emit: Emit };
-  constructor(context: PaidRequests['context'], turnCost = 0) { this.context = context; this.turnCost = turnCost; }
+  private context: {
+    store: Store;
+    session: Session;
+    settings: Settings;
+    models: Pick<ModelAccess, 'message'>;
+    signal?: AbortSignal;
+    emit: Emit;
+  };
+  constructor(context: PaidRequests['context'], turnCost = 0) {
+    this.context = context;
+    this.turnCost = turnCost;
+  }
 
   // Throws with the reason when a request that may cost this much is not allowed by the user's limits. `ways` finds what fits into the money for a turn.
   guard(reserve: number, ways: (room: number) => WayOut[] = () => []) {
@@ -29,7 +44,10 @@ export class PaidRequests {
     if (blocked) throw new LimitError(blocked, ways(roomForTurn(store, settings, undefined, session.id)));
   }
 
-  async send({ request, price, inputTokens, reserve, note = '', interruptedNote }: PaidRequest, handlers: StreamHandlers = {}): Promise<PaidResult> {
+  async send(
+    { request, price, inputTokens, reserve, note = '', interruptedNote }: PaidRequest,
+    handlers: StreamHandlers = {}
+  ): Promise<PaidResult> {
     const { store, session, models, signal, emit } = this.context;
     const meter = new OutputMeter();
     let observed: Usage = {};
@@ -44,7 +62,17 @@ export class PaidRequests {
     };
     let result: MessageResult;
     try {
-      result = await models.message(request, meter.watch({ ...handlers, usage: usage => { observed = usage; handlers.usage?.(usage); } }), signal);
+      result = await models.message(
+        request,
+        meter.watch({
+          ...handlers,
+          usage: usage => {
+            observed = usage;
+            handlers.usage?.(usage);
+          }
+        }),
+        signal
+      );
     } catch (error) {
       // An error response (any HTTP status) arrives before anything is generated, so nothing was billed. A request that was cut off
       // (Stop, a dropped connection) may have been: it is settled at what is known about it, not at the worst case (see interruptedUsage).
@@ -57,7 +85,19 @@ export class PaidRequests {
     // Some providers say what they charged. That is the truth; the calculation is only as good as the price list.
     const cost = result.cost ?? calculateCost(result.usage, price);
     // The ledger says why there is a row without an answer, and whether it cost anything.
-    settle(result.usage, cost, false, result.refusal ? [note, `Declined by the model${cost > 0 ? '' : result.cost === 0 ? ', not charged' : ', and the provider did not say what it charged'}`].filter(Boolean).join(' \u00b7 ') : undefined);
+    settle(
+      result.usage,
+      cost,
+      false,
+      result.refusal
+        ? [
+            note,
+            `Declined by the model${cost > 0 ? '' : result.cost === 0 ? ', not charged' : ', and the provider did not say what it charged'}`
+          ]
+            .filter(Boolean)
+            .join(' \u00b7 ')
+        : undefined
+    );
     return { ok: true, result, cost };
   }
 }

@@ -22,10 +22,12 @@ export class NoSafe extends Error {}
 
 // Long enough for somebody who has to unlock it first.
 const patience = 60000;
-const run = (executable: string, args: string[], input = '') => capture(executable, args, homedir(), { timeout: patience, maxBytes: 1e6, input, errorsApart: true, env: desktopEnvironment() });
+const run = (executable: string, args: string[], input = '') =>
+  capture(executable, args, homedir(), { timeout: patience, maxBytes: 1e6, input, errorsApart: true, env: desktopEnvironment() });
 // What the program said stays out of the message: it could repeat a part of what it was given.
 const failed = (what: string, code: number | null) => new Error(`The saved keys could not be ${what} (code ${code ?? 'none'}).`);
-const encode = (text: string) => Buffer.from(text, 'utf8').toString('base64'), decode = (text: string) => Buffer.from(text.trim(), 'base64').toString('utf8');
+const encode = (text: string) => Buffer.from(text, 'utf8').toString('base64');
+const decode = (text: string) => Buffer.from(text.trim(), 'base64').toString('utf8');
 
 // Windows encrypts a text for the account that is signed in, and the app keeps the result in a file. On another computer or in another
 // account the file is of no use.
@@ -39,22 +41,45 @@ export function windowsSafe(folder: string, windows?: string): KeySafe {
   return {
     kind: 'windows',
     async read() {
-      const locked = await fs.readFile(file, 'utf8').catch(error => { if (errorCode(error) === 'ENOENT') return null; throw error; });
-      return locked === null ? null : decode(await convert('read', "(New-Object pscredential 'x', (ConvertTo-SecureString $text)).GetNetworkCredential().Password", locked.trim()));
+      const locked = await fs.readFile(file, 'utf8').catch(error => {
+        if (errorCode(error) === 'ENOENT') return null;
+        throw error;
+      });
+      return locked === null
+        ? null
+        : decode(
+            await convert(
+              'read',
+              "(New-Object pscredential 'x', (ConvertTo-SecureString $text)).GetNetworkCredential().Password",
+              locked.trim()
+            )
+          );
     },
     async write(text) {
-      if (!text) { await fs.rm(file, { force: true }); return; }
-      const locked = await convert('saved', 'ConvertFrom-SecureString (ConvertTo-SecureString $text -AsPlainText -Force)', encode(text)), temporary = `${file}.${randomUUID()}.tmp`;
-      try { await fs.writeFile(temporary, locked, { flag: 'wx', mode: 0o600 }); await fs.rename(temporary, file); }
-      finally { await fs.rm(temporary, { force: true }); }
+      if (!text) {
+        await fs.rm(file, { force: true });
+        return;
+      }
+      const locked = await convert('saved', 'ConvertFrom-SecureString (ConvertTo-SecureString $text -AsPlainText -Force)', encode(text));
+      const temporary = `${file}.${randomUUID()}.tmp`;
+      try {
+        await fs.writeFile(temporary, locked, { flag: 'wx', mode: 0o600 });
+        await fs.rename(temporary, file);
+      } finally {
+        await fs.rm(temporary, { force: true });
+      }
     }
   };
 }
 
 // The Keychain. `keychain` names another one than the usual one of the account; the tests use one of their own.
 export function macSafe(keychain = ''): KeySafe {
-  const program = '/usr/bin/security', item = ['-s', appName, '-a', 'keys'], place = keychain ? [keychain] : [], missing = 44;
-  const escapeMark = String.raw`\$&`, quote = (text: string) => `"${text.replace(/["\\]/g, escapeMark)}"`;
+  const program = '/usr/bin/security';
+  const item = ['-s', appName, '-a', 'keys'];
+  const place = keychain ? [keychain] : [];
+  const missing = 44;
+  const escapeMark = String.raw`\$&`;
+  const quote = (text: string) => `"${text.replace(/["\\]/g, escapeMark)}"`;
   const read = async () => {
     const { code, output } = await run(program, ['find-generic-password', ...item, '-w', ...place]);
     if (code === missing) return null;
@@ -62,7 +87,8 @@ export function macSafe(keychain = ''): KeySafe {
     return decode(output);
   };
   return {
-    kind: 'macos', read,
+    kind: 'macos',
+    read,
     async write(text) {
       if (!text) {
         const { code } = await run(program, ['delete-generic-password', ...item, ...place]);
@@ -70,8 +96,12 @@ export function macSafe(keychain = ''): KeySafe {
         return;
       }
       // -U replaces what is there. With -i the program reads the command from its input, and does not always say when it failed.
-      const { code } = await run(program, ['-i'], `${['add-generic-password', '-U', ...item.map(quote), '-w', encode(text), ...place.map(quote)].join(' ')}\n`);
-      if (code !== 0 || await read() !== text) throw failed('saved', code);
+      const { code } = await run(
+        program,
+        ['-i'],
+        `${['add-generic-password', '-U', ...item.map(quote), '-w', encode(text), ...place.map(quote)].join(' ')}\n`
+      );
+      if (code !== 0 || (await read()) !== text) throw failed('saved', code);
     }
   };
 }
@@ -80,7 +110,10 @@ export function macSafe(keychain = ''): KeySafe {
 export function linuxSafe(program = 'secret-tool'): KeySafe {
   const item = ['application', 'my-ai-tokens'];
   const ask = async (args: string[], input?: string) => {
-    const answer = await run(program, args, input).catch(error => { if (errorCode(error) === 'ENOENT') throw new NoSafe('The program secret-tool is not installed.'); throw error; });
+    const answer = await run(program, args, input).catch(error => {
+      if (errorCode(error) === 'ENOENT') throw new NoSafe('The program secret-tool is not installed.');
+      throw error;
+    });
     // It has no code of its own for a missing keyring, and says nothing when there is simply no such secret.
     if (answer.code !== 0 && /org\.freedesktop\.(secrets|DBus)|D-Bus|DBUS/i.test(answer.errors)) throw new NoSafe('No keyring is running.');
     return answer;
@@ -101,4 +134,5 @@ export function linuxSafe(program = 'secret-tool'): KeySafe {
   };
 }
 
-export const systemSafe = (folder: string): KeySafe => process.platform === 'win32' ? windowsSafe(folder) : process.platform === 'darwin' ? macSafe() : linuxSafe();
+export const systemSafe = (folder: string): KeySafe =>
+  process.platform === 'win32' ? windowsSafe(folder) : process.platform === 'darwin' ? macSafe() : linuxSafe();

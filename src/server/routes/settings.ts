@@ -10,22 +10,36 @@ import type { AppState } from '../state.ts';
 
 // Every request reads these choices once, when it starts, so they can change while other conversations run.
 // Limits, prices, and timeouts cannot: a request that is already running would not see them.
-const safeWhileRunning = new Set(['sessionId', 'thinkingLevel', 'webAccess', 'autoApprove', 'templates', 'model', 'systemPrompt', 'openAtStart']);
+const safeWhileRunning = new Set([
+  'sessionId',
+  'thinkingLevel',
+  'webAccess',
+  'autoApprove',
+  'templates',
+  'model',
+  'systemPrompt',
+  'openAtStart'
+]);
 
 async function saveSettings(state: AppState, { body }: Call) {
-  const { store, connections } = state, input = await body();
+  const { store, connections } = state;
+  const input = await body();
   if (Object.keys(input).some(name => !safeWhileRunning.has(name))) state.requireNoRuns();
   const target = isText(input.sessionId) ? input.sessionId : null;
   if (target && input.thinkingLevel !== undefined) state.requireIdle(target);
-  return store.saveSettings(validateSettings(input, store.settings(), model => connections.describe(model), target ? store.session(target)?.model : ''));
+  return store.saveSettings(
+    validateSettings(input, store.settings(), model => connections.describe(model), target ? store.session(target)?.model : '')
+  );
 }
 
 async function connect(state: AppState, { body }: Call) {
   const { store, connections } = state;
   state.requireNoRuns();
-  const input = await body(), { use } = await connections.check(input);
+  const input = await body();
+  const { use } = await connections.check(input);
   state.requireNoRuns();
-  const models = use(), { model } = store.settings();
+  const models = use();
+  const { model } = store.settings();
   // Whoever never chose a model gets one that works with the key. A choice stays, also while its provider has no key.
   const usable = model !== defaults.model || connections.connected(model) ? model : connections.startingModel(input.provider);
   store.saveSettings(validateSettings({ model: usable }, store.settings(), model => connections.describe(model)));
@@ -46,24 +60,30 @@ async function disconnect(state: AppState, { body }: Call) {
 
 // The project check: a command that ran in a project becomes the check run after the model's changes there.
 async function setCheck({ store }: AppState, { body }: Call) {
-  const input = await body(), settings = store.settings();
+  const input = await body();
+  const settings = store.settings();
   if (input.remove !== undefined) {
     if (!isText(input.remove)) throw fail('Invalid project.');
     const { [input.remove]: removed, ...rest } = settings.checkCommands || {};
     return store.saveSettings({ ...settings, checkCommands: rest }).checkCommands;
   }
   const action = isText(input.actionId) ? store.getAction(input.actionId) : null;
-  if (action?.kind !== 'command' || action.payload.background || !['completed', 'failed'].includes(action.status)) throw fail('Choose a command that has finished.');
-  const owner = store.session(action.session_id), { executable, args, repo } = action.payload;
+  if (action?.kind !== 'command' || action.payload.background || !['completed', 'failed'].includes(action.status)) {
+    throw fail('Choose a command that has finished.');
+  }
+  const owner = store.session(action.session_id);
+  const { executable, args, repo } = action.payload;
   if (owner?.mode !== 'code' || repo !== owner.repo) throw fail('Only a command that ran in the project folder itself can be its check.');
   // Words such as push or install, inline code, and paths outside the project never run without a person reading them.
   const reason = commandReviewReason({ ...action.payload, executable: executable === 'npx' ? 'npm' : executable });
   if (reason) throw fail(`This command cannot run automatically: ${reason}`);
-  return store.saveSettings({ ...settings, checkCommands: { ...settings.checkCommands, [owner.repo]: { executable, args: [...args] } } }).checkCommands;
+  return store.saveSettings({ ...settings, checkCommands: { ...settings.checkCommands, [owner.repo]: { executable, args: [...args] } } })
+    .checkCommands;
 }
 
 async function forgetCommand({ store }: AppState, { body }: Call) {
-  const { repo, executable, args } = await body(), settings = store.settings();
+  const { repo, executable, args } = await body();
+  const settings = store.settings();
   if (!isText(repo) || !isText(executable) || !isTextList(args)) throw fail('Invalid command rule.');
   return store.saveSettings({ ...settings, commandRules: removeRule(settings.commandRules, repo, { executable, args }) }).commandRules;
 }
@@ -89,8 +109,16 @@ export const settingsRoutes = (state: AppState): Route[] => [
   route('GET', '/api/usage/comparison', () => state.compare(recent(state.store.usageRows()))),
   route('GET', '/api/usage/stats', () => usageStats(state.store.usageRows(), state.store.settings().priceOverrides)),
   // The byte-order mark lets spreadsheet programs read non-ASCII conversation titles correctly.
-  route('GET', '/api/usage/export.csv', ({ response }) => sendFile(response, `${String.fromCodePoint(0xfeff)}${usageCsv(state.store.usageRowsWithTitle())}`, 'text/csv; charset=utf-8', { 'content-disposition': 'attachment; filename="usage.csv"' })),
+  route('GET', '/api/usage/export.csv', ({ response }) =>
+    sendFile(response, `${String.fromCodePoint(0xfeff)}${usageCsv(state.store.usageRowsWithTitle())}`, 'text/csv; charset=utf-8', {
+      'content-disposition': 'attachment; filename="usage.csv"'
+    })
+  ),
   route('POST', '/api/usage/:id', call => correctCost(state, call)),
   route('GET', '/api/storage', () => state.storage()),
-  route('POST', '/api/storage/shrink', () => { state.requireNoRuns(); state.store.shrinkDatabase(); return state.storage(); })
+  route('POST', '/api/storage/shrink', () => {
+    state.requireNoRuns();
+    state.store.shrinkDatabase();
+    return state.storage();
+  })
 ];

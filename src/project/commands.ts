@@ -13,28 +13,45 @@ import type { Command } from '../types.ts';
 export function safeEnvironment(from: Record<string, string | undefined> = process.env): Record<string, string | undefined> {
   const environment: Record<string, string | undefined> = {};
   for (const [key, value] of Object.entries(from)) {
-    if (/^(path|pathext|systemroot|windir|comspec|temp|tmp|home|userprofile|homedrive|homepath|appdata|localappdata|programfiles|programfiles\(x86\)|systemdrive|lang|lc_all)$/i.test(key)) environment[key] = value;
+    if (
+      /^(path|pathext|systemroot|windir|comspec|temp|tmp|home|userprofile|homedrive|homepath|appdata|localappdata|programfiles|programfiles\(x86\)|systemdrive|lang|lc_all)$/i.test(
+        key
+      )
+    ) {
+      environment[key] = value;
+    }
   }
   return environment;
 }
 // What a program of the desktop, such as the browser or the keyring, needs to find the screen and the user's own settings. Never everything:
 // the keys from .env are in the environment of this program.
 export function desktopEnvironment(from: Record<string, string | undefined> = process.env): Record<string, string | undefined> {
-  const desktop = Object.entries(from).filter(([name]) => /^(display|wayland_display|xauthority|dbus_session_bus_address|desktop_session|browser|user|logname|shell|xdg_\w+)$/i.test(name));
+  const desktop = Object.entries(from).filter(([name]) =>
+    /^(display|wayland_display|xauthority|dbus_session_bus_address|desktop_session|browser|user|logname|shell|xdg_\w+)$/i.test(name)
+  );
   return { ...safeEnvironment(from), ...Object.fromEntries(desktop) };
 }
 const windows = process.platform === 'win32';
 // Starts a program so that killTree can stop it with everything it starts: outside of Windows it gets a group of processes of its own.
-export const launch = (executable: string, args: string[], options: SpawnOptions): ChildProcess => spawn(findProgram(executable), args, { ...options, shell: false, windowsHide: true, detached: !windows });
+export const launch = (executable: string, args: string[], options: SpawnOptions): ChildProcess =>
+  spawn(findProgram(executable), args, { ...options, shell: false, windowsHide: true, detached: !windows });
 // Stops a command together with everything it started, such as the server behind `npm run dev`.
 export function killTree(child: ChildProcess) {
   if (!child.pid) return;
   if (windows) {
     const tool = path.join(windowsFolder(), 'System32', 'taskkill.exe');
-    spawn(tool, ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => child.kill()).on('exit', code => { if (code) child.kill(); });
+    spawn(tool, ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' })
+      .on('error', () => child.kill())
+      .on('exit', code => {
+        if (code) child.kill();
+      });
     return;
   }
-  try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); }
+  try {
+    process.kill(-child.pid, 'SIGKILL');
+  } catch {
+    child.kill('SIGKILL');
+  }
 }
 
 // Passes on what a program writes, as text. A letter of several bytes can arrive in two pieces, so each stream keeps the unfinished one.
@@ -49,43 +66,124 @@ export const cutNote = '\n[Output truncated]';
 // failures are); the result then has `rest` and `total`. options.live limits how much is streamed to onOutput. options.errorsApart puts what the
 // program writes to its error stream into `errors` instead of `output`. options.input is what the program can read; without it there is nothing.
 interface CaptureOptions {
-  timeout?: number; maxBytes?: number; signal?: AbortSignal; onOutput?: (text: string) => void;
-  tail?: number; live?: number; env?: Record<string, string | undefined>; errorsApart?: boolean; input?: string;
+  timeout?: number;
+  maxBytes?: number;
+  signal?: AbortSignal;
+  onOutput?: (text: string) => void;
+  tail?: number;
+  live?: number;
+  env?: Record<string, string | undefined>;
+  errorsApart?: boolean;
+  input?: string;
 }
 // `left`: the program has ended, and something that it started is still running.
-interface CaptureResult { code: number | null; output: string; errors: string; cut: boolean; timedOut: boolean; cancelled: boolean; left: boolean; rest: string; total: number }
+interface CaptureResult {
+  code: number | null;
+  output: string;
+  errors: string;
+  cut: boolean;
+  timedOut: boolean;
+  cancelled: boolean;
+  left: boolean;
+  rest: string;
+  total: number;
+}
 // Milliseconds without output after a program has ended or was stopped, until nobody waits any longer for what it left behind.
 const quiet = 3000;
 export function capture(executable: string, args: string[], cwd: string, options: CaptureOptions = {}): Promise<CaptureResult> {
   const { timeout = 60000, maxBytes = 64000, signal, onOutput } = options;
   return new Promise((resolve, reject) => {
-    let output = '', errors = '', truncated = false, timedOut = false, rest = '', total = 0, live = 0, code: number | null = null, over = false, left = false, patience: NodeJS.Timeout | undefined;
-    const tail = options.tail || 0, liveLimit = options.live ?? maxBytes;
-    const child = launch(executable, args, { cwd, env: { ...safeEnvironment(), ...options.env }, stdio: ['pipe', 'pipe', 'pipe'] }), { stdin, stdout, stderr } = child;
+    let output = '';
+    let errors = '';
+    let truncated = false;
+    let timedOut = false;
+    let rest = '';
+    let total = 0;
+    let live = 0;
+    let code: number | null = null;
+    let over = false;
+    let left = false;
+    let patience: NodeJS.Timeout | undefined;
+    const tail = options.tail || 0;
+    const liveLimit = options.live ?? maxBytes;
+    const child = launch(executable, args, { cwd, env: { ...safeEnvironment(), ...options.env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const { stdin, stdout, stderr } = child;
     if (!stdin || !stdout || !stderr) throw new Error('The program has no output.'); // TypeScript cannot know that the three pipes above are there.
     stdin.on('error', () => {}); // The program may end without reading it.
     stdin.end(options.input);
     // What a program starts can keep its output open, and would keep this waiting for as long as it runs.
-    const letGo = () => { clearTimeout(patience); patience = setTimeout(() => { left = true; stdout.destroy(); stderr.destroy(); end(); }, quiet); };
+    const letGo = () => {
+      clearTimeout(patience);
+      patience = setTimeout(() => {
+        left = true;
+        stdout.destroy();
+        stderr.destroy();
+        end();
+      }, quiet);
+    };
     const append = (text: string) => {
       if (over) letGo();
       total += text.length;
       const room = Math.max(0, maxBytes - output.length);
       output += text.slice(0, room);
-      if (text.length > room) { truncated = true; if (tail) rest = (rest + text.slice(room)).slice(-tail); }
-      if (live < liveLimit) { const part = text.slice(0, liveLimit - live); live += part.length; onOutput?.(part); }
+      if (text.length > room) {
+        truncated = true;
+        if (tail) rest = (rest + text.slice(room)).slice(-tail);
+      }
+      if (live < liveLimit) {
+        const part = text.slice(0, liveLimit - live);
+        live += part.length;
+        onOutput?.(part);
+      }
     };
     readText(stdout, append);
-    readText(stderr, options.errorsApart ? text => { errors = (errors + text).slice(0, 20000); } : append);
-    const kill = () => { killTree(child); if (!patience) letGo(); };
-    const timer = setTimeout(() => { timedOut = true; kill(); }, timeout);
+    readText(
+      stderr,
+      options.errorsApart
+        ? text => {
+            errors = (errors + text).slice(0, 20000);
+          }
+        : append
+    );
+    const kill = () => {
+      killTree(child);
+      if (!patience) letGo();
+    };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      kill();
+    }, timeout);
     signal?.addEventListener('abort', kill, { once: true });
     if (signal?.aborted) kill();
-    const done = () => { clearTimeout(timer); clearTimeout(patience); signal?.removeEventListener('abort', kill); };
+    const done = () => {
+      clearTimeout(timer);
+      clearTimeout(patience);
+      signal?.removeEventListener('abort', kill);
+    };
     // With `tail` the caller joins the two parts itself; without it the text only says that it was cut.
-    const end = () => { done(); resolve({ code, output: !tail && truncated ? `${output}${cutNote}` : output, errors, cut: truncated, rest, total, timedOut, cancelled: !!signal?.aborted, left }); };
-    child.on('error', error => { done(); reject(error); });
-    child.on('exit', result => { code = result; over = true; letGo(); });
+    const end = () => {
+      done();
+      resolve({
+        code,
+        output: !tail && truncated ? `${output}${cutNote}` : output,
+        errors,
+        cut: truncated,
+        rest,
+        total,
+        timedOut,
+        cancelled: !!signal?.aborted,
+        left
+      });
+    };
+    child.on('error', error => {
+      done();
+      reject(error);
+    });
+    child.on('exit', result => {
+      code = result;
+      over = true;
+      letGo();
+    });
     child.on('close', end);
   });
 }
@@ -99,7 +197,9 @@ export async function commandLine(input: Command, root: string): Promise<Command
 export function notFound(error: unknown, executable: string): unknown {
   if (errorCode(error) !== 'ENOENT') return error;
   const script = process.platform === 'win32' && ['pnpm', 'yarn'].includes(executable);
-  return new Error(`${executable} was not found. ${script ? `On Windows, ${executable} installed through npm is a script that cannot run without a shell. Run it through npx instead: executable "npx", args ["${executable}", …].` : executable === 'npm' || executable === 'npx' ? 'It comes with Node.js, which does not seem to be installed on this computer: https://nodejs.org' : 'Check that it is installed and on PATH.'}`);
+  return new Error(
+    `${executable} was not found. ${script ? `On Windows, ${executable} installed through npm is a script that cannot run without a shell. Run it through npx instead: executable "npx", args ["${executable}", …].` : executable === 'npm' || executable === 'npx' ? 'It comes with Node.js, which does not seem to be installed on this computer: https://nodejs.org' : 'Check that it is installed and on PATH.'}`
+  );
 }
 // What the model receives of a command's output: all of it when short, otherwise the beginning and the end, where errors and
 // summaries are. The whole text is returned as `full` so the caller can keep it for read_command_output.
@@ -110,14 +210,40 @@ export function previewOutput(text: string, id?: string): string {
   return `${text.slice(0, outputPreview.head)}\n[… ${skipped.toLocaleString('en-US')} characters skipped${id ? `. Call read_command_output with id "${id}" and an offset or contains to see them` : ''} …]\n${text.slice(-outputPreview.tail)}`;
 }
 // options.timeout is in milliseconds (5 seconds to 30 minutes); options.onOutput receives live output.
-interface RunOptions { timeout?: unknown; onOutput?: (text: string) => void; env?: Record<string, string> }
+interface RunOptions {
+  timeout?: unknown;
+  onOutput?: (text: string) => void;
+  env?: Record<string, string>;
+}
 export async function runCommand(input: Command, root: string, signal?: AbortSignal, options: RunOptions = {}) {
   const { executable, args } = await commandLine(input, root);
   const timeout = Math.min(1800000, Math.max(5000, Number(options.timeout) || 60000));
   let result: CaptureResult;
-  try { result = await capture(executable, args, root, { timeout, maxBytes: 1e6, signal, onOutput: options.onOutput, tail: 1e6, live: 200000, env: options.env }); }
-  catch (error) { throw notFound(error, input.executable); }
+  try {
+    result = await capture(executable, args, root, {
+      timeout,
+      maxBytes: 1e6,
+      signal,
+      onOutput: options.onOutput,
+      tail: 1e6,
+      live: 200000,
+      env: options.env
+    });
+  } catch (error) {
+    throw notFound(error, input.executable);
+  }
   const lost = result.total - result.output.length - result.rest.length;
-  const full = result.rest ? `${result.output}${lost > 0 ? `\n[… ${lost.toLocaleString('en-US')} characters in the middle were not kept …]\n` : ''}${result.rest}` : result.output;
-  return { code: result.code, output: result.left && !result.timedOut && !result.cancelled ? `${full}\n[The command has ended. Something that it started is still running, and its output is not read any more.]` : full, timedOut: result.timedOut, cancelled: result.cancelled, total: result.total };
+  const full = result.rest
+    ? `${result.output}${lost > 0 ? `\n[… ${lost.toLocaleString('en-US')} characters in the middle were not kept …]\n` : ''}${result.rest}`
+    : result.output;
+  return {
+    code: result.code,
+    output:
+      result.left && !result.timedOut && !result.cancelled
+        ? `${full}\n[The command has ended. Something that it started is still running, and its output is not read any more.]`
+        : full,
+    timedOut: result.timedOut,
+    cancelled: result.cancelled,
+    total: result.total
+  };
 }

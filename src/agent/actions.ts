@@ -5,9 +5,15 @@ import type { Approve, Decision } from './turn-context.ts';
 
 export class Actions {
   private context: { store: Store; session: Session; emit: Emit; signal: AbortSignal; approve: Approve };
-  constructor(context: Actions['context']) { this.context = context; }
-  create<K extends ActionKind>(kind: K, payload: ActionPayloads[K]): Action { return this.context.store.action(this.context.session.id, kind, payload) as Action; }
-  decide(action: Action): Promise<Decision> { return this.context.approve(action, this.context.signal); }
+  constructor(context: Actions['context']) {
+    this.context = context;
+  }
+  create<K extends ActionKind>(kind: K, payload: ActionPayloads[K]): Action {
+    return this.context.store.action(this.context.session.id, kind, payload) as Action;
+  }
+  decide(action: Action): Promise<Decision> {
+    return this.context.approve(action, this.context.signal);
+  }
   update(action: Action, status: ActionStatus, result?: string) {
     this.context.store.actionStatus(action.id, status, result);
     this.context.emit('action', { ...action, status, ...(result === undefined ? {} : { result }) });

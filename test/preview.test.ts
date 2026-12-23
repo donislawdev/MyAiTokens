@@ -9,21 +9,30 @@ test('a project page is previewed in a sandbox, with the project file rules and 
   const app = await appFixture(t);
   const session = await app.create('code');
   await fs.writeFile(path.join(app.root, 'index.html'), '<h1>Hi</h1><link rel="stylesheet" href="style.css">');
-  await fs.writeFile(path.join(app.root, 'style.css'), 'h1{color:red}'); await fs.writeFile(path.join(app.root, '.env'), 'SECRET=1');
-  await fs.mkdir(path.join(app.root, 'site')); await fs.writeFile(path.join(app.root, 'site', 'index.html'), '<p>Folder index</p>');
+  await fs.writeFile(path.join(app.root, 'style.css'), 'h1{color:red}');
+  await fs.writeFile(path.join(app.root, '.env'), 'SECRET=1');
+  await fs.mkdir(path.join(app.root, 'site'));
+  await fs.writeFile(path.join(app.root, 'site', 'index.html'), '<p>Folder index</p>');
   const get = (token, name) => fetch(`${app.base}/preview/${token}/${session.id}/${name}`);
   const token = app.state.previewToken;
   assert.match(token, /^[a-f0-9]{64}$/);
   const page = await get(token, 'index.html');
-  assert.equal(page.status, 200); assert.match(page.headers.get('content-type')!, /^text\/html/);
-  assert.match(page.headers.get('content-security-policy')!, /^sandbox allow-scripts;.*connect-src 'self'/); assert.match(await page.text(), /<h1>Hi<\/h1>/);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get('content-type')!, /^text\/html/);
+  assert.match(page.headers.get('content-security-policy')!, /^sandbox allow-scripts;.*connect-src 'self'/);
+  assert.match(await page.text(), /<h1>Hi<\/h1>/);
   const style = await get(token, 'style.css');
-  assert.match(style.headers.get('content-type')!, /^text\/css/); assert.equal(await style.text(), 'h1{color:red}');
+  assert.match(style.headers.get('content-type')!, /^text\/css/);
+  assert.equal(await style.text(), 'h1{color:red}');
   assert.match(await (await get(token, 'site/')).text(), /Folder index/);
   assert.match(await (await get(token, 'site')).text(), /Folder index/);
   // In a tab of its own, the page is in a frame. Without one, it could send the whole tab to another address, with a project file in it.
-  const tab = await fetch(`${app.base}/preview/${token}/${session.id}/index.html?a=1&b="><script>`, { headers: { 'sec-fetch-dest': 'document' } }), shell = await tab.text();
-  assert.match(shell, /<iframe title="Preview" sandbox="allow-scripts" src="\/preview\/[^"<>]+index\.html\?a=1&amp;b=[^"<>]*"><\/iframe>$/); assert.ok(!shell.includes('Hi'));
+  const tab = await fetch(`${app.base}/preview/${token}/${session.id}/index.html?a=1&b="><script>`, {
+    headers: { 'sec-fetch-dest': 'document' }
+  });
+  const shell = await tab.text();
+  assert.match(shell, /<iframe title="Preview" sandbox="allow-scripts" src="\/preview\/[^"<>]+index\.html\?a=1&amp;b=[^"<>]*"><\/iframe>$/);
+  assert.ok(!shell.includes('Hi'));
   assert.match(tab.headers.get('content-security-policy')!, /^default-src 'none'; frame-src 'self';/);
   // The address is the only credential, and the usual file rules apply.
   assert.equal((await get('0'.repeat(64), 'index.html')).status, 403);
@@ -38,16 +47,31 @@ test('a project page is previewed in a sandbox, with the project file rules and 
 test('the screenshot tool shows a project page to the model, and refuses anything that is not a page', async t => {
   const shots: any[] = [];
   const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 73, 72, 68, 82]);
-  const app = await appFixture(t, { screenshot: async options => { shots.push({ path: options.path, width: options.width, height: options.height }); return png; } });
+  const app = await appFixture(t, {
+    screenshot: async options => {
+      shots.push({ path: options.path, width: options.width, height: options.height });
+      return png;
+    }
+  });
   const session = await app.create('code');
-  await fs.writeFile(path.join(app.root, 'index.html'), '<h1>Hi</h1>'); await fs.writeFile(path.join(app.root, 'notes.txt'), 'text');
+  await fs.writeFile(path.join(app.root, 'index.html'), '<h1>Hi</h1>');
+  await fs.writeFile(path.join(app.root, 'notes.txt'), 'text');
   const call = (id, input) => ({ type: 'tool_use', id, name: 'screenshot', input });
   app.queue.push(
-    () => ({ content: [call('s-1', { path: 'index.html', width: 390, height: 844 }), call('s-2', { path: 'notes.txt' }), call('s-3', { path: 'index.html', width: 99999 })], usage, stop_reason: 'tool_use' }),
+    () => ({
+      content: [
+        call('s-1', { path: 'index.html', width: 390, height: 844 }),
+        call('s-2', { path: 'notes.txt' }),
+        call('s-3', { path: 'index.html', width: 99999 })
+      ],
+      usage,
+      stop_reason: 'tool_use'
+    }),
     body => {
       const [first, second, third] = body.messages.at(-1).content;
       assert.equal(first.content.find(block => block.type === 'image').source.data, png.toString('base64'));
-      assert.equal(second.is_error, true); assert.match(second.content, /HTML, SVG, or image/);
+      assert.equal(second.is_error, true);
+      assert.match(second.content, /HTML, SVG, or image/);
       assert.ok(third.content.some(block => block.type === 'image'));
       return textResponse('Looks fine.');
     }
@@ -55,7 +79,8 @@ test('the screenshot tool shows a project page to the model, and refuses anythin
   const events = await turn(app, session, { text: 'Check the page' });
   assert.ok(!events.some(event => event.type === 'error'));
   assert.deepEqual(shots[0], { path: 'index.html', width: 390, height: 844 });
-  assert.equal(shots[1].width, 2400); assert.equal(shots.length, 2);
+  assert.equal(shots[1].width, 2400);
+  assert.equal(shots.length, 2);
   assert.ok(app.store.messages(session.id).some(message => JSON.stringify(message.content).includes('screenshot of index.html (390x844)')));
 });
 
@@ -68,5 +93,8 @@ test('the screenshot browser is found from known places, and its size is kept wi
   assert.equal(await findBrowser(['/definitely/not/here']), null);
   // Everything but the app itself goes to a proxy that is not there. That the browser keeps to it is checked with a real one (npm run check:page).
   const { onlyFrom } = await import('../src/project/screenshot.ts');
-  assert.deepEqual(onlyFrom('http://127.0.0.1:3210/preview/x/y/index.html?picture').slice(0, 2), ['--proxy-server=http://127.0.0.1:9', '--proxy-bypass-list=<-loopback>;127.0.0.1:3210']);
+  assert.deepEqual(onlyFrom('http://127.0.0.1:3210/preview/x/y/index.html?picture').slice(0, 2), [
+    '--proxy-server=http://127.0.0.1:9',
+    '--proxy-bypass-list=<-loopback>;127.0.0.1:3210'
+  ]);
 });

@@ -3,15 +3,15 @@
 import type { RequestOption } from './contract.ts';
 
 export type ErrorKind =
-  | 'key'         // the key is wrong, or may not do this
-  | 'credit'      // the account has no money, or reached a limit set at the provider
-  | 'rate'        // too many requests in a short time
-  | 'overloaded'  // the provider has a problem; the same request can work later
-  | 'too-long'    // the conversation does not fit into the model
-  | 'reasoning'   // saved reasoning no longer fits the conversation
-  | 'option'      // the API does not know an optional part of the request, named in `option`
-  | 'network'     // no answer, or one that broke off
-  | 'request';    // anything else the provider refused
+  | 'key' // the key is wrong, or may not do this
+  | 'credit' // the account has no money, or reached a limit set at the provider
+  | 'rate' // too many requests in a short time
+  | 'overloaded' // the provider has a problem; the same request can work later
+  | 'too-long' // the conversation does not fit into the model
+  | 'reasoning' // saved reasoning no longer fits the conversation
+  | 'option' // the API does not know an optional part of the request, named in `option`
+  | 'network' // no answer, or one that broke off
+  | 'request'; // anything else the provider refused
 
 export class ProviderError extends Error {
   kind: ErrorKind;
@@ -21,7 +21,9 @@ export class ProviderError extends Error {
   constructor(message: string, about: { kind: ErrorKind; status?: number; option?: RequestOption; cause?: unknown }) {
     super(message, { cause: about.cause });
     this.name = 'ProviderError';
-    this.kind = about.kind; this.status = about.status; this.option = about.option;
+    this.kind = about.kind;
+    this.status = about.status;
+    this.option = about.option;
   }
 }
-export const errorKind = (error: unknown): ErrorKind | undefined => error instanceof ProviderError ? error.kind : undefined;
+export const errorKind = (error: unknown): ErrorKind | undefined => (error instanceof ProviderError ? error.kind : undefined);

@@ -15,29 +15,50 @@ import { errorMessage } from '../src/values.ts';
 import { nameOf } from './files.ts';
 
 const root = path.join(import.meta.dirname, '..');
-export const repository = manifest.homepage.replace('https://github.com/', ''), tag = `v${manifest.version}`;
+export const repository = manifest.homepage.replace('https://github.com/', '');
+export const tag = `v${manifest.version}`;
 const statementType = 'https://spdx.dev/Document/v2.3';
 // The names that start with "verify" are only for checking a download, and GitHub lists the files of a release by their names.
 export const releaseFiles = (version: string) => ({
-  msi: nameOf('windows-x64.msi', version), zip: nameOf('windows-x64.zip', version), macos: nameOf('macos-arm64.tar.gz', version), linux: nameOf('linux-x64.tar.gz', version),
-  contents: `verify-MyAiTokens-v${version}.spdx.json`, sums: 'verify-SHA256SUMS.txt', statement: `verify-MyAiTokens-v${version}.sigstore.json`
+  msi: nameOf('windows-x64.msi', version),
+  zip: nameOf('windows-x64.zip', version),
+  macos: nameOf('macos-arm64.tar.gz', version),
+  linux: nameOf('linux-x64.tar.gz', version),
+  contents: `verify-MyAiTokens-v${version}.spdx.json`,
+  sums: 'verify-SHA256SUMS.txt',
+  statement: `verify-MyAiTokens-v${version}.sigstore.json`
 });
 export const files = releaseFiles(manifest.version);
 export const packages = [files.msi, files.zip, files.macos, files.linux];
 
-export const gh = (...args: string[]) => execFileSync(findProgram('gh'), args, { encoding: 'utf8', env: { ...process.env, GH_REPO: repository }, stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 5e7 });
+export const gh = (...args: string[]) =>
+  execFileSync(findProgram('gh'), args, {
+    encoding: 'utf8',
+    env: { ...process.env, GH_REPO: repository },
+    stdio: ['ignore', 'pipe', 'inherit'],
+    maxBuffer: 5e7
+  });
 export const digestOf = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex');
-export const refuse = (problems: string[]) => { if (problems.length) throw new Error(problems.join('\n')); };
+export const refuse = (problems: string[]) => {
+  if (problems.length) throw new Error(problems.join('\n'));
+};
 
 // --- The changelog ---
 // What the page of the release says about the changes, word for word as in CHANGELOG.md.
 export function changesOf(changelog: string, version: string): string {
-  const parts = changelog.replaceAll('\r\n', '\n').split(/^## /m).slice(1), named = (name: string) => parts.find(part => part.startsWith(`[${name}]`));
-  const textOf = (part = '') => part.slice(part.indexOf('\n') + 1).replace(/^\[[^\]\n]+\]: \S+$/gm, '').trim();
+  const parts = changelog.replaceAll('\r\n', '\n').split(/^## /m).slice(1);
+  const named = (name: string) => parts.find(part => part.startsWith(`[${name}]`));
+  const textOf = (part = '') =>
+    part
+      .slice(part.indexOf('\n') + 1)
+      .replace(/^\[[^\]\n]+\]: \S+$/gm, '')
+      .trim();
   const mine = named(version);
   if (!mine || !/^\[[^\]]+\] - \d{4}-\d\d-\d\d\n/.test(mine)) throw new Error(`CHANGELOG.md has no part "## [${version}] - <date>".`);
   if (!textOf(mine)) throw new Error(`CHANGELOG.md says nothing about ${version}.`);
-  if (textOf(named('Unreleased'))) throw new Error('CHANGELOG.md still has changes under "Unreleased". They would go out without being mentioned.');
+  if (textOf(named('Unreleased'))) {
+    throw new Error('CHANGELOG.md still has changes under "Unreleased". They would go out without being mentioned.');
+  }
   return textOf(mine);
 }
 const notes = () => `${changesOf(readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8'), manifest.version)}
@@ -56,20 +77,36 @@ The files that start with \`verify\` are for [checking a download](${manifest.ho
 `;
 
 // --- The commit ---
-interface Run { workflowName: string; status: string; conclusion: string; headBranch: string; event: string }
+interface Run {
+  workflowName: string;
+  status: string;
+  conclusion: string;
+  headBranch: string;
+  event: string;
+}
 // These run for every commit on main. A tag builds only what they have passed. GitHub itself starts CodeQL, which is switched on in the
 // settings of the repository and has no file here.
-export const requiredWorkflows = ['ci', 'lint', 'security'], startedByGitHub = 'CodeQL';
+export const requiredWorkflows = ['ci', 'lint', 'security'];
+export const startedByGitHub = 'CodeQL';
 export function readRuns(runs: Run[]): { waiting: string[]; failed: string[] } {
-  const last = [...requiredWorkflows, startedByGitHub].map(name => ({ name, run: runs.find(run => run.workflowName === name && run.headBranch === 'main' && run.event === (name === startedByGitHub ? 'dynamic' : 'push')) }));
+  const last = [...requiredWorkflows, startedByGitHub].map(name => ({
+    name,
+    run: runs.find(
+      run => run.workflowName === name && run.headBranch === 'main' && run.event === (name === startedByGitHub ? 'dynamic' : 'push')
+    )
+  }));
   return {
     waiting: last.filter(({ run }) => run && run.status !== 'completed').map(({ name }) => name),
-    failed: last.filter(({ run }) => !run || run.status === 'completed' && run.conclusion !== 'success').map(({ name, run }) => `${name}: ${run ? run.conclusion : 'it has not run for this commit on main'}`)
+    failed: last
+      .filter(({ run }) => !run || (run.status === 'completed' && run.conclusion !== 'success'))
+      .map(({ name, run }) => `${name}: ${run ? run.conclusion : 'it has not run for this commit on main'}`)
   };
 }
 async function checkRuns() {
   for (const end = Date.now() + 30 * 60000; ; await new Promise(resolve => setTimeout(resolve, 30000))) {
-    const { waiting, failed } = readRuns(JSON.parse(gh('run', 'list', '--commit', process.env.GITHUB_SHA ?? '', '--json', 'workflowName,status,conclusion,headBranch,event')));
+    const { waiting, failed } = readRuns(
+      JSON.parse(gh('run', 'list', '--commit', process.env.GITHUB_SHA ?? '', '--json', 'workflowName,status,conclusion,headBranch,event'))
+    );
     refuse(failed);
     if (!waiting.length) return;
     if (Date.now() > end) throw new Error(`Still running after half an hour: ${waiting.join(', ')}.`);
@@ -78,8 +115,14 @@ async function checkRuns() {
 }
 
 // --- The page of the release ---
-interface Asset { name: string; digest?: string | null }
-interface ReleasePage { isDraft: boolean; assets: Asset[] }
+interface Asset {
+  name: string;
+  digest?: string | null;
+}
+interface ReleasePage {
+  isDraft: boolean;
+  assets: Asset[];
+}
 export function readPage(): ReleasePage | null {
   // "Not found" and "no connection" look the same to a program that asks for one release, so this asks for the list.
   const known = JSON.parse(gh('release', 'list', '--limit', '200', '--json', 'tagName')) as { tagName: string }[];
@@ -87,37 +130,68 @@ export function readPage(): ReleasePage | null {
 }
 // What is wrong with the files of a release, compared with the ones that were signed. GitHub calculates the checksum of what it has received.
 export function pageProblems({ assets }: ReleasePage, signed: Record<string, string>, more: string[] = []): string[] {
-  const names = [...Object.keys(signed), ...more], found = new Map(assets.map(({ name, digest }) => [name, digest]));
+  const names = [...Object.keys(signed), ...more];
+  const found = new Map(assets.map(({ name, digest }) => [name, digest]));
   return [
     ...names.filter(name => !found.has(name)).map(name => `${name} is missing.`),
     ...assets.filter(({ name }) => !names.includes(name)).map(({ name }) => `${name} does not belong there.`),
-    ...Object.entries(signed).filter(([name, digest]) => found.has(name) && found.get(name) !== `sha256:${digest}`).map(([name]) => `${name} is not the file that was signed.`)
+    ...Object.entries(signed)
+      .filter(([name, digest]) => found.has(name) && found.get(name) !== `sha256:${digest}`)
+      .map(([name]) => `${name} is not the file that was signed.`)
   ];
 }
 
 // --- Checksums ---
-export const writeSums = (digests: Record<string, string>) => Object.entries(digests).map(([name, digest]) => `${digest}  ${name}\n`).join('');
+export const writeSums = (digests: Record<string, string>) =>
+  Object.entries(digests)
+    .map(([name, digest]) => `${digest}  ${name}\n`)
+    .join('');
 export function readSums(text: string): Record<string, string> {
-  const lines = text.split(/\r?\n/).filter(Boolean), found = lines.map(line => /^([0-9a-f]{64}) [ *]([\w.-]+)$/.exec(line));
+  const lines = text.split(/\r?\n/).filter(Boolean);
+  const found = lines.map(line => /^([0-9a-f]{64}) [ *]([\w.-]+)$/.exec(line));
   if (!lines.length || found.includes(null)) throw new Error('This is not a list of checksums.');
   if (new Set(found.map(line => line![2])).size !== lines.length) throw new Error('The list of checksums has one file twice.');
   return Object.fromEntries(found.map(line => [line![2], line![1]]));
 }
 // Every file of the list is there with its checksum, and nothing else is there.
 export function folderProblems(folder: string, more: string[] = []): string[] {
-  const sums = readSums(readFileSync(path.join(folder, files.sums), 'utf8')), expected = [...packages, files.contents];
-  const assets = readdirSync(folder).filter(name => name !== files.sums).map(name => ({ name, digest: `sha256:${digestOf(path.join(folder, name))}` }));
-  return [...expected.filter(name => !(name in sums)).map(name => `The list of checksums does not name ${name}.`), ...pageProblems({ isDraft: false, assets }, sums, more)];
+  const sums = readSums(readFileSync(path.join(folder, files.sums), 'utf8'));
+  const expected = [...packages, files.contents];
+  const assets = readdirSync(folder)
+    .filter(name => name !== files.sums)
+    .map(name => ({ name, digest: `sha256:${digestOf(path.join(folder, name))}` }));
+  return [
+    ...expected.filter(name => !(name in sums)).map(name => `The list of checksums does not name ${name}.`),
+    ...pageProblems({ isDraft: false, assets }, sums, more)
+  ];
 }
 
 // --- What GitHub states about the packages ---
 // `gh` checks the signature of the statement. The rest says who may have made it: this workflow, for this tag, on a computer of GitHub.
-export const attested = (file: string, more: string[] = []) => ['attestation', 'verify', file, '--repo', repository, '--predicate-type', statementType, ...more];
-const byWorkflow = ['--signer-workflow', `${repository}/.github/workflows/attest-release.yml`, '--source-ref', `refs/tags/${tag}`, '--deny-self-hosted-runners'];
+export const attested = (file: string, more: string[] = []) => [
+  'attestation',
+  'verify',
+  file,
+  '--repo',
+  repository,
+  '--predicate-type',
+  statementType,
+  ...more
+];
+const byWorkflow = [
+  '--signer-workflow',
+  `${repository}/.github/workflows/attest-release.yml`,
+  '--source-ref',
+  `refs/tags/${tag}`,
+  '--deny-self-hosted-runners'
+];
 // The commands that the README gives to people, for this version.
-export const readmeCommands = (readme: string, version: string) => [...readme.matchAll(/^(gh attestation verify .*?)\r?$/gm)].map(([, command]) => command.replaceAll('X.Y.Z', version).split(' ').slice(1));
+export const readmeCommands = (readme: string, version: string) =>
+  [...readme.matchAll(/^(gh attestation verify .*?)\r?$/gm)].map(([, command]) => command.replaceAll('X.Y.Z', version).split(' ').slice(1));
 function checkStatements(folder: string, bundle: string) {
-  for (const name of packages) for (const from of [[], ['--bundle', bundle]]) gh(...attested(path.join(folder, name), [...byWorkflow, ...from]));
+  for (const name of packages) {
+    for (const from of [[], ['--bundle', bundle]]) gh(...attested(path.join(folder, name), [...byWorkflow, ...from]));
+  }
 }
 
 const steps: Record<string, (folder: string, value: string) => unknown> = {
@@ -125,7 +199,9 @@ const steps: Record<string, (folder: string, value: string) => unknown> = {
   async check(name) {
     if (name !== tag) throw new Error(`The tag is ${name}, and package.json has version ${manifest.version}.`);
     // GitHub makes its statements only for public repositories, and they would be missing at the very end.
-    if (JSON.parse(gh('repo', 'view', repository, '--json', 'visibility')).visibility !== 'PUBLIC') throw new Error('A release needs a public repository.');
+    if (JSON.parse(gh('repo', 'view', repository, '--json', 'visibility')).visibility !== 'PUBLIC') {
+      throw new Error('A release needs a public repository.');
+    }
     if (readPage()?.isDraft === false) throw new Error(`${tag} is published already. A new version needs a new number.`);
     notes();
     await checkRuns();
@@ -140,11 +216,15 @@ const steps: Record<string, (folder: string, value: string) => unknown> = {
   },
   // Part 3. The digest comes from the computer that signed, so what is stated here is about those files.
   fetch(folder, digest) {
-    if (process.env.GITHUB_REF !== `refs/tags/${tag}`) throw new Error(`This has to run from the tag ${tag}, not from ${process.env.GITHUB_REF}.`);
+    if (process.env.GITHUB_REF !== `refs/tags/${tag}`) {
+      throw new Error(`This has to run from the tag ${tag}, not from ${process.env.GITHUB_REF}.`);
+    }
     if (!readPage()?.isDraft) throw new Error(`There is no draft of ${tag}.`);
     mkdirSync(folder, { recursive: true });
     gh('release', 'download', tag, '--dir', folder);
-    if (digestOf(path.join(folder, files.sums)) !== digest) throw new Error('The checksums in the draft are not the ones that were written when it was signed.');
+    if (digestOf(path.join(folder, files.sums)) !== digest) {
+      throw new Error('The checksums in the draft are not the ones that were written when it was signed.');
+    }
     refuse(folderProblems(folder));
   },
   attach(folder, bundle) {
@@ -159,7 +239,10 @@ const steps: Record<string, (folder: string, value: string) => unknown> = {
     if (!page || page.isDraft) throw new Error(`${tag} is not published.`);
     mkdirSync(folder, { recursive: true });
     gh('release', 'download', tag, '--dir', folder);
-    refuse([...folderProblems(folder, [files.statement]), ...pageProblems(page, readSums(readFileSync(path.join(folder, files.sums), 'utf8')), [files.sums, files.statement])]);
+    refuse([
+      ...folderProblems(folder, [files.statement]),
+      ...pageProblems(page, readSums(readFileSync(path.join(folder, files.sums), 'utf8')), [files.sums, files.statement])
+    ]);
     checkStatements(folder, path.join(folder, files.statement));
     const commands = readmeCommands(readFileSync(path.join(root, 'README.md'), 'utf8'), manifest.version);
     if (!commands.length) throw new Error('The README has no command that checks a download.');
@@ -173,5 +256,8 @@ if (import.meta.main) {
     if (!Object.hasOwn(steps, step)) throw new Error(`The steps are ${Object.keys(steps).join(', ')}.`);
     await steps[step](folder, value);
     console.log(`${step}: done for ${tag}.`);
-  } catch (error) { console.error(errorMessage(error)); process.exitCode = 1; }
+  } catch (error) {
+    console.error(errorMessage(error));
+    process.exitCode = 1;
+  }
 }

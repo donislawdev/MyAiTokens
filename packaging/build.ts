@@ -14,7 +14,14 @@ const systems: Record<string, { make: () => Promise<void>; kinds: Kind[] }> = {
 };
 try {
   const system = systems[`${process.platform}-${process.arch}`];
-  if (!system) throw new Error(`There is no package for this kind of computer (${process.platform}, ${process.arch}). The app still runs from its source, with npm start.`);
+  if (!system) {
+    throw new Error(
+      `There is no package for this kind of computer (${process.platform}, ${process.arch}). The app still runs from its source, with npm start.`
+    );
+  }
   await system.make();
   console.log(`\n${system.kinds.map(packageFile).join('\n')}`);
-} catch (error) { console.error(`\n${errorMessage(error)}\n`); process.exitCode = 1; }
+} catch (error) {
+  console.error(`\n${errorMessage(error)}\n`);
+  process.exitCode = 1;
+}

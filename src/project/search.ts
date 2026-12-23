@@ -9,15 +9,40 @@ const maxSearchBytes = 2e6; // Larger files are not searched without Git.
 const maxScanned = 60e6; // Characters read without Git before the search stops, about 1.5 million lines.
 const clipLine = (line: string) => line.slice(0, 400);
 
-interface SearchMatch { path: string; line: number; text: string; before: string[]; after: string[] }
-export interface SearchResult {
-  matches: SearchMatch[]; files?: { path: string; count: number }[]; filesSearched?: number; total?: number;
-  truncated: boolean; listCapped: boolean; skippedLarge: string[]; offset: number;
+interface SearchMatch {
+  path: string;
+  line: number;
+  text: string;
+  before: string[];
+  after: string[];
 }
-interface SearchOptions { path?: unknown; context?: unknown; mode?: unknown; offset?: unknown; regex?: unknown }
+export interface SearchResult {
+  matches: SearchMatch[];
+  files?: { path: string; count: number }[];
+  filesSearched?: number;
+  total?: number;
+  truncated: boolean;
+  listCapped: boolean;
+  skippedLarge: string[];
+  offset: number;
+}
+interface SearchOptions {
+  path?: unknown;
+  context?: unknown;
+  mode?: unknown;
+  offset?: unknown;
+  regex?: unknown;
+}
 
 // What is looked for, after the checks.
-interface Search { query: string; filter: string; context: number; filesOnly: boolean; regex: boolean; offset: number }
+interface Search {
+  query: string;
+  filter: string;
+  context: number;
+  filesOnly: boolean;
+  regex: boolean;
+  offset: number;
+}
 const pageSize = 60;
 class InvalidPattern extends Error {}
 
@@ -25,7 +50,8 @@ class InvalidPattern extends Error {}
 export async function searchFiles(workspace: Workspace, query: unknown, options: SearchOptions = {}): Promise<SearchResult> {
   if (typeof query !== 'string' || !query || query.length > 500) throw new Error('Search requires 1–500 characters.');
   const search: Search = {
-    query, regex: options.regex === true,
+    query,
+    regex: options.regex === true,
     filter: isText(options.path) ? options.path.toLowerCase().replaceAll('\\', '/').slice(0, 200) : '',
     context: isInteger(options.context) ? Math.min(3, Math.max(0, options.context)) : 0,
     // mode "files" reports only which files match and how often: one line per file instead of one per match.
@@ -43,25 +69,31 @@ export async function searchFiles(workspace: Workspace, query: unknown, options:
 
 // Reads the files of a project one after another until `look` has seen enough, or too much would have to be read.
 async function readAll(workspace: Workspace, { filter }: Search, look: (file: string, text: string) => boolean) {
-  const { files, capped } = await listFiles(workspace), skippedLarge: string[] = [];
-  let scanned = 0, filesSearched = 0, enough = false;
+  const { files, capped } = await listFiles(workspace);
+  const skippedLarge: string[] = [];
+  let scanned = 0;
+  let filesSearched = 0;
+  let enough = false;
   for (const file of files) {
     if (enough || scanned >= maxScanned) break;
     if (filter && !file.toLowerCase().includes(filter)) continue;
     let text: string;
     // The list already follows the Git ignore rules, so a per-file `git check-ignore` process would only add delay.
-    try { text = await workspace.read(file, false, maxSearchBytes); }
-    catch (error) {
+    try {
+      text = await workspace.read(file, false, maxSearchBytes);
+    } catch (error) {
       if (/MB\./.test(errorMessage(error))) skippedLarge.push(file);
       continue;
     }
-    filesSearched++; scanned += text.length;
+    filesSearched++;
+    scanned += text.length;
     enough = look(file, text);
   }
   return { filesSearched, listCapped: capped, skippedLarge, truncated: enough || scanned >= maxScanned };
 }
 async function countWithoutGit(workspace: Workspace, search: Search): Promise<SearchResult> {
-  const needle = search.query.toLowerCase(), files: { path: string; count: number }[] = [];
+  const needle = search.query.toLowerCase();
+  const files: { path: string; count: number }[] = [];
   const read = await readAll(workspace, search, (path, text) => {
     const count = text.toLowerCase().split(needle).length - 1;
     if (count) files.push({ path, count });
@@ -70,19 +102,24 @@ async function countWithoutGit(workspace: Workspace, search: Search): Promise<Se
   return { ...read, matches: [], files, offset: search.offset };
 }
 async function findWithoutGit(workspace: Workspace, search: Search): Promise<SearchResult> {
-  const needle = search.query.toLowerCase(), matches: SearchMatch[] = [];
+  const needle = search.query.toLowerCase();
+  const matches: SearchMatch[] = [];
   let seen = 0;
   const read = await readAll(workspace, search, (path, text) => {
     const lines = text.split(/\r?\n/);
     for (let index = 0; index < lines.length && matches.length < pageSize; index++) {
-      if (lines[index].toLowerCase().includes(needle) && seen++ >= search.offset) matches.push({ path, line: index + 1, text: clipLine(lines[index]), ...around(lines, index, search.context) });
+      if (lines[index].toLowerCase().includes(needle) && seen++ >= search.offset) {
+        matches.push({ path, line: index + 1, text: clipLine(lines[index]), ...around(lines, index, search.context) });
+      }
     }
     return matches.length >= pageSize;
   });
   return { ...read, matches, offset: search.offset };
 }
-const around = (lines: string[], index: number, count: number): Pick<SearchMatch, 'before' | 'after'> =>
-  ({ before: lines.slice(Math.max(0, index - count), index).map(clipLine), after: lines.slice(index + 1, index + 1 + count).map(clipLine) });
+const around = (lines: string[], index: number, count: number): Pick<SearchMatch, 'before' | 'after'> => ({
+  before: lines.slice(Math.max(0, index - count), index).map(clipLine),
+  after: lines.slice(index + 1, index + 1 + count).map(clipLine)
+});
 
 // Searches with git grep: fast on tens of thousands of files, covers files that .gitignore hides (docs, tools), and supports regular
 // expressions. Returns null when Git cannot be run, so searchFiles falls back to scanning the files itself.
@@ -90,31 +127,42 @@ async function gitGrep(workspace: Workspace, search: Search): Promise<SearchResu
   await verifyRoot(workspace.root);
   const result = await runGrep(workspace.root, search);
   if (!result) return null;
-  const { filesOnly, offset } = search, rows = await grepRows(workspace.root, result.output, search);
+  const { filesOnly, offset } = search;
+  const rows = await grepRows(workspace.root, result.output, search);
   const found = { truncated: result.cut, listCapped: false, skippedLarge: [], offset };
   if (filesOnly) return { ...found, matches: [], files: rows.map(({ path, number }) => ({ path, count: number })) };
-  const page = rows.slice(offset, offset + pageSize).map(({ path, number, text }): SearchMatch => ({ path, line: number, text: clipLine(text), before: [], after: [] }));
+  const page = rows
+    .slice(offset, offset + pageSize)
+    .map(({ path, number, text }): SearchMatch => ({ path, line: number, text: clipLine(text), before: [], after: [] }));
   if (search.context) await addContext(workspace, page, search.context);
   return { ...found, matches: page, total: rows.length };
 }
 async function runGrep(root: string, { query, regex, filesOnly }: Search): Promise<{ output: string; cut: boolean } | null> {
   // Perl patterns, because \w, \b and \d in the other kinds mean something else on every system. (*ANYCRLF) lets $ match before a Windows line end.
   const base = ['grep', '-I', '-i', '-z', regex ? '-P' : '-F', filesOnly ? '-c' : '-n', '--no-exclude-standard'];
-  const run = (mode: string) => readGit([...base, mode, '-e', regex ? `(*ANYCRLF)${query}` : query, '--', '.', ...excludeSpecs], root, { maxBytes: 8e6 });
+  const run = (mode: string) =>
+    readGit([...base, mode, '-e', regex ? `(*ANYCRLF)${query}` : query, '--', '.', ...excludeSpecs], root, { maxBytes: 8e6 });
   let result = await run('--untracked');
   if (result.code === 128 && /not a git repository/i.test(result.errors)) result = await run('--no-index');
   const nothingFound = result.code === 1 && !result.errors.trim();
   if (result.code === 0 || nothingFound) return result;
   if (!regex) return null;
-  if (/match limit exceeded/.test(result.errors)) throw new InvalidPattern('Invalid search pattern: it takes too long to match. Use a simpler one.');
+  if (/match limit exceeded/.test(result.errors)) {
+    throw new InvalidPattern('Invalid search pattern: it takes too long to match. Use a simpler one.');
+  }
   // Git repeats the pattern before the reason: "fatal: -e option, '(a': missing closing parenthesis".
   const reason = /^fatal: (?:-e option|command line), .*': (.+)$/m.exec(result.errors)?.[1];
   if (reason) throw new InvalidPattern(`Invalid search pattern: ${reason.slice(0, 200)}.`);
   return null;
 }
 // The output of git grep: a path, the number of a line or of the matches, and the text of the line, with zero bytes between them.
-async function grepRows(root: string, output: string, { filter, filesOnly }: Search): Promise<{ path: string; number: number; text: string }[]> {
-  const inRealFolder = realFolders(root), rows: { path: string; number: number; text: string }[] = [];
+async function grepRows(
+  root: string,
+  output: string,
+  { filter, filesOnly }: Search
+): Promise<{ path: string; number: number; text: string }[]> {
+  const inRealFolder = realFolders(root);
+  const rows: { path: string; number: number; text: string }[] = [];
   for (const line of output.split('\n')) {
     const [path, number, ...text] = line.split('\0');
     if (!path || !/^\d+$/.test(number ?? '') || filesOnly === text.length > 0) continue;
@@ -127,7 +175,15 @@ async function grepRows(root: string, output: string, { filter, filesOnly }: Sea
 async function addContext(workspace: Workspace, page: SearchMatch[], context: number) {
   const texts = new Map<string, string[] | null>();
   for (const match of page) {
-    if (!texts.has(match.path)) texts.set(match.path, await workspace.read(match.path, false, maxSearchBytes).then(text => text.split(/\r?\n/), () => null));
+    if (!texts.has(match.path)) {
+      texts.set(
+        match.path,
+        await workspace.read(match.path, false, maxSearchBytes).then(
+          text => text.split(/\r?\n/),
+          () => null
+        )
+      );
+    }
     const lines = texts.get(match.path);
     if (lines) Object.assign(match, around(lines, match.line - 1, context));
   }

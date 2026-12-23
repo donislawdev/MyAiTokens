@@ -4,13 +4,20 @@ import type { ToolInput } from '../../src/types.ts';
 import type { TextKey } from '../texts/index.ts';
 
 type StepKey = Extract<TextKey, `step.${string}`>;
-interface StepText { icon: IconName; key: StepKey; what: string }
+interface StepText {
+  icon: IconName;
+  key: StepKey;
+  what: string;
+}
 
-const text = (value: unknown) => typeof value === 'string' ? value : '';
-const texts = (value: unknown) => Array.isArray(value) ? value.filter(item => typeof item === 'string') : [];
-const short = (value: string, longest = 90) => { const line = value.trim().replace(/\s+/g, ' '); return line.length > longest ? `${line.slice(0, longest - 1)}…` : line; };
+const text = (value: unknown) => (typeof value === 'string' ? value : '');
+const texts = (value: unknown) => (Array.isArray(value) ? value.filter(item => typeof item === 'string') : []);
+const short = (value: string, longest = 90) => {
+  const line = value.trim().replace(/\s+/g, ' ');
+  return line.length > longest ? `${line.slice(0, longest - 1)}…` : line;
+};
 const command = (input: ToolInput) => [text(input.executable), ...texts(input.args)].join(' ');
-const listed = (paths: string[]) => paths.length > 2 ? `${paths.slice(0, 2).join(', ')} +${paths.length - 2}` : paths.join(', ');
+const listed = (paths: string[]) => (paths.length > 2 ? `${paths.slice(0, 2).join(', ')} +${paths.length - 2}` : paths.join(', '));
 
 const steps: Record<string, (input: ToolInput) => [IconName, StepKey, string?]> = {
   list_files: () => ['folder', 'step.list_files'],
@@ -43,7 +50,7 @@ const steps: Record<string, (input: ToolInput) => [IconName, StepKey, string?]> 
 };
 // A tool that this version does not know, for example in an imported conversation, is shown by its name.
 export function stepText(tool: string, input: ToolInput): StepText {
-  const [icon, key, what = ''] = Object.hasOwn(steps, tool) ? steps[tool](input) : ['settings', 'step.other', tool] as const;
+  const [icon, key, what = ''] = Object.hasOwn(steps, tool) ? steps[tool](input) : (['settings', 'step.other', tool] as const);
   return { icon, key, what: short(what) || short(tool.replaceAll('_', ' ')) };
 }
 export const knownSteps = Object.keys(steps);

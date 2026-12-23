@@ -6,8 +6,12 @@ export function topLayer(near?: Element | null): Element {
 
 // Puts `box` below `anchor`, or above it when there is more room, and keeps it inside the window.
 export function place(box: HTMLElement, anchor: Element, { gap = 4, center = false } = {}) {
-  const at = anchor.getBoundingClientRect(), { width, height } = box.getBoundingClientRect(), edge = 8;
-  const below = innerHeight - at.bottom - gap - edge, above = at.top - gap - edge, up = height > below && above > below;
+  const at = anchor.getBoundingClientRect();
+  const { width, height } = box.getBoundingClientRect();
+  const edge = 8;
+  const below = innerHeight - at.bottom - gap - edge;
+  const above = at.top - gap - edge;
+  const up = height > below && above > below;
   const left = center ? at.left + at.width / 2 - width / 2 : at.left;
   box.style.left = `${Math.max(edge, Math.min(left, innerWidth - width - edge))}px`;
   // Fixed to the side of the anchor, so a list that gets shorter while the user types stays next to it.

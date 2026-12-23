@@ -10,18 +10,24 @@ import type { AppState } from '../state.ts';
 
 async function sendMessage(state: AppState, { params: [id], body, send, response }: Call) {
   const { store, connections, runs, approvals, processes, screenshot } = state;
-  state.conversation(id); state.requireIdle(id);
+  state.conversation(id);
+  state.requireIdle(id);
   // Images and PDFs arrive as base64, which makes this the only route that needs a large body.
   const input = await body(22e6);
   state.requireIdle(id);
-  const session = state.conversation(id), settings = sessionSettings(store, session, connections), model = connections.describe(settings.model);
+  const session = state.conversation(id);
+  const settings = sessionSettings(store, session, connections);
+  const model = connections.describe(settings.model);
   connections.require(settings.model);
   if (!getPrice(settings.model, settings.priceOverrides)) throw fail('Configure pricing for this model in Settings.');
   const { maxTokens } = input;
-  if (maxTokens !== undefined && !(isInteger(maxTokens) && maxTokens >= 128 && maxTokens <= settings.maxTokens)) throw fail('An answer can be shorter than the length in Settings, but not longer.');
+  if (maxTokens !== undefined && !(isInteger(maxTokens) && maxTokens >= 128 && maxTokens <= settings.maxTokens)) {
+    throw fail('An answer can be shorter than the length in Settings, but not longer.');
+  }
   checkThinking({ ...settings, maxTokens: maxTokens ?? settings.maxTokens }, model); // Says now, not in the middle of the task, when the settings do not fit together.
   const next = readMessage(store, session, input, model);
-  const run = runs.start(id, 'run'), emit = state.emitFor(run);
+  const run = runs.start(id, 'run');
+  const emit = state.emitFor(run);
   // The run belongs to the server and keeps going when the browser goes away (a sleeping tab, a reload, a lost connection).
   // A browser that sends `detach` follows it through /api/events and can leave and come back. Without it, the response
   // is an event stream for this one run. Closing that stream ends the stream only, never the work.
@@ -37,9 +43,25 @@ async function sendMessage(state: AppState, { params: [id], body, send, response
   const work = async () => {
     try {
       saveMessage(store, session, next);
-      await runAgent({ store, session, models: connections, emit, signal: run.controller.signal, approve: approvals.forRun(emit), screenshot, processes, maxTokens });
-    } catch (error) { emit('error', { message: errorMessage(error) || 'The request was interrupted.', ways: error instanceof LimitError && error.ways.length ? error.ways : undefined }); }
-    finally { state.finish(run); }
+      await runAgent({
+        store,
+        session,
+        models: connections,
+        emit,
+        signal: run.controller.signal,
+        approve: approvals.forRun(emit),
+        screenshot,
+        processes,
+        maxTokens
+      });
+    } catch (error) {
+      emit('error', {
+        message: errorMessage(error) || 'The request was interrupted.',
+        ways: error instanceof LimitError && error.ways.length ? error.ways : undefined
+      });
+    } finally {
+      state.finish(run);
+    }
   };
   void work(); // The work does not wait for this request to end.
 }
@@ -47,8 +69,12 @@ async function sendMessage(state: AppState, { params: [id], body, send, response
 // One stream carries the events of every running conversation. A browser that reconnects sends the number of the last event
 // it saw (the standard Last-Event-ID header) and receives what it missed; if that is no longer possible it is told to reload.
 function followTasks(state: AppState, streams: Set<Call['response']>, { request, response, url }: Call) {
-  const { runs } = state, last = String(request.headers['last-event-id'] ?? url.searchParams.get('after') ?? '');
-  const stream = openStream(response, () => { unsubscribe(); streams.delete(response); });
+  const { runs } = state;
+  const last = String(request.headers['last-event-id'] ?? url.searchParams.get('after') ?? '');
+  const stream = openStream(response, () => {
+    unsubscribe();
+    streams.delete(response);
+  });
   const missed = last && Number.isFinite(Number(last)) ? runs.since(Number(last)) : [];
   stream.raw('retry: 2000\n\n');
   if (missed === null) stream.event('resync', { seq: runs.seq });
@@ -67,10 +93,16 @@ export const taskRoutes = (state: AppState, streams: Set<Call['response']>): Rou
     state.runs.get(id)?.controller.abort(new Error('Stopped by the user.'));
     return { ok: true };
   }),
-  route('POST', '/api/actions/:id', async ({ params: [id], body }) => { state.approvals.answer(id, await body()); return { ok: true }; }),
+  route('POST', '/api/actions/:id', async ({ params: [id], body }) => {
+    state.approvals.answer(id, await body());
+    return { ok: true };
+  }),
   // The person can look at a background process and stop it at any time; no run needs to be active.
   route('GET', '/api/processes/:id', ({ params: [id] }) => processFor(state, id)),
-  route('POST', '/api/processes/:id/stop', ({ params: [id] }) => { state.processes.stop(processFor(state, id).id); return { ok: true }; })
+  route('POST', '/api/processes/:id/stop', ({ params: [id] }) => {
+    state.processes.stop(processFor(state, id).id);
+    return { ok: true };
+  })
 ];
 
 function processFor(state: AppState, id: string) {

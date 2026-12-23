@@ -11,10 +11,16 @@ export class SavedKeys {
   private state: SafeState = 'none';
   // Reading and changes run one after another, because all keys are one text.
   private last: Promise<unknown> = Promise.resolve();
-  constructor(safe: KeySafe | null) { this.safe = safe; }
-  summary(): SavedKeysSummary { return { kind: this.safe?.kind ?? null, state: this.state }; }
+  constructor(safe: KeySafe | null) {
+    this.safe = safe;
+  }
+  summary(): SavedKeysSummary {
+    return { kind: this.safe?.kind ?? null, state: this.state };
+  }
 
-  open(): Promise<void> { return this.inTurn(() => this.read()); }
+  open(): Promise<void> {
+    return this.inTurn(() => this.read());
+  }
   of(provider: string): Auth | null {
     const { key, workspace } = asObject(Object.hasOwn(this.keys, provider) ? this.keys[provider] : null);
     return isText(key) && key ? { key, workspace: isText(workspace) ? workspace : '' } : null;
@@ -27,10 +33,15 @@ export class SavedKeys {
       const saved = this.of(provider);
       if (this.state === 'ready' && auth?.key === saved?.key && auth?.workspace === saved?.workspace) return true;
       if (!this.safe || this.state === 'none') return !auth;
-      const { [provider]: _old, ...others } = this.keys, next = auth ? { ...others, [provider]: { key: auth.key, workspace: auth.workspace } } : others;
-      try { await this.safe.write(Object.keys(next).length ? JSON.stringify({ version: 1, keys: next }) : ''); }
-      catch { return false; }
-      this.keys = next; this.state = 'ready';
+      const { [provider]: _old, ...others } = this.keys;
+      const next = auth ? { ...others, [provider]: { key: auth.key, workspace: auth.workspace } } : others;
+      try {
+        await this.safe.write(Object.keys(next).length ? JSON.stringify({ version: 1, keys: next }) : '');
+      } catch {
+        return false;
+      }
+      this.keys = next;
+      this.state = 'ready';
       return true;
     });
   }
@@ -39,10 +50,16 @@ export class SavedKeys {
     if (!this.safe) return;
     this.state = 'opening';
     try {
-      const text = await this.safe.read(), content: unknown = text === null ? { keys: {} } : JSON.parse(text), { keys } = asObject(content);
+      const text = await this.safe.read();
+      const content: unknown = text === null ? { keys: {} } : JSON.parse(text);
+      const { keys } = asObject(content);
       if (!keys || typeof keys !== 'object') throw new Error('This is not a list of keys.');
-      this.keys = asObject(keys); this.state = 'ready';
-    } catch (error) { this.keys = {}; this.state = error instanceof NoSafe ? 'none' : 'unreadable'; }
+      this.keys = asObject(keys);
+      this.state = 'ready';
+    } catch (error) {
+      this.keys = {};
+      this.state = error instanceof NoSafe ? 'none' : 'unreadable';
+    }
   }
   private inTurn<T>(work: () => Promise<T>): Promise<T> {
     const result = this.last.then(work);

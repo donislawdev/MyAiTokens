@@ -11,7 +11,9 @@ import { fail } from './http.ts';
 // An action as the page gets it. "Always allow" is only offered for commands that may be remembered. Of a large file only the part around
 // the changes is sent: a conversation can hold hundreds of changes, each with the whole file before and after.
 export function forPage(action: Action): ActionView {
-  if (action.kind === 'command' && action.status === 'pending') return { ...action, canRemember: !needsManualReview(action.payload) && !action.payload.careful };
+  if (action.kind === 'command' && action.status === 'pending') {
+    return { ...action, canRemember: !needsManualReview(action.payload) && !action.payload.careful };
+  }
   if (action.kind !== 'file' || action.payload.before === null || action.payload.after === null) return action;
   const part = aroundChange(action.payload.before, action.payload.after);
   return part ? { ...action, payload: { ...action.payload, ...part } } : action;
@@ -20,44 +22,61 @@ export function forPage(action: Action): ActionView {
 export class Approvals {
   private store: Store;
   private waiting = new Map<string, (decision: Decision) => void>();
-  constructor(store: Store) { this.store = store; }
+  constructor(store: Store) {
+    this.store = store;
+  }
 
   forRun(emit: Emit): Approve {
     const { store, waiting } = this;
-    return (action, signal) => new Promise(resolve => {
-      const settings = store.settings();
-      // Auto-accept applies only to the kinds the user chose; web access requests always ask.
-      // 'auto' instead of true, so the agent knows nobody read it (such commands run with the network made harder to reach).
-      if (!signal.aborted && autoApproves(settings.autoApprove, action, settings.commandRules)) { resolve('auto'); return; }
-      const decide = (decision: Decision) => {
-        if (!waiting.delete(action.id)) return; // Already decided.
-        clearTimeout(timer); signal.removeEventListener('abort', cancel);
-        if (decision === false) {
-          store.actionStatus(action.id, 'rejected', action.kind === 'question' ? 'Not answered.' : 'Rejected, cancelled, or approval timed out.');
-          emit('action', { ...action, status: 'rejected' });
+    return (action, signal) =>
+      new Promise(resolve => {
+        const settings = store.settings();
+        // Auto-accept applies only to the kinds the user chose; web access requests always ask.
+        // 'auto' instead of true, so the agent knows nobody read it (such commands run with the network made harder to reach).
+        if (!signal.aborted && autoApproves(settings.autoApprove, action, settings.commandRules)) {
+          resolve('auto');
+          return;
         }
-        resolve(decision);
-      };
-      const cancel = () => decide(false);
-      const timer = setTimeout(cancel, settings.approvalTimeout * 60000);
-      waiting.set(action.id, decide); signal.addEventListener('abort', cancel, { once: true });
-      if (signal.aborted) cancel(); else emit('action', action);
-    });
+        const decide = (decision: Decision) => {
+          if (!waiting.delete(action.id)) return; // Already decided.
+          clearTimeout(timer);
+          signal.removeEventListener('abort', cancel);
+          if (decision === false) {
+            store.actionStatus(
+              action.id,
+              'rejected',
+              action.kind === 'question' ? 'Not answered.' : 'Rejected, cancelled, or approval timed out.'
+            );
+            emit('action', { ...action, status: 'rejected' });
+          }
+          resolve(decision);
+        };
+        const cancel = () => decide(false);
+        const timer = setTimeout(cancel, settings.approvalTimeout * 60000);
+        waiting.set(action.id, decide);
+        signal.addEventListener('abort', cancel, { once: true });
+        if (signal.aborted) cancel();
+        else emit('action', action);
+      });
   }
 
   // The user's answer from the page: yes, no, "always allow this command", or the text of an answer to a question.
   answer(id: string, input: JsonObject) {
     if (typeof input.approved !== 'boolean') throw fail('Provide an approval decision.');
-    const decide = this.waiting.get(id), action = this.store.getAction(id);
+    const decide = this.waiting.get(id);
+    const action = this.store.getAction(id);
     if (!decide) throw fail('This action is no longer waiting for approval.', 409);
     if (input.approved && action?.kind === 'question') {
       const answer = isText(input.answer) ? input.answer.trim() : '';
       if (!answer || answer.length > 4000) throw fail('Write an answer of at most 4,000 characters.');
-      decide(answer); return;
+      decide(answer);
+      return;
     }
     if (input.always === true) {
       // "Always allow" remembers this exact command for this project. Commands that always need review cannot be remembered.
-      if (!input.approved || action?.kind !== 'command' || needsManualReview(action.payload)) throw fail('This command cannot be allowed permanently.');
+      if (!input.approved || action?.kind !== 'command' || needsManualReview(action.payload)) {
+        throw fail('This command cannot be allowed permanently.');
+      }
       const settings = this.store.settings();
       this.store.saveSettings({ ...settings, commandRules: addRule(settings.commandRules, action.payload.repo, action.payload) });
     }

@@ -1,11 +1,31 @@
 // What a provider offers to the rest of the app, in the app's own words. Each provider module translates these shapes to its
 // API and back, so nothing outside this folder knows an API's field names or addresses.
-import type { ApiMessage, Auth, CacheMode, ClientTool, ContentBlock, DataUse, MessageResult, ModelInfo, Price, ThinkingLevel, Usage } from '../types.ts';
+import type {
+  ApiMessage,
+  Auth,
+  CacheMode,
+  ClientTool,
+  ContentBlock,
+  DataUse,
+  MessageResult,
+  ModelInfo,
+  Price,
+  ThinkingLevel,
+  Usage
+} from '../types.ts';
 
 // What one request may read from the web: how many searches, how many pages, and how long a page may be.
-export interface WebLimits { searches: number; pages: number; pageTokens: number }
+export interface WebLimits {
+  searches: number;
+  pages: number;
+  pageTokens: number;
+}
 export interface ModelRequest {
-  model: string; system?: string; tools?: ClientTool[]; messages: ApiMessage[]; maxTokens: number;
+  model: string;
+  system?: string;
+  tools?: ClientTool[];
+  messages: ApiMessage[];
+  maxTokens: number;
   // Offers web search. The provider runs it, not this computer.
   web?: WebLimits;
   thinking?: ThinkingLevel;
@@ -38,10 +58,19 @@ export interface StreamHandlers {
 
 export type RequestAuth = Auth & { signal?: AbortSignal };
 // `estimated`: the provider cannot count before a request is sent, so this comes from the length of the text (see estimate.ts).
-export interface TokenCount { tokens: number; estimated?: boolean }
+export interface TokenCount {
+  tokens: number;
+  estimated?: boolean;
+}
 // Many requests answered within a day at a lower price.
-export interface BatchRequest { id: string; request: ModelRequest }
-interface BatchState { ended: boolean; counts?: Record<string, number> }
+export interface BatchRequest {
+  id: string;
+  request: ModelRequest;
+}
+interface BatchState {
+  ended: boolean;
+  counts?: Record<string, number>;
+}
 export type BatchAnswer = { id: string; result: MessageResult } | { id: string; failure: string };
 export interface BatchClient {
   create(requests: BatchRequest[], auth: RequestAuth): Promise<string>;
@@ -66,10 +95,12 @@ export interface ProviderDefinition {
   // Part of saved model names, so it never changes.
   id: string;
   // How the model is called on the screen, and the company that bills for it.
-  assistant: string; company: string;
+  assistant: string;
+  company: string;
   // The environment variables that hold the key and, where the provider has them, the workspace.
   environment: { key: string; workspace?: string };
-  keyPage: string; pricingPage: string;
+  keyPage: string;
+  pricingPage: string;
   dataUse: DataUse;
   // The day the bundled models and prices were compared with the provider's own pages.
   checked: string;
@@ -89,7 +120,8 @@ export interface ProviderDefinition {
   // The bundled models, the newest first.
   modelIds: readonly string[];
   // The model of a new installation, and the ones for simple work such as exploring a project, the preferred one first.
-  defaultModel: string; smallModels: readonly string[];
+  defaultModel: string;
+  smallModels: readonly string[];
   describe(id: string): ModelInfo;
   // Prices can depend on the day or the hour. When the hour of a request decides, `threshold` 0 makes the higher price the reserved one.
   price(id: string, at: Date): Price | null;

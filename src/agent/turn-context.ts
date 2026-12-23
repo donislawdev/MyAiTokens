@@ -14,19 +14,45 @@ import type { PaidRequests } from '../costs/paid-request.ts';
 // or the user's words, for a question.
 export type Decision = boolean | string;
 export type Approve = (action: Action, signal: AbortSignal) => Promise<Decision>;
-export type TakeScreenshot = (input: { session: Session; path: string; width: number; height: number; signal: AbortSignal }) => Promise<Uint8Array>;
+export type TakeScreenshot = (input: {
+  session: Session;
+  path: string;
+  width: number;
+  height: number;
+  signal: AbortSignal;
+}) => Promise<Uint8Array>;
 
 export interface TurnContext {
-  store: Store; session: Session; settings: Settings; signal: AbortSignal; emit: Emit; approve: Approve; history: HistoryMessage[];
+  store: Store;
+  session: Session;
+  settings: Settings;
+  signal: AbortSignal;
+  emit: Emit;
+  approve: Approve;
+  history: HistoryMessage[];
   // `provider` says who answers (its name, what it understands); `models` is the way to ask it.
-  model: ModelInfo; provider: ProviderDefinition; models: ModelAccess;
-  careful: CarefulMode; actions: Actions; requests: PaidRequests;
+  model: ModelInfo;
+  provider: ProviderDefinition;
+  models: ModelAccess;
+  careful: CarefulMode;
+  actions: Actions;
+  requests: PaidRequests;
 }
 // A Code conversation also has a project, the folders added to it, and programs it may start.
 export interface CodeContext extends TurnContext {
-  folders: FolderSet; workspace: Workspace; outputs: Outputs; processes: Processes | null; screenshot: TakeScreenshot | null;
+  folders: FolderSet;
+  workspace: Workspace;
+  outputs: Outputs;
+  processes: Processes | null;
+  screenshot: TakeScreenshot | null;
 }
 
-export interface ToolOutcome { content: string | ToolResultPart[]; failed?: boolean }
-type ToolHandler = (input: ToolInput, call: ToolUseBlock) => string | ToolResultPart[] | ToolOutcome | Promise<string | ToolResultPart[] | ToolOutcome>;
+export interface ToolOutcome {
+  content: string | ToolResultPart[];
+  failed?: boolean;
+}
+type ToolHandler = (
+  input: ToolInput,
+  call: ToolUseBlock
+) => string | ToolResultPart[] | ToolOutcome | Promise<string | ToolResultPart[] | ToolOutcome>;
 export type ToolHandlers = Record<string, ToolHandler>;

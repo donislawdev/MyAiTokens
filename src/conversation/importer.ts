@@ -7,14 +7,22 @@ import { isObject, isText, type JsonObject } from '../values.ts';
 import { turnStarts } from './context.ts';
 
 // The export holds a placeholder, not the file. Without a blob id the app shows the name and tells the model the file is gone.
-const cleanAttachment = (block: JsonObject): AttachmentBlock => ({ type: 'attachment', kind: block.kind === 'pdf' ? 'pdf' : 'image', name: String(block.name ?? 'file').slice(0, 200), media_type: typeof block.media_type === 'string' ? block.media_type.slice(0, 100) : '', blob: '' });
+const cleanAttachment = (block: JsonObject): AttachmentBlock => ({
+  type: 'attachment',
+  kind: block.kind === 'pdf' ? 'pdf' : 'image',
+  name: String(block.name ?? 'file').slice(0, 200),
+  media_type: typeof block.media_type === 'string' ? block.media_type.slice(0, 100) : '',
+  blob: ''
+});
 
 // A tool result may hold text and attachment placeholders (an image read from the project). Nothing else is kept, and blob ids are never trusted.
 function cleanResult(content: unknown): string | ToolResultPart[] {
   if (isText(content)) return content;
   if (!Array.isArray(content)) return '';
-  return content.filter((item): item is JsonObject => isObject(item) && (item.type === 'attachment' || (item.type === 'text' && isText(item.text))))
-    .map((item): ToolResultPart => item.type === 'attachment' ? cleanAttachment(item) : { type: 'text', text: String(item.text) }).slice(0, 50);
+  return content
+    .filter((item): item is JsonObject => isObject(item) && (item.type === 'attachment' || (item.type === 'text' && isText(item.text))))
+    .map((item): ToolResultPart => (item.type === 'attachment' ? cleanAttachment(item) : { type: 'text', text: String(item.text) }))
+    .slice(0, 50);
 }
 
 // What each kind of block must have for the rest of the app to read it, and who can have written it. The API refuses a conversation
@@ -24,15 +32,33 @@ const isPart = (value: unknown): value is JsonObject => isObject(value) && isTex
 const optional = (value: unknown, check: (value: unknown) => boolean) => value === undefined || value === null || check(value);
 const titled = (value: JsonObject) => optional(value.url, isText) && optional(value.title, isText);
 const blocks: Record<string, { name: string; from?: Role; valid(block: JsonObject): boolean }> = {
-  text: { name: 'text', valid: block => isText(block.text) && optional(block.citations, value => Array.isArray(value) && value.every(item => isPart(item) && titled(item))) },
+  text: {
+    name: 'text',
+    valid: block =>
+      isText(block.text) && optional(block.citations, value => Array.isArray(value) && value.every(item => isPart(item) && titled(item)))
+  },
   attachment: { name: 'attachment', from: 'user', valid: () => true },
   thinking: { name: 'reasoning', from: 'assistant', valid: block => isText(block.thinking) && optional(block.signature, isText) },
   redacted_thinking: { name: 'reasoning', from: 'assistant', valid: block => optional(block.data, isText) },
   tool_use: { name: 'tool call', from: 'assistant', valid: block => isId(block.id) && isId(block.name) && isObject(block.input) },
   tool_result: { name: 'tool result', from: 'user', valid: block => isId(block.tool_use_id) },
-  server_tool_use: { name: 'web request', from: 'assistant', valid: block => isId(block.id) && isId(block.name) && optional(block.input, isObject) },
-  web_search_tool_result: { name: 'web search result', from: 'assistant', valid: ({ tool_use_id, content }) => isId(tool_use_id) && (Array.isArray(content) ? content.every(item => isPart(item) && titled(item)) : isPart(content)) },
-  web_fetch_tool_result: { name: 'web page', from: 'assistant', valid: ({ tool_use_id, content }) => isId(tool_use_id) && isPart(content) && titled(content) && optional(content.content, value => isObject(value) && titled(value)) }
+  server_tool_use: {
+    name: 'web request',
+    from: 'assistant',
+    valid: block => isId(block.id) && isId(block.name) && optional(block.input, isObject)
+  },
+  web_search_tool_result: {
+    name: 'web search result',
+    from: 'assistant',
+    valid: ({ tool_use_id, content }) =>
+      isId(tool_use_id) && (Array.isArray(content) ? content.every(item => isPart(item) && titled(item)) : isPart(content))
+  },
+  web_fetch_tool_result: {
+    name: 'web page',
+    from: 'assistant',
+    valid: ({ tool_use_id, content }) =>
+      isId(tool_use_id) && isPart(content) && titled(content) && optional(content.content, value => isObject(value) && titled(value))
+  }
 };
 
 function cleanBlock(block: unknown, role: Role, number: number): ContentBlock {
@@ -40,7 +66,14 @@ function cleanBlock(block: unknown, role: Role, number: number): ContentBlock {
   if (!kind || !isObject(block)) throw new Error(`Message ${number} contains a block this app does not understand.`);
   if ((kind.from && kind.from !== role) || !kind.valid(block)) throw new Error(`Message ${number} has a malformed ${kind.name}.`);
   if (block.type === 'attachment') return cleanAttachment(block);
-  if (block.type === 'tool_result') return { type: 'tool_result', tool_use_id: String(block.tool_use_id), content: cleanResult(block.content), ...(block.is_error === true ? { is_error: true } : {}) };
+  if (block.type === 'tool_result') {
+    return {
+      type: 'tool_result',
+      tool_use_id: String(block.tool_use_id),
+      content: cleanResult(block.content),
+      ...(block.is_error === true ? { is_error: true } : {})
+    };
+  }
   // The rest goes back to the provider as it came from it, except for its original form: that would be text for the model that the person who
   // opens the file never gets to see.
   const { native, ...rest } = block;
@@ -51,8 +84,9 @@ function cleanBlock(block: unknown, role: Role, number: number): ContentBlock {
 // (see reasoningContext). Its reasoning is not sent again, because some providers accept that only behind the instructions it was written
 // with. Only an answer that is nothing but text can be one that a model declined to give: it is not sent to a model.
 function cleanWriter(ctx: unknown, role: Role, content: ContentBlock[]): string {
-  const [, model, declined] = role === 'assistant' && isText(ctx) && /^([^|]{1,200})\|[\w,-]{0,4000}((?:\|stay)?\|declined)?$/.exec(ctx) || [];
-  if (!isModelName(model) || declined && !content.every(block => block.type === 'text')) return '';
+  const [, model, declined] =
+    (role === 'assistant' && isText(ctx) && /^([^|]{1,200})\|[\w,-]{0,4000}((?:\|stay)?\|declined)?$/.exec(ctx)) || [];
+  if (!isModelName(model) || (declined && !content.every(block => block.type === 'text'))) return '';
   return `${model}|stale${declined ?? ''}`;
 }
 
@@ -61,10 +95,14 @@ function cleanWriter(ctx: unknown, role: Role, content: ContentBlock[]): string 
 function checkToolPairs(messages: { role: Role; content: ContentBlock[] }[]) {
   const named = new Set<string>();
   messages.forEach(({ role, content }, index) => {
-    const open = new Set(messages[index - 1]?.content.flatMap(block => block.type === 'tool_use' ? [block.id] : []));
-    if (open.size && role === 'assistant') throw new Error(`Message ${index + 1} should hold the result of a tool call, but it is an answer.`);
+    const open = new Set(messages[index - 1]?.content.flatMap(block => (block.type === 'tool_use' ? [block.id] : [])));
+    if (open.size && role === 'assistant') {
+      throw new Error(`Message ${index + 1} should hold the result of a tool call, but it is an answer.`);
+    }
     for (const block of content) {
-      if (block.type === 'tool_result' && !open.delete(block.tool_use_id)) throw new Error(`Message ${index + 1} has a tool result that belongs to no tool call.`);
+      if (block.type === 'tool_result' && !open.delete(block.tool_use_id)) {
+        throw new Error(`Message ${index + 1} has a tool result that belongs to no tool call.`);
+      }
       if (block.type !== 'tool_use' && block.type !== 'server_tool_use') continue;
       if (named.has(block.id)) throw new Error(`Message ${index + 1} uses the id of an earlier tool call.`);
       named.add(block.id);
@@ -73,28 +111,58 @@ function checkToolPairs(messages: { role: Role; content: ContentBlock[] }[]) {
 }
 
 export interface ImportedConversation {
-  title: string; mode: Mode; repo: string; tags: string[]; model: string; instructions: string;
-  messages: { role: Role; content: ContentBlock[]; created: string; ctx: string }[]; compaction: { summary: string; fromIndex: number } | null;
+  title: string;
+  mode: Mode;
+  repo: string;
+  tags: string[];
+  model: string;
+  instructions: string;
+  messages: { role: Role; content: ContentBlock[]; created: string; ctx: string }[];
+  compaction: { summary: string; fromIndex: number } | null;
 }
 
 // Returns what saveImport expects. The system instructions and tools that the conversation was sent with are in the file, but they are not
 // taken over: nobody would see them, and a file from somebody else could tell the model anything with them. It gets new ones with its next
 // message, like a new conversation. Its own instructions (`instructions`) are shown.
 export function validateImport(data: unknown): ImportedConversation {
-  if (!isObject(data) || !isObject(data.session) || !Array.isArray(data.messages)) throw new Error('This file is not a conversation exported from this app.');
-  const { session } = data, { mode } = session;
+  if (!isObject(data) || !isObject(data.session) || !Array.isArray(data.messages)) {
+    throw new Error('This file is not a conversation exported from this app.');
+  }
+  const { session } = data;
+  const { mode } = session;
   if (mode !== 'chat' && mode !== 'code') throw new Error('The export has an unknown conversation mode.');
   const repo = mode === 'code' && typeof session.repo === 'string' ? session.repo : '';
   if (mode === 'code' && !repo) throw new Error('The export is a Code conversation without a project folder.');
   if (!data.messages.length || data.messages.length > 5000) throw new Error('The export must contain between 1 and 5,000 messages.');
   const messages = data.messages.map((message: unknown, index) => {
-    if (!isObject(message) || (message.role !== 'user' && message.role !== 'assistant') || !Array.isArray(message.content) || !message.content.length || message.content.length > 500) throw new Error(`Message ${index + 1} is malformed.`);
-    const created = typeof message.created === 'string' && !Number.isNaN(Date.parse(message.created)) ? new Date(message.created).toISOString() : new Date().toISOString();
-    const role: Role = message.role, content = message.content.map(block => cleanBlock(block, role, index + 1));
-    return { oldId: typeof message.id === 'string' ? message.id : '', role, content, created, ctx: cleanWriter(message.ctx, role, content) };
+    if (
+      !isObject(message) ||
+      (message.role !== 'user' && message.role !== 'assistant') ||
+      !Array.isArray(message.content) ||
+      !message.content.length ||
+      message.content.length > 500
+    ) {
+      throw new Error(`Message ${index + 1} is malformed.`);
+    }
+    const created =
+      typeof message.created === 'string' && !Number.isNaN(Date.parse(message.created))
+        ? new Date(message.created).toISOString()
+        : new Date().toISOString();
+    const role: Role = message.role;
+    const content = message.content.map(block => cleanBlock(block, role, index + 1));
+    return {
+      oldId: typeof message.id === 'string' ? message.id : '',
+      role,
+      content,
+      created,
+      ctx: cleanWriter(message.ctx, role, content)
+    };
   });
   checkToolPairs(messages);
-  const title = typeof session.title === 'string' && session.title.trim() ? session.title.trim().replace(/\s+/g, ' ').slice(0, 120) : 'Imported conversation';
+  const title =
+    typeof session.title === 'string' && session.title.trim()
+      ? session.title.trim().replace(/\s+/g, ' ').slice(0, 120)
+      : 'Imported conversation';
   const instructions = typeof session.instructions === 'string' ? session.instructions.slice(0, 16000) : '';
   const model = isModelName(session.model) ? session.model : '';
   let compaction: ImportedConversation['compaction'] = null;
@@ -104,6 +172,14 @@ export function validateImport(data: unknown): ImportedConversation {
     // Starting anywhere else could separate a tool call from its result. Without the summary, the whole conversation is sent.
     if (turnStarts(messages).includes(fromIndex)) compaction = { summary: earlier.summary, fromIndex };
   }
-  return { title, mode, repo, tags: cleanTags(session.tags), model, instructions,
-    messages: messages.map(({ role, content, created, ctx }) => ({ role, content, created, ctx })), compaction };
+  return {
+    title,
+    mode,
+    repo,
+    tags: cleanTags(session.tags),
+    model,
+    instructions,
+    messages: messages.map(({ role, content, created, ctx }) => ({ role, content, created, ctx })),
+    compaction
+  };
 }

@@ -1,16 +1,44 @@
 // The GPT models this app version knows. The list of the API holds only names, and also models for sound, images, and search.
 import type { ModelInfo, Rate, ThinkingSupport } from '../../types.ts';
-import { allEfforts, describeFrom, findModel, isNamed, keepsForFree, thinks, times, type Catalogue, type CatalogueEntry } from '../catalogue.ts';
+import {
+  allEfforts,
+  describeFrom,
+  findModel,
+  isNamed,
+  keepsForFree,
+  thinks,
+  times,
+  type Catalogue,
+  type CatalogueEntry
+} from '../catalogue.ts';
 import { isText, type JsonObject } from '../../values.ts';
 
 // Compared with the Pricing page and the page of every model.
 export const checked = '2026-12-22';
 
 // From GPT-5.6 on, saving the beginning of a request costs extra, and more for twelve hours than for thirty minutes.
-const rate = (input: number, output: number, cacheRead: number): Rate => ({ input, output, cacheRead, cacheWrite: input * 1.25, cacheWriteLong: input * 2.5 });
+const rate = (input: number, output: number, cacheRead: number): Rate => ({
+  input,
+  output,
+  cacheRead,
+  cacheWrite: input * 1.25,
+  cacheWriteLong: input * 2.5
+});
 const gpt = (name: string, price: Rate, thinking: ThinkingSupport, long = true): CatalogueEntry => ({
-  name: `GPT-${name}`, price: long ? { ...price, threshold: 272000, high: times(price, 2, 1.5) } : price, thinking, maxInput: long ? 922000 : 272000, maxOutput: 128000, images: true, pdf: true });
-const older = (unasked: 'medium' | 'off') => thinks(unasked, ['off'], allEfforts.filter(effort => effort !== 'max'));
+  name: `GPT-${name}`,
+  price: long ? { ...price, threshold: 272000, high: times(price, 2, 1.5) } : price,
+  thinking,
+  maxInput: long ? 922000 : 272000,
+  maxOutput: 128000,
+  images: true,
+  pdf: true
+});
+const older = (unasked: 'medium' | 'off') =>
+  thinks(
+    unasked,
+    ['off'],
+    allEfforts.filter(effort => effort !== 'max')
+  );
 
 export const catalogue: Catalogue = {
   'gpt-6.3-astra': gpt('6.3 Astra', rate(8, 40, 0.4), thinks('medium')),
