@@ -79,25 +79,37 @@ function applyEdits(before: string, { edits, old_text, new_text }: FileInput, fi
     }
   }, before);
 }
+// How many of the first (at most `most`) positions are the same, asked for whole blocks first. Letter by letter, a conversation with hundreds
+// of changes to large files took a second longer to open.
+function sameFor(most: number, same: (from: number, to: number) => boolean): number {
+  let count = 0;
+  for (const block of [65536, 4096, 256, 16, 1]) while (count + block <= most && same(count, count + block)) count += block;
+  return count;
+}
+function countLines(text: string): number {
+  let count = text && !text.endsWith('\n') ? 1 : 0;
+  for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) count++;
+  return count;
+}
 // The part of a large file where two versions differ, in whole lines and with three more on each side, or null for a file of ordinary size.
 export function aroundChange(before: string, after: string, large = 100000): Pick<FilePayload, 'before' | 'after' | 'left'> | null {
   const shortest = Math.min(before.length, after.length);
   if (before.length + after.length < large) return null;
-  let start = 0;
-  let end = 0;
-  while (start < shortest && before[start] === after[start]) start++;
-  while (end < shortest - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end++;
+  let start = sameFor(shortest, (from, to) => before.slice(from, to) === after.slice(from, to));
+  const end = sameFor(
+    shortest - start,
+    (from, to) => before.slice(before.length - to, before.length - from) === after.slice(after.length - to, after.length - from)
+  );
   let stop = before.length - end;
   for (let line = 0; line <= 3; line++) {
     start = start < 2 ? 0 : before.lastIndexOf('\n', start - 2) + 1;
     const next = before.indexOf('\n', stop);
     stop = next < 0 ? before.length : next + 1;
   }
-  const lines = (text: string) => (text ? text.split('\n').length - (text.endsWith('\n') ? 1 : 0) : 0);
   return {
     before: before.slice(start, stop),
     after: after.slice(start, after.length - (before.length - stop)),
-    left: { start: lines(before.slice(0, start)), end: lines(before.slice(stop)) }
+    left: { start: countLines(before.slice(0, start)), end: countLines(before.slice(stop)) }
   };
 }
 // The text of a file, or null when there is no such file. Anything else (a binary, a folder) is still an error.
