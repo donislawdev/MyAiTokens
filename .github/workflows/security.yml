@@ -1,12 +1,12 @@
 # Two questions about every change: does the code have a pattern that is known to be dangerous, and does the change bring a package with a
-# known vulnerability. What is on main already is asked again every week, in weekly.yml.
+# known vulnerability. Once a week both are asked about everything that is on main.
 name: security
 
 on:
   push:
     branches: [main]
   pull_request:
-  # The rules are fetched when the scan runs, so new ones arrive without any change here.
+  # New rules and new advisories arrive without any change here.
   schedule:
     - cron: '17 5 * * 1'
   workflow_dispatch:
@@ -17,10 +17,6 @@ permissions:
 concurrency:
   group: security-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
-env:
-  # .github/scripts/outdated.ts watches this version. The digest is what runs, so nobody can put another image under the same name.
-  SEMGREP: semgrep/semgrep:1.189.0@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40
 
 jobs:
   semgrep:
@@ -39,13 +35,13 @@ jobs:
       - name: the scan stops a file that is bad on purpose
         run: |
           node .github/scripts/semgrep-gate.ts plant "$RUNNER_TEMP/scan/planted"
-          docker run --rm --volume "$RUNNER_TEMP/scan:/scan" "$SEMGREP" \
+          docker run --rm --volume "$RUNNER_TEMP/scan:/scan" "$(sed -n 's/^FROM //p' .github/scanners/semgrep/Dockerfile)" \
             semgrep scan --config p/default --metrics off --disable-version-check --json --output /scan/planted.json /scan/planted
           node .github/scripts/semgrep-gate.ts has-to-stop "$RUNNER_TEMP/scan/planted.json"
       # The public rules, without an account. The code is read here and sent nowhere.
       - name: scan
         run: |
-          docker run --rm --volume "$PWD:/src:ro" --volume "$RUNNER_TEMP/scan:/scan" --workdir /src "$SEMGREP" \
+          docker run --rm --volume "$PWD:/src:ro" --volume "$RUNNER_TEMP/scan:/scan" --workdir /src "$(sed -n 's/^FROM //p' .github/scanners/semgrep/Dockerfile)" \
             semgrep scan --oss-only --no-git-ignore --metrics off --disable-version-check \
               --config p/default --config p/typescript --config p/nodejs --config p/csharp --config p/github-actions \
               --json --output /scan/semgrep.json .
@@ -53,15 +49,48 @@ jobs:
 
   dependencies:
     name: packages with a known vulnerability
-    # GitHub compares the two sides of a pull request, and does it only for public repositories.
-    if: github.event_name == 'pull_request' && !github.event.repository.private
+    # A push to main brings nothing that was not in its pull request.
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # A pull request is checked out as the commit that would merge it. The one before that is main.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 2
           persist-credentials: false
-      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      # GitHub compares the two sides of a pull request, and does it only for public repositories.
+      - name: what the change adds, asked in the database of GitHub
+        if: github.event_name == 'pull_request' && !github.event.repository.private
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: low
           comment-summary-in-pr: never
+      # OSV also has the advisories of the languages themselves and the list of packages that were made to do harm. It reads the lock files, and the
+      # images in .github/scanners are not in them: what Semgrep has inside never becomes an alert here.
+      # The scanner ends with 1 when it finds something. The script decides what that means.
+      - name: every lock file, asked in the OSV database
+        if: ${{ !cancelled() }}
+        run: |
+          gate=.github/scripts/osv-gate.ts scans="$RUNNER_TEMP/osv"
+          image=$(sed -n 's/^FROM //p' .github/scanners/osv-scanner/Dockerfile)
+          scan() {
+            docker run --rm --volume "$1:/src:ro" --workdir /src "$image" \
+              scan source --no-resolve --all-packages --format json --recursive . > "$2" || [ $? -eq 1 ]
+          }
+          node "$gate" plant "$scans/planted"
+          scan "$scans/planted" "$scans/planted.json"
+          node "$gate" has-to-stop "$scans/planted.json"
+          scan "$PWD" "$scans/change.json"
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            mkdir "$scans/main"
+            git archive HEAD^1 | tar -x -C "$scans/main"
+            scan "$scans/main" "$scans/main.json"
+            node "$gate" decide "$scans/change.json" "$scans/main.json"
+          else
+            node "$gate" decide "$scans/change.json"
+          fi

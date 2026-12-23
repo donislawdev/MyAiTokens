@@ -1,0 +1,27 @@
+name: Question
+description: Ask how something works, or about something that does not fit the other forms
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ask here and not in a private message, so the next person with the same question finds the answer.
+        This page is public. **Never paste an API key.**
+  - type: textarea
+    id: question
+    attributes:
+      label: What would you like to know?
+      description: What you want to do, and what you have tried so far.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version, if you already use the app
+      description: It is under Settings, Look and data, at the end.
+      placeholder: 0.2.0
+  - type: dropdown
+    id: system
+    attributes:
+      label: System, if it matters
+      options: [Windows, macOS, Linux]

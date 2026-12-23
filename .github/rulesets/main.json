@@ -55,11 +55,7 @@
             "integration_id": 15368
           },
           {
-            "context": "macos-latest, Node.js 24.12.0",
-            "integration_id": 15368
-          },
-          {
-            "context": "macos-latest, Node.js 26",
+            "context": "macos-latest",
             "integration_id": 15368
           },
           {
@@ -68,10 +64,6 @@
           },
           {
             "context": "packages, windows-latest",
-            "integration_id": 15368
-          },
-          {
-            "context": "packages, macos-latest",
             "integration_id": 15368
           },
           {

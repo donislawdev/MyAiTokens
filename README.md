@@ -1,4 +1,4 @@
-# My AI Tokens 🪙 - chat and code with Claude, GPT, Gemini, DeepSeek and Grok through your own API keys, with a limit on what you spend
+# My AI Tokens 🫘 - chat and code with Claude, GPT, Gemini, DeepSeek and Grok through your own API keys, with a limit on what you spend
 <p align="center">
   <b>Follow me:</b>
   &nbsp

@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
         # The first is the oldest that package.json allows.
         node: ['24.12.0', '26']
     steps:
@@ -43,6 +43,47 @@ jobs:
       - name: every screen in a real browser
         run: npm run check:page
 
+  # The same for macOS, in one job. GitHub has few of these machines: a job often waits for one longer than all of this takes, and several jobs
+  # wait several times.
+  macos:
+    name: macos-latest
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.12.0'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - name: types
+        run: npm run check
+      - name: tests, with the oldest Node.js
+        if: ${{ !cancelled() }}
+        run: npm test
+      - name: every screen in a real browser, with the oldest Node.js
+        if: ${{ !cancelled() }}
+        run: npm run check:page
+      - if: ${{ !cancelled() }}
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - name: tests, with the newest Node.js
+        if: ${{ !cancelled() }}
+        run: npm test
+      - name: every screen in a real browser, with the newest Node.js
+        if: ${{ !cancelled() }}
+        run: npm run check:page
+      - name: make what people download
+        if: ${{ !cancelled() }}
+        run: npm run package
+      - name: start it like they do
+        if: ${{ !cancelled() }}
+        run: npm run check:package
+
   # The installer changes the computer, so a machine that nobody uses again is the place to try it.
   packages:
     name: packages, ${{ matrix.os }}
@@ -51,7 +92,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

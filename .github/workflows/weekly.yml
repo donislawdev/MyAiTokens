@@ -1,5 +1,5 @@
-# What can become wrong while nothing changes here: a new vulnerability in a package or in the Node.js that the Windows packages bring along,
-# an old version of a tool, and input that no test has tried yet. A red run is the notice.
+# What can become wrong while nothing changes here: a new vulnerability in a package or in the Node.js that people download with the app, a
+# version or a price that is old, and input that no test has tried yet. A red run is the notice. security.yml has a weekly run of its own.
 name: weekly
 
 on:
@@ -31,7 +31,7 @@ jobs:
           node-version: '26'
           package-manager-cache: false
       - run: npm audit --package-lock-only --audit-level=low
-      - name: the bundled Node.js, and the tools of the checks
+      - name: the Node.js in the packages, and what else nobody would notice
         if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
