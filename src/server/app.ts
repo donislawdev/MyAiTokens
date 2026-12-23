@@ -8,6 +8,7 @@ import { previewUrl } from '../project/preview.ts';
 import { takeScreenshot } from '../project/screenshot.ts';
 import type { ProviderClient } from '../providers/contract.ts';
 import { errorMessage, errorStatus } from '../values.ts';
+import { isAnotherUser } from './asking-user.ts';
 import { Connections } from './connection.ts';
 import { dispatch, fail, sendFile, sendJson } from './http.ts';
 import { setSecurityHeaders } from './local-session.ts';
@@ -46,6 +47,8 @@ export function createApp(options: AppOptions = {}) {
     const file = request.method === 'GET' ? await staticFile(url.pathname) : null;
     if (file) return sendFile(response, file.data, file.type);
     if (request.method === 'GET' && url.pathname === '/api/bootstrap') {
+      // From here on, the cookie says who may use the app.
+      if (await isAnotherUser(request)) throw fail('My AI Tokens was started by another user of this computer. Start your own copy.', 403);
       session.start(response, port());
       return sendJson(response, { ...state.summary(), csrf: session.csrf });
     }

@@ -73,6 +73,8 @@ test('commands that name a secret file or carry a key, and new keys written into
   for (const arg of ['.env', 'config/.env.local', '--env-file=.env', '~/.ssh/id_ed25519', 'C:\\Users\\me\\.aws\\credentials', 'server.pem', '.npmrc']) assert.equal(secretPathArg(arg), true, arg);
   for (const arg of ['src/env.js', 'environment.ts', '--port=3000', 'keyboard.js', 'README.md']) assert.equal(secretPathArg(arg), false, arg);
   for (const value of [samples.anthropic, samples.github, samples.amazon, samples.database, samples.ssh]) assert.equal(looksSecret(value), true, value);
+  // Text of any length is looked through in no time. Before, a long list of names with dots kept the whole app from answering.
+  const started = performance.now(); for (const part of ['a.', 'a-b+', 'x.y://', 'BEGIN ', '-----BEGIN A ']) looksSecret(part.repeat(200000 / part.length)); assert.ok(performance.now() - started < 2000);
   for (const value of ['process.env.API_KEY', '<YOUR_TOKEN>', 'https://example.com/path', 'sk-short']) assert.equal(looksSecret(value), false, value);
   const reason = args => commandReviewReason({ executable: 'node', args, reason: 'x', repo: process.cwd() });
   assert.match(reason(['--env-file=.env', 'server.js']), /holds secrets/);

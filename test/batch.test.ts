@@ -4,7 +4,9 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { ProviderError } from '../src/providers/errors.ts';
+import { pollBatch } from '../src/conversation/batch.ts';
 import { appFixture } from './support/app.ts';
+import { until } from './support/helpers.ts';
 
 test('a batch review is submitted, survives until the provider has finished, and then adds one report and settles at half price', async t => {
   const created: any[] = [];
@@ -40,6 +42,46 @@ test('a batch review is submitted, survives until the provider has finished, and
   assert.equal(settled.estimated, 0); assert.ok(Math.abs(settled.cost - 0.002) < 1e-9); assert.match(settled.note, /half price/);
   // It is not read twice.
   assert.deepEqual(await app.pollBatches(), []); assert.equal(app.store.messages(session.id).length, 2);
+});
+
+test('a report is added once, whoever asks for it at the same time, and only when the conversation is free', async t => {
+  let release = () => {}, asked = 0;
+  const answer = [{ id: 'f0', result: { content: [{ type: 'text', text: 'Fine.' }], usage: { input_tokens: 1000, output_tokens: 200 }, stop_reason: 'end_turn' } }] as any[];
+  const app = await appFixture(t, { batches: { create: async () => 'msgbatch_one', status: async () => ({ ended: true }), results: () => new Promise(resolve => { asked++; release = () => resolve(answer); }) } });
+  const session = await app.create('code'), { store } = app; await fs.writeFile(path.join(app.root, 'a.txt'), 'alpha');
+  await app.request(`/api/sessions/${session.id}/batch`, { instruction: 'Check it', scope: 'filter', filter: '.txt' });
+  // The page and the timer of the app ask at the same time, and share the answer.
+  const both = [app.pollBatches(), app.pollBatches()]; await until(() => asked, 'the question');
+  release(); assert.deepEqual((await Promise.all(both)).map(done => done.length), [1, 1]);
+  assert.equal(asked, 1); assert.equal(store.messages(session.id).length, 2);
+  // Two checks that do not know of each other, such as two copies of the app with the same data.
+  const [batch] = store.batches(session.id); store.updateBatch(batch.id, { status: 'in_progress' });
+  const models: any = { batchState: async () => ({ ended: true }), batchResults: async () => answer };
+  const states = await Promise.all([1, 2].map(() => pollBatch({ store: store as any, models, batch })));
+  assert.deepEqual(states.map(({ status }) => status).sort(), ['deferred', 'ended']); assert.equal(store.messages(session.id).length, 4);
+  // A task that starts while the results arrive: the report waits for its end.
+  store.updateBatch(batch.id, { status: 'in_progress' }); let working = false;
+  const during = { ...models, batchResults: async () => { working = true; return answer; } };
+  assert.equal((await pollBatch({ store: store as any, models: during, batch, busy: () => working })).status, 'deferred'); assert.equal(store.messages(session.id).length, 4);
+  // A crash in the middle leaves nothing behind that would be added again.
+  const { updateBatch } = store; store.updateBatch = () => { throw new Error('The disk is full.'); };
+  const broken = pollBatch({ store: Object.assign(Object.create(store), { updateBatch: (id: string, fields: any) => { if (fields.status) throw new Error('The disk is full.'); return updateBatch.call(store, id, fields); } }), models, batch });
+  await assert.rejects(broken, /disk is full/); store.updateBatch = updateBatch;
+  assert.equal(store.messages(session.id).length, 4);
+});
+
+test('a deleted conversation leaves nothing of its batches but the price', async t => {
+  let ended = false;
+  const app = await appFixture(t, { batches: { create: async () => 'msgbatch_gone', status: async () => ({ ended }), results: async () => [{ id: 'f0', result: { content: [{ type: 'text', text: 'Fine.' }], usage: { input_tokens: 1000, output_tokens: 200 }, stop_reason: 'end_turn' } }] as any } });
+  const session = await app.create('code'); await fs.writeFile(path.join(app.root, 'a.txt'), 'alpha');
+  const submit = () => app.request(`/api/sessions/${session.id}/batch`, { instruction: 'A private question', scope: 'filter', filter: '.txt' });
+  ended = true; await submit(); await app.pollBatches(); ended = false; await submit();
+  assert.equal(app.store.batches().length, 2);
+  await app.request(`/api/sessions/${session.id}`, undefined, { method: 'DELETE' });
+  // The one that still runs will cost something, so the app keeps asking for it.
+  assert.deepEqual(app.store.batches().map(({ status, instruction }) => [status, instruction]), [['in_progress', '']]);
+  ended = true; await app.pollBatches();
+  assert.deepEqual(app.store.batches(), []); assert.deepEqual(app.store.ledger().map(({ estimated, cost }) => [estimated, cost > 0]), [[0, true], [0, true]]);
 });
 
 test('a batch that the provider refuses costs nothing, and the changed files need a Git project', async t => {

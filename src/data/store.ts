@@ -6,7 +6,7 @@ import type { Action, ActionKind, ActionOf, ActionPayloads, ActionStatus, Batch,
 import { defaults } from './default-settings.ts';
 import { databaseFile } from './location.ts';
 import { repairToolHistory } from './repair.ts';
-import { readVersion, schemaVersion, upgradeSchema } from './schema.ts';
+import { addIndexes, readVersion, schemaVersion, upgradeSchema } from './schema.ts';
 
 // Rows as SQLite returns them, before JSON columns are parsed.
 type Raw<T, K extends keyof T> = Omit<T, K> & Record<K, string>;
@@ -44,8 +44,11 @@ export class Store {
     const version = readVersion(this.db);
     if (version > schemaVersion) throw new Error(`The file with your conversations and settings was made by a newer version of this app: ${file}\nThe app has not changed it. Install the newer version to open it.`);
     this.db.exec('PRAGMA journal_mode=WAL');
+    // What is deleted is also overwritten in the file.
+    this.db.exec('PRAGMA secure_delete=ON');
     this.transaction(() => {
       if (version < schemaVersion) upgradeSchema(this.db);
+      addIndexes(this.db);
       this.db.prepare("UPDATE actions SET status='interrupted', result='Application restarted before this action completed. Check the workspace before retrying.' WHERE status IN ('pending','running')").run();
       // The app repairs the end of a conversation at every start, so only a file from an older version can hold an unfinished call further up.
       repairToolHistory(this, version < schemaVersion ? this.sessions().map(session => session.id) : this.endingInToolCall());
@@ -186,6 +189,8 @@ export class Store {
     if (!row?.report) return null;
     try { return JSON.parse(row.report); } catch { return null; }
   }
+  isBatchOpen(id: string) { return !!this.one("SELECT id FROM batches WHERE id=? AND status='in_progress'", id); }
+  deleteBatch(id: string) { this.db.prepare('DELETE FROM batches WHERE id=?').run(id); }
   openBatches() { return this.batches().filter(batch => batch.status === 'in_progress').reverse(); }
   updateBatch(id: string, fields: Partial<Record<'status' | 'checked' | 'ended' | 'note' | 'report', string>>) {
     const allowed = ['status', 'checked', 'ended', 'note', 'report'];
@@ -252,9 +257,16 @@ export class Store {
   actions(sessionId: string): Action[] {
     return this.all<Raw<Action, 'payload'>>('SELECT * FROM actions WHERE session_id=? ORDER BY rowid', sessionId).map(row => ({ ...row, payload: JSON.parse(row.payload) }) as Action);
   }
+  // What was done in a conversation after a moment.
+  completedSince(sessionId: string, since: string): Action[] {
+    return this.all<Raw<Action, 'payload'>>("SELECT * FROM actions WHERE session_id=? AND status='completed' AND created>? ORDER BY rowid", sessionId, since).map(row => ({ ...row, payload: JSON.parse(row.payload) }) as Action);
+  }
   deleteSession(id: string) {
     // Usage survives deletion so removing a chat never resets the spending guard.
     this.transaction(() => {
+      // A batch that is still at the provider will cost something. What it is about goes now, and the rest when its price is known.
+      this.db.prepare("DELETE FROM batches WHERE session_id=? AND status<>'in_progress'").run(id);
+      this.db.prepare("UPDATE batches SET instruction='' WHERE session_id=?").run(id);
       for (const table of ['messages', 'actions', 'contexts', 'blobs', 'compactions', 'sessions']) this.db.prepare(`DELETE FROM ${table} WHERE ${table === 'sessions' ? 'id' : 'session_id'}=?`).run(id);
     });
   }

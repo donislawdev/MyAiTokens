@@ -24,6 +24,13 @@ export async function findBrowser(candidates = browserCandidates()) {
   return null;
 }
 
+// The page may load the app's own address and nothing else. Its content policy stops requests, but not a page that sends the whole window to
+// another address with a project file in it. So everything else goes to a proxy that is not there.
+export function onlyFrom(address: string): string[] {
+  const { host } = new URL(address);
+  return ['--proxy-server=http://127.0.0.1:9', `--proxy-bypass-list=<-loopback>;${host}`, '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'];
+}
+
 const clamp = (value: unknown, minimum: number, maximum: number, fallback: number) => isInteger(value) ? Math.min(maximum, Math.max(minimum, value)) : fallback;
 export const screenshotSize = (width?: unknown, height?: unknown) => ({ width: clamp(width, 200, 2400, 1280), height: clamp(height, 200, 4000, 800) });
 
@@ -35,7 +42,7 @@ export async function takeScreenshot({ url, width, height, signal, browser }: { 
   const file = path.join(directory, 'shot.png');
   try {
     const result = await capture(executable, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--mute-audio',
-      '--force-device-scale-factor=1', `--user-data-dir=${path.join(directory, 'profile')}`, `--window-size=${size.width},${size.height}`, '--virtual-time-budget=4000', `--screenshot=${file}`, url],
+      ...onlyFrom(url), '--force-device-scale-factor=1', `--user-data-dir=${path.join(directory, 'profile')}`, `--window-size=${size.width},${size.height}`, '--virtual-time-budget=4000', `--screenshot=${file}`, url],
     directory, 45000, 20000, signal);
     signal?.throwIfAborted();
     // The browser may linger after it has written the file; what counts is the picture.

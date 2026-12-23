@@ -1,9 +1,9 @@
 // Long-running commands, such as development servers and watchers. Unlike run_command, a process keeps running after the
 // step that started it: until the model or the user stops it, its conversation is deleted, a time limit passes, or the app
 // shuts down. Its output is kept in a bounded buffer that the model reads in pieces, so a chatty server cannot flood the context.
-import { spawn, type ChildProcess } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { commandLine, notFound, readText, safeEnvironment, killTree } from './commands.ts';
+import { commandLine, killTree, launch, notFound, readText, safeEnvironment } from './commands.ts';
 import type { ProcessOutput, ProcessView } from '../page-data.ts';
 import type { Command } from '../types.ts';
 
@@ -23,7 +23,9 @@ export class Processes {
     if (this.running(sessionId).length >= this.perSession) throw new Error(`A conversation can run at most ${this.perSession} background processes. Stop one first (stop_process).`);
     if (this.running().length >= this.total) throw new Error(`At most ${this.total} background processes can run at once. Stop one first.`);
     const { executable, args } = await commandLine(command, root);
-    const child = spawn(executable, args, { cwd: root, env: { ...safeEnvironment(), ...env }, shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let child: ChildProcess;
+    try { child = launch(executable, args, { cwd: root, env: { ...safeEnvironment(), ...env }, stdio: ['ignore', 'pipe', 'pipe'] }); }
+    catch (error) { throw notFound(error, command.executable); }
     const item: ProcessItem = { id: randomBytes(4).toString('hex'), sessionId, executable: command.executable, args: [...command.args], root, started: new Date().toISOString(),
       running: true, code: null, ended: null, output: '', dropped: 0, read: 0, child, waiters: new Set() };
     const append = (text: string) => {
@@ -31,7 +33,7 @@ export class Processes {
       if (item.output.length > this.buffer) { const cut = item.output.length - this.buffer; item.output = item.output.slice(cut); item.dropped += cut; }
       for (const wake of item.waiters) wake();
     };
-    readText(child.stdout, append); readText(child.stderr, append);
+    for (const stream of [child.stdout, child.stderr]) if (stream) readText(stream, append);
     try { await new Promise<void>((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); }); }
     catch (error) { throw notFound(error, command.executable); }
     child.on('error', () => {});

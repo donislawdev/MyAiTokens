@@ -43,4 +43,6 @@ These are known limits, written down so that you do not spend time on them:
 - **Programs with access to your account on the computer** can read `.env` and the database, which are not
   encrypted. They can also ask the system for the keys that the app saved there. Saved keys are safe from
   other accounts and from somebody who only has a copy of the files.
+- **Other people who are signed in on the same Windows or macOS computer** can open the page while the app runs. On
+  Linux the app refuses them, because only there it can see who is asking.
 - **What a provider does** with messages it receives. Its own terms apply.

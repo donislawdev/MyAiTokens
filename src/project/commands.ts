@@ -1,8 +1,10 @@
 // Starting programs: always directly, never through a shell, without the app's own secrets, and with limited output.
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
+import path from 'node:path';
 import type { Readable } from 'node:stream';
 import { validateCommand } from './approval.ts';
 import { verifyRoot } from './paths.ts';
+import { findProgram } from './programs.ts';
 import { nodeCommand } from './runtime.ts';
 import { errorCode } from '../values.ts';
 import type { Command } from '../types.ts';
@@ -21,10 +23,18 @@ export function desktopEnvironment(from: Record<string, string | undefined> = pr
   const desktop = Object.entries(from).filter(([name]) => /^(display|wayland_display|xauthority|dbus_session_bus_address|desktop_session|browser|user|logname|shell|xdg_\w+)$/i.test(name));
   return { ...safeEnvironment(from), ...Object.fromEntries(desktop) };
 }
-// Stops a command together with everything it started (on Windows, a dev server's child processes too).
+const windows = process.platform === 'win32';
+// Starts a program so that killTree can stop it with everything it starts: outside of Windows it gets a group of processes of its own.
+export const launch = (executable: string, args: string[], options: SpawnOptions): ChildProcess => spawn(findProgram(executable), args, { ...options, shell: false, windowsHide: true, detached: !windows });
+// Stops a command together with everything it started, such as the server behind `npm run dev`.
 export function killTree(child: ChildProcess) {
-  if (child.pid && process.platform === 'win32') spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => child.kill());
-  else child.kill('SIGKILL');
+  if (!child.pid) return;
+  if (windows) {
+    const tool = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe');
+    spawn(tool, ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => child.kill()).on('exit', code => { if (code) child.kill(); });
+    return;
+  }
+  try { process.kill(-child.pid, 'SIGKILL'); } catch { child.kill('SIGKILL'); }
 }
 
 // Passes on what a program writes, as text. A letter of several bytes can arrive in two pieces, so each stream keeps the unfinished one.
@@ -39,45 +49,41 @@ export const cutNote = '\n[Output truncated]';
 // failures are); the result then has `rest` and `total`. options.live limits how much is streamed to onOutput. options.errorsApart puts what the
 // program writes to its error stream into `errors` instead of `output`. options.input is what the program can read; without it there is nothing.
 export interface CaptureOptions { tail?: number; live?: number; env?: Record<string, string | undefined>; errorsApart?: boolean; input?: string }
-export interface CaptureResult { code: number | null; output: string; errors: string; cut: boolean; timedOut: boolean; cancelled: boolean; rest: string; total: number }
+// `left`: the program has ended, and something that it started is still running.
+export interface CaptureResult { code: number | null; output: string; errors: string; cut: boolean; timedOut: boolean; cancelled: boolean; left: boolean; rest: string; total: number }
+// Milliseconds without output after a program has ended or was stopped, until nobody waits any longer for what it left behind.
+const quiet = 3000;
 export function capture(executable: string, args: string[], cwd: string, timeout = 60000, maxBytes = 64000, signal?: AbortSignal, onOutput?: (text: string) => void, options: CaptureOptions = {}): Promise<CaptureResult> {
   return new Promise((resolve, reject) => {
-    let output = '', errors = '', truncated = false, timedOut = false, rest = '', total = 0, live = 0;
+    let output = '', errors = '', truncated = false, timedOut = false, rest = '', total = 0, live = 0, code: number | null = null, over = false, left = false, patience: NodeJS.Timeout | undefined;
     const tail = options.tail || 0, liveLimit = options.live ?? maxBytes;
-    const child = spawn(executable, args, { cwd, env: { ...safeEnvironment(), ...(options.env || {}) }, shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
-    child.stdin.on('error', () => {}); // The program may end without reading it.
-    child.stdin.end(options.input);
+    const child = launch(executable, args, { cwd, env: { ...safeEnvironment(), ...(options.env || {}) }, stdio: ['pipe', 'pipe', 'pipe'] }), { stdin, stdout, stderr } = child;
+    if (!stdin || !stdout || !stderr) throw new Error('The program has no output.'); // TypeScript cannot know that the three pipes above are there.
+    stdin.on('error', () => {}); // The program may end without reading it.
+    stdin.end(options.input);
+    // What a program starts can keep its output open, and would keep this waiting for as long as it runs.
+    const letGo = () => { clearTimeout(patience); patience = setTimeout(() => { left = true; stdout.destroy(); stderr.destroy(); end(); }, quiet); };
     const append = (text: string) => {
+      if (over) letGo();
       total += text.length;
       const room = Math.max(0, maxBytes - output.length);
       output += text.slice(0, room);
       if (text.length > room) { truncated = true; if (tail) rest = (rest + text.slice(room)).slice(-tail); }
       if (live < liveLimit) { const part = text.slice(0, liveLimit - live); live += part.length; onOutput?.(part); }
     };
-    readText(child.stdout, append);
-    readText(child.stderr, options.errorsApart ? text => { errors = (errors + text).slice(0, 20000); } : append);
-    const kill = () => killTree(child);
+    readText(stdout, append);
+    readText(stderr, options.errorsApart ? text => { errors = (errors + text).slice(0, 20000); } : append);
+    const kill = () => { killTree(child); if (!patience) letGo(); };
     const timer = setTimeout(() => { timedOut = true; kill(); }, timeout);
-    const abort = () => kill();
-    signal?.addEventListener('abort', abort, { once: true });
+    signal?.addEventListener('abort', kill, { once: true });
     if (signal?.aborted) kill();
-    child.on('error', error => { clearTimeout(timer); signal?.removeEventListener('abort', abort); reject(error); });
-    child.on('close', code => {
-      clearTimeout(timer);
-      signal?.removeEventListener('abort', abort);
-      // With `tail` the caller joins the two parts itself; without it the text only says that it was cut.
-      resolve({ code, output: !tail && truncated ? `${output}${cutNote}` : output, errors, cut: truncated, rest, total, timedOut, cancelled: !!signal?.aborted });
-    });
+    const done = () => { clearTimeout(timer); clearTimeout(patience); signal?.removeEventListener('abort', kill); };
+    // With `tail` the caller joins the two parts itself; without it the text only says that it was cut.
+    const end = () => { done(); resolve({ code, output: !tail && truncated ? `${output}${cutNote}` : output, errors, cut: truncated, rest, total, timedOut, cancelled: !!signal?.aborted, left }); };
+    child.on('error', error => { done(); reject(error); });
+    child.on('exit', result => { code = result; over = true; letGo(); });
+    child.on('close', end);
   });
-}
-
-// Git as the app itself uses it. Its warnings stay out of the output, where one could end up in the middle of a list of files.
-// `output` is only what Git answered, and `cut` says whether there was more of it.
-// Its language is fixed: the app reads a few of its messages, and without a UTF-8 locale Git does not know that "Ż" and "ż" are one letter.
-const gitLanguage = { LC_ALL: process.platform === 'darwin' ? 'en_US.UTF-8' : 'C.UTF-8' };
-export async function git(args: string[], root: string, timeout = 60000, maxBytes = 2e6, input?: string): Promise<{ code: number | null; output: string; cut: boolean; errors: string }> {
-  const { code, output, cut, errors } = await capture('git', args, root, timeout, maxBytes, undefined, undefined, { errorsApart: true, env: gitLanguage, input });
-  return { code, output: cut ? output.slice(0, -cutNote.length) : output, cut, errors };
 }
 
 // The program and arguments that are really started.
@@ -109,5 +115,5 @@ export async function runCommand(input: Command, root: string, signal?: AbortSig
   catch (error) { throw notFound(error, input.executable); }
   const lost = result.total - result.output.length - result.rest.length;
   const full = result.rest ? `${result.output}${lost > 0 ? `\n[… ${lost.toLocaleString('en-US')} characters in the middle were not kept …]\n` : ''}${result.rest}` : result.output;
-  return { code: result.code, output: full, timedOut: result.timedOut, cancelled: result.cancelled, total: result.total };
+  return { code: result.code, output: result.left && !result.timedOut && !result.cancelled ? `${full}\n[The command has ended. Something that it started is still running, and its output is not read any more.]` : full, timedOut: result.timedOut, cancelled: result.cancelled, total: result.total };
 }

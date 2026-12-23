@@ -32,6 +32,18 @@ export function upgradeSchema(db: DatabaseSync) {
   db.exec(`PRAGMA user_version=${schemaVersion}`);
 }
 
+// What makes the questions of the app quick. They are made at every start and have no part in the version: a version of the app from before
+// one of them works with it as well. Each holds everything that its question asks for, because a message or a change can be megabytes long
+// and reading past it takes most of the time.
+export function addIndexes(db: DatabaseSync) {
+  db.exec(`
+  CREATE INDEX IF NOT EXISTS usage_session ON usage(session_id, cost);
+  CREATE INDEX IF NOT EXISTS usage_created ON usage(created, cost);
+  CREATE INDEX IF NOT EXISTS messages_created ON messages(session_id, created);
+  CREATE INDEX IF NOT EXISTS actions_open ON actions(status) WHERE status IN ('pending','running');
+  CREATE INDEX IF NOT EXISTS actions_created ON actions(session_id, status, created);`);
+}
+
 function addColumns(db: DatabaseSync, table: string, columns: Record<string, string>) {
   const present = new Set((db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map(column => column.name));
   for (const [name, definition] of Object.entries(columns)) if (!present.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`);

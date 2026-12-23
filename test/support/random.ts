@@ -16,11 +16,13 @@ export class Random {
   pick<T>(items: readonly T[]): T { return items[this.between(0, items.length - 1)]; }
 }
 
-// Runs a check with many different inputs. To look further than a normal run does: FUZZ_ROUNDS=100000 npm test.
+// Runs a check with many different inputs. To look further than a normal run does: FUZZ_SECONDS=20 npm test. That is the time for every check,
+// because some try a thousand inputs in a moment, and others write files for each one. FUZZ_ROUNDS=100000 is the number of inputs instead.
 // A failure names its seed. FUZZ_SEED=<that number> FUZZ_ROUNDS=1 repeats exactly that one.
 export async function fuzz(check: (random: Random) => unknown, rounds = 200): Promise<void> {
   const first = Number(process.env.FUZZ_SEED) || 1, count = Number(process.env.FUZZ_ROUNDS) || rounds;
-  for (let seed = first; seed < first + count; seed++) {
+  const time = Number(process.env.FUZZ_SECONDS) * 1000 || 0, start = Date.now();
+  for (let seed = first; time ? Date.now() - start < time : seed < first + count; seed++) {
     try { await check(new Random(seed)); }
     catch (cause) { throw new Error(`Failed with FUZZ_SEED=${seed}: ${errorMessage(cause)}`, { cause }); }
   }

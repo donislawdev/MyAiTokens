@@ -9,12 +9,12 @@ import { readOutcome } from './outcome.ts';
 import { outputLimit, sessionSettings } from './thinking.ts';
 import { listFiles } from '../project/file-list.ts';
 import { Workspace } from '../project/workspace.ts';
-import { gitStatus, gitDiff } from '../project/git.ts';
+import { gitChanges } from '../project/git.ts';
 import { withSafety } from '../safety.ts';
 import { errorMessage, errorStatus, isInteger, isText } from '../values.ts';
 import type { BatchRequest, ModelAccess } from '../providers/contract.ts';
 import { findProvider, providerOf } from '../providers/registry.ts';
-import type { BatchPreview } from '../page-data.ts';
+import type { BatchPreview, ChangedFile } from '../page-data.ts';
 import type { Batch, BatchEntry, BatchFile, Session } from '../types.ts';
 import type { Store } from '../data/store.ts';
 
@@ -50,15 +50,21 @@ export async function gatherItems(session: Pick<Session, 'repo'>, scope: BatchSc
     total += text.length; items.push({ path, kind, text: clipText(text) });
   };
   if (scope.mode === 'changed') {
-    const status = await gitStatus(session.repo);
-    if (!status.available) throw new Error(status.message);
-    for (const file of status.files) {
-      if (file.sensitive) { skipped.push({ path: file.path, reason: 'looks like a secret file' }); continue; }
-      if (file.status.includes('D')) { skipped.push({ path: file.path, reason: 'deleted' }); continue; }
-      try {
-        if (file.status === '??') add(file.path, 'new file', await workspace.read(file.path));
-        else { const diff = await gitDiff(session.repo, file.path); if (diff.trim()) add(file.path, 'diff', diff); }
-      } catch (error) { skipped.push({ path: file.path, reason: errorMessage(error) }); }
+    const { files, diffOf } = await gitChanges(session.repo), wanted: ChangedFile[] = [];
+    for (const file of files) {
+      if (file.sensitive) skipped.push({ path: file.path, reason: 'looks like a secret file' });
+      else if (file.status.includes('D')) skipped.push({ path: file.path, reason: 'deleted' });
+      else wanted.push(file);
+    }
+    // Git is started once for each file, so a few of them run at the same time.
+    const textOf = (file: ChangedFile) => file.status === '??' ? workspace.read(file.path) : diffOf(file);
+    for (let start = 0; start < wanted.length; start += 6) {
+      const chunk = wanted.slice(start, start + 6), texts = await Promise.allSettled(chunk.map(textOf));
+      texts.forEach((text, index) => {
+        const { path, status } = chunk[index];
+        if (text.status === 'rejected') skipped.push({ path, reason: errorMessage(text.reason) });
+        else if (text.value.trim() || status === '??') add(path, status === '??' ? 'new file' : 'diff', text.value);
+      });
     }
   } else if (scope.mode === 'filter' || scope.mode === 'all') {
     const { files, capped } = await listFiles(workspace);
@@ -186,6 +192,16 @@ export function readBatchReport(entries: BatchEntry[], { path = '', severity, of
   return `${parts.join('\n')}${next < chosen.length ? `\n[${chosen.length - next} more reviews match. Call again with offset ${next}.]` : ''}`;
 }
 
+// The report as an answer in the conversation, behind a message that says what was asked.
+function addReport(store: Store, batch: Batch, entries: BatchEntry[], note: string, { rate, cost }: { rate: number; cost: number | null }) {
+  const files = `${batch.files.length} file${batch.files.length === 1 ? '' : 's'}`;
+  const body = entries.length > batchLimits.digestFiles ? digestReport(entries, batch.id) : entries.flatMap(entry => [`## ${entry.path}`, '', entry.text, '']);
+  const report = [`# Batch review \u00b7 ${files}`, '', `Reviewed as a batch, at ${rateText(rate)}${cost === null ? '' : `, about ${money(cost)} in total`}. ${note}.`, '', ...body].join('\n');
+  store.addMessage(batch.session_id, 'user', [{ type: 'text', text: `Batch review of ${files} (${rateText(rate)}): ${batch.instruction}` }]);
+  store.addMessage(batch.session_id, 'assistant', [{ type: 'text', text: report }]);
+  if (store.session(batch.session_id)?.title === 'Untitled conversation') store.title(batch.session_id, `Batch review \u00b7 ${files}`);
+}
+
 // Reads the results of an ended batch, settles its cost, and adds the report to the conversation.
 // Returns { status: 'in_progress' | 'deferred' | 'ended', ... }.
 interface PollInput { store: Store; models: Pick<ModelAccess, 'connected' | 'batchState' | 'batchResults'>; busy?: (sessionId: string) => boolean }
@@ -198,6 +214,8 @@ export async function pollBatch({ store, models, batch, busy = () => false }: Po
   // A task that is running in the conversation would get the report in the middle of its messages; try again later.
   if (session && busy(session.id)) return { status: 'deferred' };
   const answers = await models.batchResults(batch.model, batch.remote_id);
+  // Much can happen while the results arrive: another check was quicker, or a task has started in the conversation.
+  if (!store.isBatchOpen(batch.id) || session && busy(session.id)) return { status: 'deferred' };
   const price = getPrice(batch.model, store.settings().priceOverrides, new Date(batch.created)), provider = findProvider(batch.model)?.provider, rate = provider?.batchRate ?? 1, assistant = provider?.assistant ?? 'The model';
   const usage = { input_tokens: 0, output_tokens: 0 };
   let cost = 0, succeeded = 0, failed = 0;
@@ -220,19 +238,16 @@ export async function pollBatch({ store, models, batch, busy = () => false }: Po
     const why = outcome?.problem || (entry && 'failure' in entry && entry.failure) || 'no result';
     return { path: label, ok: false, severity: 'failed', summary: `No review: ${why}`.slice(0, 300), text: `No review: ${why.replace(/\.$/, '')}.` };
   });
-  if (price) store.updateUsage(batch.usage_id, usage, cost, false, `Batch review \u00b7 ${rateText(rate)}`);
   const note = `${succeeded} reviewed${failed ? `, ${failed} without a result` : ''}`;
-  if (session) {
-    const body = entries.length > batchLimits.digestFiles ? digestReport(entries, batch.id) : entries.flatMap(entry => [`## ${entry.path}`, '', entry.text, '']);
-    const report = [`# Batch review \u00b7 ${batch.files.length} file${batch.files.length === 1 ? '' : 's'}`, '',
-      `Reviewed as a batch, at ${rateText(rate)}${price ? `, about ${money(cost)} in total` : ''}. ${note}.`, '', ...body].join('\n');
-    store.addMessage(session.id, 'user', [{ type: 'text', text: `Batch review of ${batch.files.length} file${batch.files.length === 1 ? '' : 's'} (${rateText(rate)}): ${batch.instruction}` }]);
-    store.addMessage(session.id, 'assistant', [{ type: 'text', text: report }]);
-    if (session.title === 'Untitled conversation') store.title(session.id, `Batch review \u00b7 ${batch.files.length} files`);
-  }
-  // Every review is kept in full, whatever the conversation received, so that read_batch_report can return any of them later.
-  const saved = JSON.stringify(entries.map(entry => ({ path: entry.path, severity: entry.severity, summary: entry.summary, text: entry.text.slice(0, batchLimits.savedChars) })));
-  store.updateBatch(batch.id, { status: 'ended', ended: new Date().toISOString(), note, report: saved });
+  // All of it or nothing: after a crash in the middle, the report would be added a second time.
+  store.transaction(() => {
+    if (price) store.updateUsage(batch.usage_id, usage, cost, false, `Batch review \u00b7 ${rateText(rate)}`);
+    if (!store.session(batch.session_id)) { store.deleteBatch(batch.id); return; }
+    addReport(store, batch, entries, note, { rate, cost: price ? cost : null });
+    // Every review is kept in full, whatever the conversation received, so that read_batch_report can return any of them later.
+    const saved = JSON.stringify(entries.map(entry => ({ path: entry.path, severity: entry.severity, summary: entry.summary, text: entry.text.slice(0, batchLimits.savedChars) })));
+    store.updateBatch(batch.id, { status: 'ended', ended: new Date().toISOString(), note, report: saved });
+  });
   return { status: 'ended', cost, succeeded, failed };
 }
 

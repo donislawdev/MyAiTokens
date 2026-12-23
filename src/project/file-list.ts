@@ -1,7 +1,7 @@
 // Which files a project has. Dependencies, build output, secrets, and links are left out.
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { git } from './commands.ts';
+import { readGit } from './git-command.ts';
 import { allowedPath, excludeSpecs, verifyRoot } from './paths.ts';
 import type { Workspace } from './workspace.ts';
 
@@ -15,7 +15,7 @@ export async function listFiles({ root }: Workspace, most = maxListed): Promise<
   await verifyRoot(root);
   // Git lists tracked and untracked files, including those .gitignore hides (docs, tools, local scripts); excludeSpecs keeps out
   // dependencies and build output, so a huge node_modules never fills the output. Without Git, the folder is walked instead.
-  const listed = await git(['ls-files', '-co', '--deduplicate', '-z', '--', '.', ...excludeSpecs], root, 60000, 24e6).catch(() => null);
+  const listed = await readGit(['ls-files', '-co', '--deduplicate', '-z', '--', '.', ...excludeSpecs], root, { maxBytes: 24e6 }).catch(() => null);
   if (listed?.code === 0) {
     let capped = listed.cut;
     // Every path ends with a zero byte, so the last piece is empty, or half a path when the output was cut.

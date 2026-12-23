@@ -3,7 +3,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
-import { previewHeaders, previewTypes } from '../project/preview.ts';
+import { framed, frameHeaders, previewHeaders, previewTypes } from '../project/preview.ts';
 import { Workspace } from '../project/workspace.ts';
 import { errorCode, errorMessage } from '../values.ts';
 import { fail, sendFile } from './http.ts';
@@ -15,10 +15,11 @@ async function locate(workspace: Workspace, name: string) {
 }
 
 export async function servePreview(state: AppState, request: IncomingMessage, response: ServerResponse) {
-  const match = new URL(request.url || '/', 'http://localhost').pathname.match(/^\/preview\/([a-f0-9]{64})\/([a-f0-9-]+)\/(.*)$/);
+  const { pathname, search } = new URL(request.url || '/', 'http://localhost'), match = pathname.match(/^\/preview\/([a-f0-9]{64})\/([a-f0-9-]+)\/(.*)$/);
   if (!match || !state.session.isPreviewToken(match[1])) throw fail('This preview address is not valid. Open the preview again.', 403);
   const session = state.store.session(match[2]);
   if (session?.mode !== 'code') throw fail('Preview is available for Code conversations.', 404);
+  if (request.headers['sec-fetch-dest'] === 'document' && search !== '?picture') return sendFile(response, framed(pathname + search), previewTypes['.html'], frameHeaders);
   let relative: string;
   try { relative = decodeURIComponent(match[3]); } catch { throw fail('Invalid path.'); }
   if (!relative || relative.endsWith('/')) relative += 'index.html';

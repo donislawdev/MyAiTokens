@@ -162,6 +162,7 @@ export const secretPathArg = (arg: unknown): boolean => String(arg).split(/[:=,;
 const secretPatterns = [
   /sk-ant-[A-Za-z0-9_-]{20,}/, /\bsk-(proj-)?[A-Za-z0-9_-]{32,}/, /\bgh[pousr]_[A-Za-z0-9]{30,}/, /\bgithub_pat_[A-Za-z0-9_]{40,}/, /\bglpat-[A-Za-z0-9_-]{20,}/,
   /\b(AKIA|ASIA)[0-9A-Z]{16}\b/, /\bAIza[0-9A-Za-z_-]{35}\b/, /\bxox[abprs]-[A-Za-z0-9-]{10,}/, /\bnpm_[A-Za-z0-9]{36}\b/, /\b(sk|rk)_live_[A-Za-z0-9]{20,}/,
-  /-----BEGIN ([A-Z]+ )*PRIVATE KEY-----/, /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]{3,}@/i
+  // The length of the first part has a limit: without one, a long run of names with dots takes hours, and the app answers nobody meanwhile.
+  /-----BEGIN ([A-Z]+ ){0,5}PRIVATE KEY-----/, /\b[a-z][a-z0-9+.-]{0,30}:\/\/[^\s/:@]+:[^\s/@]{3,}@/i
 ];
 export const looksSecret = (text: unknown) => typeof text === 'string' && secretPatterns.some(pattern => pattern.test(text));

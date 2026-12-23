@@ -89,7 +89,9 @@ export class Changes {
     const target = this.commandFolder(input.cwd);
     // Paths in the arguments may point into the project and into added folders that allow changes, without a review.
     const roots = folders.extras.filter(folder => folder.write).map(folder => folder.path);
-    const payload: CommandPayload = { ...input, repo: target.root, ...(roots.length ? { roots: [session.repo, ...roots] } : {}), ...(background ? { background: true } : {}) };
+    // Only what the model may decide. Everything else in the payload is a finding of the app, such as the folders that need no review.
+    const { executable, args, reason, cwd } = input;
+    const payload: CommandPayload = { executable, args: [...args], reason, ...(cwd === undefined ? {} : { cwd }), repo: target.root, ...(roots.length ? { roots: [session.repo, ...roots] } : {}), ...(background ? { background: true } : {}) };
     // Package installs: install scripts off (unless the user turned that off), and a check of every package name.
     const safer = settings.blockInstallScripts === false ? null : withoutScripts(payload);
     if (safer) {

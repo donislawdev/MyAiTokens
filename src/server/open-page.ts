@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { appName } from '../../public/core/brand.ts';
 import { desktopEnvironment } from '../project/commands.ts';
+import { findProgram } from '../project/programs.ts';
 import type { Command } from '../types.ts';
 
 type Environment = Record<string, string | undefined>;
@@ -19,8 +20,10 @@ export function openerOf(address: string, platform: string = process.platform, e
 export function openPage(address: string): Promise<boolean> {
   const opener = openerOf(address);
   if (!opener) return Promise.resolve(false);
+  let program: string;
+  try { program = findProgram(opener.executable); } catch { return Promise.resolve(false); }
   return new Promise(resolve => {
-    const child = spawn(opener.executable, opener.args, { env: desktopEnvironment(), detached: true, stdio: 'ignore' });
+    const child = spawn(program, opener.args, { env: desktopEnvironment(), detached: true, stdio: 'ignore' });
     child.once('spawn', () => resolve(true)); child.once('error', () => resolve(false));
     child.unref();
   });

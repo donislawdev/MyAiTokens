@@ -62,10 +62,12 @@ export class AppState {
     return { file, databaseBytes: sizes.reduce((sum, bytes) => sum + bytes, 0), ...this.store.storageStats() };
   }
   // Batches that the provider has finished are read and added to their conversation. This also runs after a restart of the app.
-  async pollBatches(minimumMs = 0): Promise<string[]> {
+  // Who asks while a check is running gets the result of that one.
+  pollBatches(minimumMs = 0): Promise<string[]> {
     const { store, connections, runs } = this;
-    return pollAll({ store, models: connections, busy: id => runs.has(id), minimumMs });
+    return this.polling ??= pollAll({ store, models: connections, busy: id => runs.has(id), minimumMs }).finally(() => { this.polling = null; });
   }
+  private polling: Promise<string[]> | null = null;
 
   // Every model the app can say something about: the ones a key can use, the ones it brings along, and the chosen one.
   knownModels(): ModelInfo[] {

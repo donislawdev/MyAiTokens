@@ -13,10 +13,10 @@ import { errorMessage, isInteger } from '../values.ts';
 // JSON with comments, a file that was already broken), nothing is said, so the model is not sent chasing false alarms.
 let pythonWorks: boolean | null = null;
 async function checkWithProgram(extension: string, text: string, run: (file: string) => Promise<string | null>) {
-  const file = path.join(os.tmpdir(), `my-ai-tokens-check-${randomBytes(6).toString('hex')}${extension}`);
-  await fs.writeFile(file, text);
-  try { return await run(file); }
-  finally { await fs.rm(file, { force: true }).catch(() => {}); }
+  // A folder that only this user can open. The one around it belongs to everybody on Linux and macOS.
+  const folder = await fs.mkdtemp(path.join(os.tmpdir(), 'my-ai-tokens-check-')), file = path.join(folder, `file${extension}`);
+  try { await fs.writeFile(file, text); return await run(file); }
+  finally { await fs.rm(folder, { recursive: true, force: true }).catch(() => {}); }
 }
 const cleanMessage = (output: string, file: string, name: string) => output.split(file).join(name).replace(/\r/g, '').split('\n').filter(line => line.trim() && !/^\s+at\s|^Node\.js v\d/.test(line)).slice(0, 8).join('\n').slice(0, 1200);
 // The problem with one text, '' when it is fine, or null when it cannot be checked.
@@ -28,7 +28,7 @@ async function problemIn(name: string, text: string): Promise<string | null> {
   }
   if (['.js', '.mjs', '.cjs'].includes(extension)) {
     return checkWithProgram(extension, text, async file => {
-      const result = await capture(process.execPath, ['--check', file], os.tmpdir(), 10000, 8000);
+      const result = await capture(process.execPath, ['--check', file], path.dirname(file), 10000, 8000);
       if (result.timedOut) return null;
       return result.code === 0 ? '' : cleanMessage(result.output, file, name);
     });
@@ -37,7 +37,8 @@ async function problemIn(name: string, text: string): Promise<string | null> {
     if (pythonWorks === false) return null;
     return checkWithProgram(extension, text, async file => {
       let result;
-      try { result = await capture('python', ['-c', 'import ast,sys; ast.parse(open(sys.argv[1], encoding="utf-8").read(), sys.argv[1])', file], os.tmpdir(), 10000, 8000); }
+      // -I: only what came with Python is imported, not a file with the same name in the current folder.
+      try { result = await capture('python', ['-I', '-c', 'import ast,sys; ast.parse(open(sys.argv[1], encoding="utf-8").read(), sys.argv[1])', file], path.dirname(file), 10000, 8000); }
       catch { pythonWorks = false; return null; }
       if (result.code === 0) { pythonWorks = true; return ''; }
       // Anything other than a syntax error (Python missing, the Windows Store placeholder) means it cannot be checked.

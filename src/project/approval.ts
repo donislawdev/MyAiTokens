@@ -36,6 +36,8 @@ const alwaysReview = new Set(['push', 'reset', 'clean', 'rebase', 'checkout', 'r
   // Git settings given on the command line can name a program that Git then runs (for example core.fsmonitor),
   // and these options point Git at another repository.
   '-c', '--config-env', '--exec-path', '--git-dir', '--work-tree']);
+// Words that change settings, certificates or programs of the whole computer, and mean something harmless elsewhere (python -W error).
+const wholeComputer: Record<string, RegExp> = { go: /^--?[wu](=|$)/, dotnet: /^(dev-certs|workload|tool|sdk|user-secrets)$/i, pnpm: /^(setup|env|approve-builds)$/, yarn: /^set$/, bun: /^pm$/ };
 // For these two, the first word must be one of a known few. Git runs aliases from the user's settings (git co is often checkout), and npm
 // accepts shortened names (npm publ), so any other word can mean something else than it says.
 const plainSubcommands: Record<string, string[]> = {
@@ -57,11 +59,13 @@ const inlineCode: Record<string, RegExp> = {
   bun: /^(-[epri]|--(eval|print|preload|install|inspect(-brk|-wait)?))(=|$)/i,
   deno: /^(eval|repl|--(preload|import|inspect(-brk|-wait)?)(=.*)?)$/i,
   // Several letters can share one dash, and the code may follow without a space: python -Bc"…".
-  python: /^-[bBdEhIOPqsSuvVx?]*[ci]/,
+  // These modules do the same: python -m timeit "…".
+  python: /^(-[bBdEhIOPqsSuvVx?]*([ci]|m(timeit|pdb|code)$)|(timeit|pdb|code)$)/,
   pytest: /^-[qsvxl]*p/,
   go: /^--?(exec|toolexec|vettool)(=|$)/,
   cargo: /^--config(=|$)/,
-  git: /^(-O|--open)/
+  // The last one writes into any file that the command names. Git accepts a shortened name as well.
+  git: /^(-O|--open|--out(?!put-))/
 };
 const runsInlineCode = (executable: string, arg: string) => inlineCode[executable]?.test(arg) ?? false;
 // Paths in arguments that leave the project (and the added folders that allow changes): absolute paths elsewhere,
@@ -98,7 +102,7 @@ export function commandReviewReason(command: ReviewedCommand): string | null {
   if (command.args.some(looksSecret)) return 'An argument looks like a password, key, or access token, so the command is always reviewed. Secrets must never be sent anywhere.';
   const inline = command.args.find(arg => runsInlineCode(command.executable, arg));
   if (inline !== undefined) return `${inline} can run code that is written in the command or loaded by it, so it is always reviewed.`;
-  const risky = command.args.find(arg => { const text = String(arg).toLowerCase(); return alwaysReview.has(text) || text.startsWith('--config-env=') || text.startsWith('--exec-path=') || text.startsWith('--git-dir=') || text.startsWith('--work-tree='); });
+  const risky = command.args.find(arg => { const text = String(arg).toLowerCase(); return alwaysReview.has(text) || wholeComputer[command.executable]?.test(arg) || text.startsWith('--config-env=') || text.startsWith('--exec-path=') || text.startsWith('--git-dir=') || text.startsWith('--work-tree='); });
   if (risky !== undefined) return `"${risky}" can change your repository, dependencies, or settings, so it is always reviewed.`;
   if (isInstall(command)) return 'The command installs packages, which can bring new code into the project, so it is always reviewed.';
   const unknown = unknownSubcommand(command);
