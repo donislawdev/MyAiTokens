@@ -309,10 +309,7 @@ test('a background process keeps running after its step, Claude reads its output
   assert.match(listed.text, /running · node -e/);
   assert.match(stopped.text, /Stopped process/);
   const [item] = app.processes.list(session.id);
-  for (let waited = 0; app.processes.list(session.id)[0].running && waited < 10000; waited += 100) {
-    await new Promise(resolve => setTimeout(resolve, 100));
-  }
-  assert.equal(app.processes.list(session.id)[0].running, false);
+  assert.deepEqual([item.running, item.left], [false, false]);
   const shown = await (await app.request(`/api/processes/${item.id}`)).json();
   assert.match(shown.output, /ready on 4321/);
   assert.equal((await app.request('/api/processes/00000000/stop', {})).status, 404);

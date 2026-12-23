@@ -6,6 +6,7 @@ import { previewOutput, runCommand } from '../project/commands.ts';
 import { isInstall, isPipInstall, offlineEnvironment, packageReport, withoutScripts } from '../project/packages.ts';
 import { applyChange, proposeChange } from '../project/proposal.ts';
 import type { Workspace } from '../project/workspace.ts';
+import type { ProcessView } from '../page-data.ts';
 import type { Command, CommandPayload, FilePayload, ToolInput } from '../types.ts';
 import { errorMessage, isInteger, isText } from '../values.ts';
 import type { CodeContext, Decision, ToolHandlers, ToolOutcome } from './turn-context.ts';
@@ -14,6 +15,8 @@ const commandLabel = (command: Command) => [command.executable, ...command.args]
 type CommandRun = Awaited<ReturnType<typeof runCommand>>;
 const succeeded = (run: CommandRun) => run.code === 0 && !run.timedOut && !run.cancelled;
 const noProcesses = 'Background processes are not available in this app.';
+const endOf = ({ code, left }: Pick<ProcessView, 'code' | 'left'>) =>
+  `ended with exit code ${code}${left ? ', but something that it started may still be running, and this app can neither stop nor read that' : ''}`;
 
 export class Changes {
   private readonly context: CodeContext;
@@ -183,7 +186,7 @@ export class Changes {
     const started = await processes.start(session.id, payload, target.root, this.environment(payload, decision));
     // A moment for the first lines (a port number, an early error) so the model does not have to ask right away.
     const first = await processes.read(session.id, started.id, { waitMs: 3000, signal });
-    const state = first.running ? 'It is running.' : `It already ended with exit code ${first.code}.`;
+    const state = first.running ? 'It is running.' : `It already ${endOf(first)}.`;
     const content = `Started background process ${started.id}: ${started.command}\n${state} Output so far:\n${first.output || '(none yet)'}`;
     return { content, failed: !first.running && first.code !== 0 };
   }
@@ -193,24 +196,24 @@ export class Changes {
     if (input.id === undefined || input.id === '') {
       const list = processes.list(session.id);
       return list.length
-        ? list.map(item => `${item.id} · ${item.running ? 'running' : `ended (exit code ${item.code})`} · ${item.command}`).join('\n')
+        ? list.map(item => `${item.id} · ${item.running ? 'running' : endOf(item)} · ${item.command}`).join('\n')
         : 'No background processes in this conversation.';
     }
     const waitMs = isInteger(input.wait_seconds) ? Math.min(30, Math.max(0, input.wait_seconds)) * 1000 : 0;
     if (waitMs) emit('status', { text: 'Waiting for process output…' });
     const result = await processes.read(session.id, input.id, { waitMs, signal });
-    const state = result.running ? 'running' : `ended with exit code ${result.code}`;
+    const state = result.running ? 'running' : endOf(result);
     const lines = [`[${result.id} · ${state} · ${result.command}]`];
     if (result.skipped) lines.push(`[${result.skipped.toLocaleString('en-US')} earlier characters were skipped.]`);
     return [...lines, result.output || '(no new output)'].join('\n');
   }
-  private stopProcess(input: ToolInput): string {
+  private async stopProcess(input: ToolInput): Promise<string> {
     const { processes, session } = this.context;
     if (!processes) throw new Error(noProcesses);
     const item = processes.own(session.id, input.id);
-    if (!item.running) return `Process ${item.id} had already ended (exit code ${item.code}).`;
-    processes.stop(item.id);
-    return `Stopped process ${item.id}.`;
+    if (!item.running) return `Process ${item.id} had already ${endOf(item)}.`;
+    const stopped = await processes.stop(item.id);
+    return stopped?.left ? `Process ${item.id} ${endOf(stopped)}.` : `Stopped process ${item.id}.`;
   }
 
   // The user's project check (set from a finished command in Activity), run when the model ends a turn after changing files.

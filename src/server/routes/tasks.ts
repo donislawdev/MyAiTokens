@@ -99,8 +99,8 @@ export const taskRoutes = (state: AppState, streams: Set<Call['response']>): Rou
   }),
   // The person can look at a background process and stop it at any time. No run needs to be active.
   route('GET', '/api/processes/:id', ({ params: [id] }) => processFor(state, id)),
-  route('POST', '/api/processes/:id/stop', ({ params: [id] }) => {
-    state.processes.stop(processFor(state, id).id);
+  route('POST', '/api/processes/:id/stop', async ({ params: [id] }) => {
+    await state.processes.stop(processFor(state, id).id);
     return { ok: true };
   })
 ];

@@ -51,7 +51,7 @@ const known: Record<string, Partial<Record<Kind, number>>> = {
 
 // How often one condition with ? and : stands inside another, and one template inside another. Both are hard to read, and an if or a name for
 // the inner one always helps. The numbers are exact: whoever removes one lowers the number, so that the next one cannot come back unseen.
-const nested = { conditions: 29, templates: 24 };
+const nested = { conditions: 29, templates: 23 };
 
 const { AmpersandAmpersandToken, BarBarToken, CatchClause, ConditionalExpression, SwitchStatement, TryStatement } = SyntaxKind;
 const loops = [

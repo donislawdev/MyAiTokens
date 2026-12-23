@@ -65,8 +65,6 @@ export async function useAsCheck(action: ActionView) {
 }
 export async function stopProcess(id: string) {
   await post(`/api/processes/${id}/stop`);
-  // The process needs a moment to end.
-  await new Promise(resolve => setTimeout(resolve, 600));
   await reload();
 }
 async function reload() {
