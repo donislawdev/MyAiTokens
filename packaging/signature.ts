@@ -5,18 +5,17 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { windowsPowerShell } from '../src/project/programs.ts';
 import pin from './codesign.json' with { type: 'json' };
 
-const execute = promisify(execFile), windows = process.env.SystemRoot || 'C:\\Windows';
+const execute = promisify(execFile);
 export async function powershell(command: string, values: Record<string, string> = {}): Promise<string> {
-  // PowerShell 7 leaves the list of its own modules here, and the PowerShell of Windows cannot load those.
-  const { PSModulePath: _, ...env } = process.env;
-  const { stdout } = await execute(path.join(windows, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', `$ErrorActionPreference = 'Stop'; ${command}`], { env: { ...env, ...values }, windowsHide: true });
+  const { stdout } = await execute(...windowsPowerShell(command), { env: { ...process.env, ...values }, windowsHide: true });
   return stdout.trim();
 }
 const digest = '-join ([Security.Cryptography.SHA256]::Create().ComputeHash($c.RawData) | ForEach-Object { $_.ToString("x2") })';
 
-export interface Signature { status: string; certificate: string; timestamped: boolean }
+interface Signature { status: string; certificate: string; timestamped: boolean }
 export const signatureOf = async (file: string): Promise<Signature> => JSON.parse(await powershell(
   `$s = Get-AuthenticodeSignature -LiteralPath $env:FILE; $c = $s.SignerCertificate; @{ status = "$($s.Status)"; certificate = $(if ($c) { ${digest} } else { "" }); timestamped = [bool]$s.TimeStamperCertificate } | ConvertTo-Json -Compress`, { FILE: file }));
 export function signatureProblems(name: string, { status, certificate, timestamped }: Signature, wanted = pin.windows.certificate): string[] {
@@ -29,7 +28,7 @@ export function signatureProblems(name: string, { status, certificate, timestamp
 }
 export const packageProblems = async (names: Record<string, string>) => (await Promise.all(Object.entries(names).map(async ([name, file]) => signatureProblems(name, await signatureOf(file))))).flat();
 
-export interface Certificate { thumbprint: string; certificate: string; ends: string }
+interface Certificate { thumbprint: string; certificate: string; ends: string }
 // signtool finds a certificate by its SHA-1, and this project knows it by its SHA-256.
 export async function findCertificate(): Promise<Certificate | undefined> {
   const found = await powershell(`ConvertTo-Json -Compress -InputObject @(Get-ChildItem Cert:\\CurrentUser\\My, Cert:\\LocalMachine\\My | Where-Object { $_.HasPrivateKey } | ForEach-Object { $c = $_; @{ thumbprint = $c.Thumbprint; certificate = ${digest}; ends = $c.NotAfter.ToUniversalTime().ToString("o") } })`);

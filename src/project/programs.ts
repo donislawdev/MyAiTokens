@@ -30,3 +30,10 @@ export function findProgram(name: string, computer?: Computer): string {
   if (!found) throw Object.assign(new Error(`${name} was not found.`), { code: 'ENOENT' });
   return found;
 }
+
+// The PowerShell that is a part of Windows. By itself it looks for every command in all modules of the computer, first in those that the user
+// installed: another one with the right name would get the saved keys, and where there are many the search alone can take half a minute.
+export const windowsPowerShell = (script: string, windows = process.env.SystemRoot || 'C:\\Windows'): [program: string, args: string[]] => [
+  path.join(windows, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+  ['-NoProfile', '-NonInteractive', '-Command', `$ErrorActionPreference = 'Stop'; $env:PSModulePath = "$PSHOME\\Modules"; ${script}`]
+];
