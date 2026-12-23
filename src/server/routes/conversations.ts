@@ -1,10 +1,9 @@
 // Conversations: creating, changing, copying, importing, exporting, summarizing, and reviewing many files at once.
-import { tools } from '../../agent/tools.ts';
 import { previewBatch, submitBatch } from '../../conversation/batch.ts';
 import { compactSession } from '../../conversation/compact.ts';
 import { estimateTurn } from '../../conversation/estimate.ts';
 import { conversationMarkdown } from '../../conversation/export.ts';
-import { retargetContext, validateImport } from '../../conversation/importer.ts';
+import { validateImport } from '../../conversation/importer.ts';
 import { getPrice } from '../../costs/pricing.ts';
 import { usageStats } from '../../costs/stats.ts';
 import { cleanFolders, FolderSet } from '../../project/folders.ts';
@@ -14,19 +13,24 @@ import { searchConversations } from '../../conversation/search.ts';
 import { forkConversation, saveImport } from '../../conversation/copy.ts';
 import { cleanTags } from '../../conversation/tags.ts';
 import type { BatchView, ConversationView } from '../../page-data.ts';
-import { errorCode, errorMessage, isText } from '../../values.ts';
+import type { Session } from '../../types.ts';
+import { errorCode, errorMessage, isText, type JsonObject } from '../../values.ts';
 import { forPage } from '../approvals.ts';
-import { messageLimit } from '../message.ts';
+import { readMessage } from '../message.ts';
 import { fail, route, sendFile, type Call, type Route } from '../http.ts';
 import type { AppState } from '../state.ts';
 
-async function create({ store }: AppState, { body, send }: Call) {
-  const input = await body();
+// What a new conversation would be like. Everything the page sent is checked here.
+async function planned(input: JsonObject): Promise<Pick<Session, 'mode' | 'repo' | 'instructions'>> {
   if (input.mode !== 'chat' && input.mode !== 'code') throw fail('Choose Chat or Code mode.');
   const repo = input.mode === 'code' ? await rootPath(input.repo) : '';
   const instructions = isText(input.instructions) ? input.instructions.trim() : '';
   if (instructions.length > 16000) throw fail('Conversation instructions must be at most 16,000 characters.');
-  send(store.createSession(input.mode, repo, { instructions }), 201);
+  return { mode: input.mode, repo, instructions };
+}
+async function create({ store }: AppState, { body, send }: Call) {
+  const { mode, repo, instructions } = await planned(await body());
+  send(store.createSession(mode, repo, { instructions }), 201);
 }
 
 function open(state: AppState, { params: [id] }: Call): ConversationView {
@@ -82,9 +86,9 @@ async function fork(state: AppState, { params: [id], body, send }: Call) {
 }
 
 async function importConversation({ store }: AppState, { body, send }: Call) {
-  const data = validateImport(await body(30e6), tools.map(tool => tool.name));
+  const data = validateImport(await body(30e6));
   const repo = data.mode === 'code' ? await rootPath(data.repo).catch(() => { throw fail(`The project folder "${data.repo}" does not exist on this computer. Create it, or change "repo" in the file, and import again.`); }) : '';
-  send(saveImport(store, { ...data, repo, context: repo ? retargetContext(data.context, repo) : data.context }), 201);
+  send(saveImport(store, { ...data, repo }), 201);
 }
 
 function exportConversation(state: AppState, { params: [id], url, response }: Call) {
@@ -113,13 +117,14 @@ async function compact(state: AppState, { params: [id] }: Call) {
   finally { state.finish(run); }
 }
 
-// The cost of the next message, before it is sent. Token counting is free; nothing is recorded.
+// The cost of the next message, before it is sent. Token counting is free and nothing is recorded, so it also works for a conversation that
+// does not exist yet. The page does not send images and PDFs for it, and says that they are not counted.
 async function estimate(state: AppState, { params: [id], body }: Call) {
-  const { store, connections } = state, session = state.conversation(id);
-  connections.require(store.settingsFor(session).model);
-  const { text } = await body();
-  if (text !== undefined && (!isText(text) || text.length > messageLimit)) throw fail('The message is too long.');
-  return estimateTurn({ store, session, models: connections, text });
+  const { store, connections } = state, input = await body(5e6);
+  const session = id ? state.conversation(id) : { ...await planned(input), id: '', model: '', folders: [] }, { model } = store.settingsFor(session);
+  connections.require(model);
+  const next = readMessage(store, session, { text: input.text, attachments: input.attachments }, connections.describe(model));
+  return estimateTurn({ store, session, models: connections, content: next.kind === 'new' ? next.message.content : [] });
 }
 
 // Batch review: one request per file at a lower price. The reply is added to the conversation when the provider has finished it.
@@ -175,6 +180,7 @@ export const conversationRoutes = (state: AppState): Route[] => [
   route('GET', '/api/sessions/:id/export', call => exportConversation(state, call)),
   route('POST', '/api/sessions/:id/compact', call => compact(state, call)),
   route('POST', '/api/sessions/:id/estimate', call => estimate(state, call)),
+  route('POST', '/api/estimate', call => estimate(state, call)),
   route('POST', '/api/sessions/:id/batch', call => startBatch(state, call)),
   route('GET', '/api/sessions/:id/batches', call => listBatches(state, call)),
   route('GET', '/api/sessions/:id/attachments/:id', call => attachment(state, call)),

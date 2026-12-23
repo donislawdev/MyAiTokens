@@ -55,7 +55,7 @@ export interface SearchHit { id: string; title: string; mode: Mode; matches: num
 export interface FolderEntry { name: string; path: string; project?: boolean }
 export interface FolderListing { path: string; parent: string; home: string; roots: string[]; folders: FolderEntry[]; truncated: boolean; project: boolean }
 export interface ChangedFile { status: string; path: string; sensitive: boolean; original?: string }
-export type GitStatus = { available: false; message: string } | { available: true; branch: string; tracking: string; files: ChangedFile[]; truncated: boolean };
+export type GitStatus = { available: false; message: string } | { available: true; branch: string; tracking: string; files: ChangedFile[]; truncated: boolean; skippedFilters?: string[] };
 export interface StorageView { file: string; databaseBytes: number; attachments: { count: number; bytes: number }; sessions: { id: string; title: string; count: number; bytes: number }[] }
 
 export interface TurnEstimate {
@@ -70,6 +70,7 @@ export interface UsageTotals { requests: number; cost: number; saved: number; in
 export interface Comparison { requests: number; left: number; paid: number; used: string[]; costs: Record<string, number> }
 export interface UsageDay { date: string; cost: number; estimated: number; requests: number }
 // `pace` is what a day costs, and `monthEnd` what this month will have cost at that pace. Both are null when the app is too new to tell.
+// What no provider has confirmed is part of every sum, and `pending` says how much of them it is.
 export interface UsageStats {
   pace: number | null; monthEnd: number | null;
   total: UsageTotals; week: UsageTotals; month: UsageTotals; compaction: UsageTotals; byModel: Record<string, UsageTotals>; pending: { requests: number; cost: number }; days: UsageDay[];

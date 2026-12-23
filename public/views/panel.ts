@@ -38,7 +38,7 @@ function overview(): HTMLElement {
     others.hidden = !cost;
     showOne(others, JSON.stringify([id, cost]), () => cost ? comparison(`/api/sessions/${id}/comparison`, 'compare.conversation') : h('div'));
     showOne(rules, JSON.stringify([id, open?.session.instructions]), () => {
-      if (open) return h('div', { class: 'stack near' }, h('h3', { class: 'panel-title' }, t('overview.instructions')), h('p', { class: 'fine' }, t('overview.instructionsFixed')), open.session.instructions ? codeBox(open.session.instructions, { wrap: true }) : null);
+      if (open) return h('div', { class: 'stack near' }, h('h3', { class: 'panel-title' }, t('overview.instructions')), h('p', { class: 'fine' }, t(open.session.instructions ? 'overview.instructionsFixed' : 'overview.instructionsNone')), open.session.instructions ? codeBox(open.session.instructions, { wrap: true }) : null);
       const text = h('textarea', { class: 'input area', rows: 5, maxLength: 16000, value: page.next.instructions, placeholder: t('overview.instructionsPlaceholder'), 'aria-label': t('overview.instructions') });
       text.addEventListener('input', () => { page.next.instructions = text.value; });
       return h('div', { class: 'stack near' }, h('h3', { class: 'panel-title' }, t('overview.instructions')), text, h('p', { class: 'fine' }, t('overview.instructionsNew')),

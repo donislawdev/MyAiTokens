@@ -1,0 +1,11 @@
+{
+  "//": "The certificates that sign the packages, by their SHA-256. packaging/sign.ts picks them by this value and reads them back out of every signed file, because another certificate on the same computer would sign just as willingly. A renewed certificate is a different one, so its value changes here. The names and addresses in them are not repeated here. The approval of Apple is asked for with the name of a profile that is stored on the Mac. It is a name, not a password.",
+  "windows": {
+    "certificate": "47b79ad3cfa53ef846cad03a59148f8c981d0b1196891e48b8c8d7982b10c148",
+    "timestamp": "http://time.certum.pl/"
+  },
+  "macos": {
+    "certificate": "c656a279aba94f535d6fcf9aff1ce05cd51295aea52295677ae5e1f1d7d77794",
+    "profile": "tfg-notary"
+  }
+}

@@ -1,0 +1,53 @@
+# What no test of the app reads: the workflows themselves, and the spelling of every text. One job, because each check takes seconds.
+name: lint
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lint-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    name: workflows and spelling
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14'
+      - name: install zizmor and typos
+        run: |
+          python -m pip install --disable-pip-version-check --quiet \
+            --require-hashes --only-binary :all: --requirement .github/lint/requirements.txt
+      # Mistakes that GitHub reports only when a workflow runs, also in the scripts inside of the steps.
+      # .github/scripts/outdated.ts watches this version.
+      - name: the workflows are valid
+        if: ${{ !cancelled() }}
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          "$(go env GOPATH)/bin/actionlint" -color
+      # ShellCheck is a part of this machine, and the check above uses it for the scripts inside of the workflows.
+      - name: the scripts of the packages
+        if: ${{ !cancelled() }}
+        run: shellcheck packaging/*.sh
+      # The token lets it ask GitHub whether a pinned commit is the version that its comment says. Without "strict", a file that it cannot
+      # read is only a warning above "No findings".
+      - name: the workflows are safe
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: zizmor --no-progress --strict-collection .github
+      - name: spelling
+        if: ${{ !cancelled() }}
+        run: typos --config .github/lint/typos.toml

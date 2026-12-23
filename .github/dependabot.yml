@@ -22,3 +22,12 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+  # The tools of lint.yml.
+  - package-ecosystem: pip
+    directory: /.github/lint
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
+    commit-message: { prefix: "build" }
+    groups:
+      lint:
+        patterns: ["*"]

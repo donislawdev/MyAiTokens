@@ -30,18 +30,28 @@ npm run check:page   # opens every screen in a real browser
 The same checks run on Windows, Linux and macOS for every pull request. None of them needs a key, and please
 do not add one that does.
 
-### The packages for Windows
+GitHub also looks at the spelling, at the workflows, and for code that is known to be dangerous. If one of these
+stops your change and you think that it is wrong, say so in the pull request. The words and names that are right
+as they are stand in `.github/lint/typos.toml`.
 
-`npm run package` makes the ZIP and the installer in `dist/`, on Windows only. It downloads the Node.js that
-`packaging/runtime.json` names, checks it, and puts it beside the app. The installer needs WiX:
-`dotnet tool install --global wix --version 5.0.2`. `npm run check:package` then starts what is in the ZIP.
-Installing, updating and removing is tried on GitHub, because it changes the computer.
+### What people download
+
+`npm run package` makes the packages for the system it runs on, in `dist/`. It downloads the Node.js that
+`packaging/runtime.json` names, checks it, and puts it beside the app. `npm run check:package` then starts the app
+from the package, like somebody who has just downloaded it.
+
+- On Windows the installer needs WiX: `dotnet tool install --global wix --version 5.0.2`. Installing, updating and
+  removing is tried on GitHub, because it changes the computer.
+- On macOS the program that is in the Dock is written in Swift. Its compiler comes with `xcode-select --install`.
+
+How a release is made, signed and checked is described at the top of `packaging/release.ts`.
 
 ## How the code is written
 
 - Everything in the repository is in English.
 - A test comes with every change of behaviour. Things that take input from a person, a model or a file are
-  also tested with random and damaged input (`fuzz` in `test/support/random.ts`).
+  also tested with random and damaged input (`fuzz` in `test/support/random.ts`). To try much more of it than a
+  normal run does, set `FUZZ_SECONDS=20` before `npm test`. GitHub does that every week.
 - Texts of the page are in `public/texts/en.ts`, colours in `public/styles/themes.css`, and sizes in
   `public/styles/tokens.css`. Write them for somebody who sees the app for the first time.
 - A new component of the page is added to the catalogue in `scripts/catalogue/`.

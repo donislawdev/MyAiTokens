@@ -196,6 +196,23 @@ test('a second copy of the app does not open the same conversations, and changes
   assert.equal(next.messages(id).length, 2); assert.equal(next.actions(id)[0].status, 'interrupted');
 });
 
+test('what the app asks most often is answered from an index, in old databases too, and deleted text is gone from the file', async t => {
+  const root = await fixture(t), first = openStore(root), marker = 'a-very-private-sentence';
+  first.db.exec('DROP INDEX usage_session; DROP INDEX actions_open'); first.close();
+  const store = openStore(root); beforeCleanup(root, () => store.close());
+  const plan = (sql: string) => store.db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map((row: any) => row.detail).join('\n');
+  // Reading past the content of every message takes seconds with a thousand conversations, and the page asks for this list after every change.
+  assert.match(plan("SELECT SUM(cost) FROM usage WHERE session_id='x'"), /COVERING INDEX usage_session/);
+  assert.match(plan("SELECT MAX(created) FROM messages WHERE session_id='x'"), /COVERING INDEX messages_created/);
+  assert.match(plan("UPDATE actions SET status='x' WHERE status IN ('pending','running')"), /INDEX actions_open/);
+  const session = store.createSession('chat');
+  store.addMessage(session.id, 'user', [{ type: 'text', text: marker }]);
+  store.db.exec('PRAGMA wal_checkpoint(TRUNCATE)'); const file = String(store.db.prepare('PRAGMA database_list').get()!.file);
+  assert.ok((await fs.readFile(file)).includes(marker));
+  store.deleteSession(session.id); store.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+  assert.ok(!(await fs.readFile(file)).includes(marker));
+});
+
 test('a database from a newer version of the app is refused and stays as it is', async t => {
   const root = await fixture(t), file = path.join(root, 'my-ai-tokens.sqlite');
   const store = openStore(root); store.createSession('chat');

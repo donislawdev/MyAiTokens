@@ -125,16 +125,17 @@ export function gitPanel(shown: () => boolean): HTMLElement {
     const id = openId(), { git } = page;
     if (of !== id) { of = id; problem = ''; left.clear(); }
     if (id && !git && !problem && asking !== id) { asking = id; void loadGit().finally(() => { asking = ''; }); }
-    showOne(head, JSON.stringify([id, git?.available, git?.available ? [git.branch, git.tracking, git.files.length, git.truncated] : git?.message, problem, busy()]), () => {
+    showOne(head, JSON.stringify([id, git?.available, git?.available ? [git.branch, git.tracking, git.files.length, git.truncated, git.skippedFilters] : git?.message, problem, busy()]), () => {
       if (!id) return empty(t('panel.codeOnly'), 'git');
       if (problem) return note('bad', problem, button({ label: t('start.retry'), small: true, onclick: loadGit }));
       if (!git) return loading();
       if (!git.available) return empty(git.message, 'git');
-      const { branch, tracking, files: list, truncated } = git;
+      const { branch, tracking, files: list, truncated, skippedFilters } = git;
       return h('div', { class: 'stack near' },
         h('div', { class: 'row' }, icon('git', 'small'), h('strong', { class: 'grow cut', 'data-tip': tracking || undefined }, branch || t('git.detached')), button({ label: t('action.refresh'), icon: 'retry', only: 'icon', kind: 'plain', small: true, onclick: loadGit })),
-        h('div', { class: 'row wrap' }, h('span', { class: 'quiet grow' }, list.length ? t('git.changed', { count: list.length }) : t('git.clean'), truncated ? ` ${t('git.cut')}` : ''),
-          list.length ? button({ label: t('git.viewAll'), small: true, onclick: async () => { open(t('git.allTitle'), gitView((await get<{ diff: string }>(address('git/diff'))).diff)); } }) : null));
+        h('div', { class: 'row wrap' }, h('span', { class: 'quiet grow' }, list.length ? t('git.changed', { count: list.length }) : t('git.clean'), truncated ? ` ${t('git.cut', { count: list.length })}` : ''),
+          list.length ? button({ label: t('git.viewAll'), small: true, onclick: async () => { open(t('git.allTitle'), gitView((await get<{ diff: string }>(address('git/diff'))).diff)); } }) : null),
+        skippedFilters ? note('', t('git.filters', { names: skippedFilters.join(', ') })) : null);
     });
     const list = git?.available ? git.files : [];
     show(files, list.map(row));

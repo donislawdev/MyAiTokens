@@ -102,13 +102,15 @@ export type FileAction = ActionOf<'file'>;
 // The files that each finished turn changed, by the id of the question that started it.
 export function changesByQuestion(messages: StoredMessage[], actions: ActionView[], running: boolean): Map<string, FileAction[]> {
   const starts = messages.filter(isQuestion), result = new Map<string, FileAction[]>();
-  starts.forEach((start, index) => {
-    const next = starts[index + 1];
-    if (!next && running) return;
-    const changes = actions.filter((action): action is FileAction => action.kind === 'file' && !action.payload.revertOf && ['completed', 'reverted'].includes(action.status)
-      && action.created >= (start.created || '') && (!next || action.created < next.created));
-    if (changes.length) result.set(start.id, changes);
-  });
+  let turn = -1;
+  // Both lists are in the order of time, so each is read once. A long conversation is drawn again and again while an answer is written.
+  for (const action of actions) {
+    while (turn + 1 < starts.length && (starts[turn + 1].created || '') <= action.created) turn++;
+    if (turn < 0 || action.kind !== 'file' || action.payload.revertOf || !['completed', 'reverted'].includes(action.status)) continue;
+    if (running && turn === starts.length - 1) break;
+    const { id } = starts[turn], changes = result.get(id);
+    if (changes) changes.push(action); else result.set(id, [action]);
+  }
   return result;
 }
 

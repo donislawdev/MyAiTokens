@@ -7,17 +7,17 @@ import { place, topLayer } from './layer.ts';
 
 interface Entry { label: string; more?: string; side?: string; icon?: IconName; disabled?: boolean; bad?: boolean; chosen?: boolean; run: () => unknown }
 interface Group { label?: string; entries: Entry[] }
-interface PopupOptions { label: string; groups: Group[]; role: 'listbox' | 'menu'; search?: string; none?: string; foot?: Entry }
+interface PopupOptions { label: string; groups: Group[]; role: 'listbox' | 'menu'; search?: string; none?: string; top?: string; foot?: Entry }
 
 let open: { box: HTMLElement; anchor: HTMLElement } | null = null, closed = { anchor: null as HTMLElement | null, at: 0 }, serial = 0;
 
-function popup(anchor: HTMLButtonElement, { label, groups, role, search, none, foot }: PopupOptions) {
+function popup(anchor: HTMLButtonElement, { label, groups, role, search, none, top, foot }: PopupOptions) {
   // The browser closes the list when the mouse is pressed on its own button; the click that follows must not open it again.
   if (closed.anchor === anchor && performance.now() - closed.at < 250) { closed.anchor = null; return; }
   open?.box.hidePopover();
   const id = `popup-${++serial}`, list = h('div', { class: 'options', role, 'aria-label': label, tabIndex: -1 });
   const find = search ? h('input', { class: 'input', type: 'search', placeholder: search, 'aria-label': search, autocomplete: 'off', role: 'combobox', 'aria-expanded': true, 'aria-controls': `${id}-list`, spellcheck: false }) : null;
-  const box = h('div', { class: 'popup', popover: 'auto', id }, find && h('label', { class: 'search' }, icon('search'), find), list);
+  const box = h('div', { class: 'popup', popover: 'auto', id }, find && h('label', { class: 'search' }, icon('search'), find), top ? h('p', { class: 'popup-top' }, top) : null, list);
   list.id = `${id}-list`;
   const field = find ?? list;
   let rows: { node: HTMLElement; entry: Entry }[] = [], active = -1;
@@ -95,17 +95,18 @@ export function menuButton(label: string, groups: () => { label?: string; items:
 
 export interface Choice<T extends string> { value: T; label: string; more?: string; side?: string; icon?: IconName; disabled?: boolean }
 export interface ChooserOptions<T extends string> {
-  // What is being chosen, for screen readers and as the hint.
-  label: string; tip?: string; text: string; value: T; icon?: IconName; wide?: boolean; disabled?: boolean; alert?: boolean; class?: string;
+  // What is being chosen, for screen readers and as the hint. `text` is the choice, and `name` what the button says when the choice alone
+  // would not explain itself. `top` is about all entries of the list.
+  label: string; tip?: string; text: string; name?: string; top?: string; value: T; icon?: IconName; wide?: boolean; disabled?: boolean; alert?: boolean; class?: string;
   groups: () => { label?: string; choices: Choice<T>[] }[]; search?: string; none?: string; foot?: { label: string; icon?: IconName; more?: string; run: () => unknown };
   onpick: (value: T) => unknown;
 }
-export function chooser<T extends string>({ label, tip, text, value, icon: name, wide, disabled, alert, class: extra, groups, search, none, foot, onpick }: ChooserOptions<T>): HTMLButtonElement {
+export function chooser<T extends string>({ label, tip, text, name = text, top, value, icon: picture, wide, disabled, alert, class: extra, groups, search, none, foot, onpick }: ChooserOptions<T>): HTMLButtonElement {
   const node = h('button', {
     type: 'button', class: `button chooser${wide ? ' wide' : ' plain small'}${alert ? ' alert' : ''} ${extra ?? ''}`, disabled, 'aria-haspopup': 'listbox', 'aria-expanded': false, 'aria-label': `${label}: ${text}`, 'data-tip': wide ? undefined : tip ?? label
-  }, name && icon(name), h('span', { class: 'cut' }, text), icon('down', 'small'));
+  }, picture && icon(picture), h('span', { class: 'cut' }, name), icon('down', 'small'));
   node.addEventListener('click', () => popup(node, {
-    label, role: 'listbox', search, none, foot,
+    label, role: 'listbox', search, none, top, foot,
     groups: groups().map(({ label: group, choices }) => ({ label: group, entries: choices.map(choice => ({ ...choice, chosen: choice.value === value, run: () => choice.value === value ? undefined : onpick(choice.value) })) }))
   }));
   return node;

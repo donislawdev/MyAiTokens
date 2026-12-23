@@ -14,6 +14,9 @@ export function setSecurityHeaders(response: ServerResponse) {
   response.setHeader('Referrer-Policy', 'no-referrer');
   response.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
   response.setHeader('Cache-Control', 'no-store');
+  // No other page gets hold of the window of the app, or can load something of it.
+  response.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
 }
 
 export class LocalSession {
@@ -29,7 +32,9 @@ export class LocalSession {
   checkOrigin(request: IncomingMessage, port: number) {
     const { origin } = request.headers;
     if (origin && !this.hosts(port).map(host => `http://${host}`).includes(origin)) throw fail('Cross-origin requests are not allowed.', 403);
-    if (request.headers['sec-fetch-site'] === 'cross-site') throw fail('Cross-site requests are not allowed.', 403);
+    // A page of another program on this computer counts as the same site, because only its port is different. It may link to the app, no more.
+    const from = request.headers['sec-fetch-site'], isLink = from === 'same-site' && request.headers['sec-fetch-mode'] === 'navigate' && request.method === 'GET';
+    if (from !== undefined && from !== 'same-origin' && from !== 'none' && !isLink) throw fail('Requests from other pages are not allowed.', 403);
   }
   checkCookie(request: IncomingMessage, port: number) {
     const cookies = Object.fromEntries((request.headers.cookie || '').split(';').map(item => item.trim().split('=')));

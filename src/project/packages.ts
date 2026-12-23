@@ -11,13 +11,18 @@ const installWords: Record<string, string[]> = {
   yarn: ['install', 'add', 'upgrade', 'up'],
   bun: ['install', 'i', 'add', 'update']
 };
-const firstWord = (args: string[]) => args.find(arg => !String(arg).startsWith('-'));
-// yarn with no subcommand installs too.
+const isOption = (arg: unknown) => String(arg).startsWith('-');
+// Where the word is that makes the command an install, or -1. What follows an option can be its value (`npm --loglevel silent install`) or
+// the command itself, and only the program knows which. So behind an option, every word that means an install counts as one.
+function installAt({ executable, args }: Command): number {
+  const words = installWords[executable] ?? [], first = args.findIndex(arg => !isOption(arg)), meant = (arg: string) => words.includes(String(arg).toLowerCase());
+  return first > 0 ? args.findIndex((arg, index) => index >= first && meant(arg)) : first === 0 && meant(args[0]) ? 0 : -1;
+}
 export function isInstall(command: Command): boolean {
-  const words = installWords[command?.executable];
-  if (!words || !Array.isArray(command.args)) return false;
-  const word = firstWord(command.args);
-  return word === undefined ? command.executable === 'yarn' : words.includes(String(word).toLowerCase());
+  if (!Object.hasOwn(installWords, command?.executable) || !Array.isArray(command.args)) return false;
+  // yarn with no subcommand installs too. In `yarn --cwd web`, the only word can be the value of the option.
+  const { executable, args } = command, words = args.filter(arg => !isOption(arg)).length;
+  return installAt(command) >= 0 || executable === 'yarn' && (!words || words === 1 && isOption(args[0]) && args[0] !== '--silent');
 }
 export function isPipInstall(command: Command): boolean {
   if (command?.executable !== 'python' || !Array.isArray(command.args)) return false;
@@ -30,15 +35,17 @@ export function isPipInstall(command: Command): boolean {
 export function withoutScripts(command: Command): { args: string[]; env: Record<string, string>; note: string } | null {
   if (!isInstall(command)) return null;
   if (command.executable === 'yarn') return { args: command.args, env: { YARN_ENABLE_SCRIPTS: 'false', YARN_IGNORE_SCRIPTS: 'true', npm_config_ignore_scripts: 'true' }, note: 'Install scripts are turned off for this install (YARN_ENABLE_SCRIPTS=false).' };
-  if (command.args.includes('--ignore-scripts')) return { args: command.args, env: {}, note: '' };
-  return { args: [...command.args, '--ignore-scripts'], env: {}, note: 'Install scripts are turned off for this install (--ignore-scripts). A package with native code may need `npm rebuild <name>` afterwards.' };
+  // The last word on it wins, so the flag goes behind every other option. What follows -- is no option any more.
+  const { args } = command, end = args.includes('--') ? args.indexOf('--') : args.length;
+  if (args[end - 1] === '--ignore-scripts') return { args, env: {}, note: '' };
+  return { args: [...args.slice(0, end), '--ignore-scripts', ...args.slice(end)], env: {}, note: 'Install scripts are turned off for this install (--ignore-scripts). A package with native code may need `npm rebuild <name>` afterwards.' };
 }
 
 // The package names a command installs, without versions: lodash@4 → lodash, @scope/name@^1 → @scope/name.
 interface NamedPackage { raw: string; name: string; source?: boolean }
 export function packageNames(command: Command): NamedPackage[] {
   let rest: string[];
-  if (isInstall(command)) rest = command.args.slice(command.args.indexOf(firstWord(command.args) ?? '') + 1);
+  if (isInstall(command)) { const at = installAt(command); rest = at < 0 ? [] : command.args.slice(at + 1); }
   else if (isPipInstall(command)) rest = command.args.slice(command.args.indexOf('install') + 1);
   else return [];
   const names: NamedPackage[] = [];

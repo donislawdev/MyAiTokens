@@ -1,10 +1,11 @@
 // A small, read-mostly Git view for the Code panel. Every command runs without a shell,
 // and file names that reach Git come from `git status` itself, never directly from a request.
-import { cutNote, git } from './commands.ts';
+import { cutNote } from './commands.ts';
+import { commitGit, comparingGit, readGit, type Comparing } from './git-command.ts';
 import { allowedPath, verifyRoot } from './paths.ts';
 import type { ChangedFile, GitStatus } from '../page-data.ts';
 import { isPrivateFile, privateGlobs } from '../safety.ts';
-import { isInteger, isTextList } from '../values.ts';
+import { errorCode, errorMessage, isInteger, isTextList } from '../values.ts';
 
 // The most changed files shown and committed at once.
 const maxChanged = 2000;
@@ -38,27 +39,40 @@ export function parseStatus(output: string, cut = false) {
 // Everything Git said, for a message about something that did not work.
 const answer = ({ output, errors }: { output: string; errors: string }) => `${errors.trim()}\n${output.trim()}`.trim();
 
+const gitProblem = (error: unknown) => errorCode(error) === 'ENOENT' ? 'Git is not available on this computer.' : errorMessage(error);
+// The settings of a submodule are not those of this repository, so Git only looks at which commit it is on.
+const noSubmodules = '--ignore-submodules=dirty';
+async function statusWith({ git, skipped }: Comparing): Promise<GitStatus> {
+  const result = await git(['status', '--porcelain=v1', '-z', '--branch', '--untracked-files=all', noSubmodules], { timeout: gitPatience, maxBytes: 4e6 });
+  if (result.code !== 0) return { available: false, message: /not a git repository/i.test(result.errors) ? 'This project is not a Git repository.' : answer(result).slice(0, 300) || 'Git could not read this project.' };
+  return { available: true, ...parseStatus(result.output, result.cut), ...(skipped.length ? { skippedFilters: skipped } : {}) };
+}
 export async function gitStatus(root: string): Promise<GitStatus> {
   await verifyRoot(root);
-  let result;
-  try { result = await git(['status', '--porcelain=v1', '-z', '--branch', '--untracked-files=all'], root, gitPatience, 4e6); }
-  catch { return { available: false, message: 'Git is not available on this computer.' }; }
-  if (result.code !== 0) return { available: false, message: /not a git repository/i.test(result.errors) ? 'This project is not a Git repository.' : answer(result).slice(0, 300) || 'Git could not read this project.' };
-  return { available: true, ...parseStatus(result.output, result.cut) };
+  try { return await statusWith(await comparingGit(root)); } catch (error) { return { available: false, message: gitProblem(error) }; }
 }
+
+// A comparison made by Git itself. A repository can name other programs for it, also ones of its submodules.
+const diffOnly = ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--submodule=short', noSubmodules];
 
 // The diff against the last commit, for one changed file or for everything. Only the user sees it.
 export async function gitDiff(root: string, file?: string): Promise<string> {
-  const status = await gitStatus(root);
+  const { files, diffOf } = await gitChanges(root), entry = file === undefined ? null : files.find(item => item.path === file);
+  if (entry === undefined) throw new Error('That file has no changes.');
+  return diffOf(entry);
+}
+// All changed files, and a way to compare any of them (null: everything at once) without asking Git about the whole project every time.
+export async function gitChanges(root: string): Promise<{ files: ChangedFile[]; diffOf: (entry: ChangedFile | null) => Promise<string> }> {
+  const comparing = await comparingGit(root).catch((error: unknown) => { throw new Error(gitProblem(error)); }), status = await statusWith(comparing);
   if (!status.available) throw new Error(status.message);
-  const entry = file === undefined ? null : status.files.find(item => item.path === file);
-  if (file !== undefined && !entry) throw new Error('That file has no changes.');
+  return { files: status.files, diffOf: entry => diffWith(comparing, entry) };
+}
+async function diffWith({ git }: Comparing, entry: ChangedFile | null): Promise<string> {
   if (entry?.status === '??') throw new Error('This file is new and not tracked yet. Open it from the Files tab to see its content.');
-  const base = ['diff', '--no-color', '--no-ext-diff', '--no-textconv'];
   const tail = entry ? ['--', `:(literal)${entry.path}`] : [];
-  let result = await git([...base, 'HEAD', ...tail], root, gitPatience, 300000);
+  let result = await git([...diffOnly, 'HEAD', ...tail], { timeout: gitPatience, maxBytes: 300000 });
   // A repository without a first commit has no HEAD to compare with.
-  if (result.code !== 0) result = await git([...base, ...tail], root, gitPatience, 300000);
+  if (result.code !== 0) result = await git([...diffOnly, ...tail], { timeout: gitPatience, maxBytes: 300000 });
   if (result.code !== 0) throw new Error(answer(result).slice(0, 500) || 'Git could not show this change.');
   return result.cut ? `${result.output}${cutNote}` : result.output;
 }
@@ -88,11 +102,11 @@ export async function gitReview(root: string, input: GitReviewInput = {}): Promi
     const target = base ? [`${base}...${head || 'HEAD'}`] : input.staged === true ? ['--cached'] : ['HEAD'];
     title = base ? `${base}...${head || 'HEAD'}` : input.staged === true ? 'staged changes' : 'uncommitted changes (against HEAD)';
     const spec = ['--', input.path ? `:(literal)${input.path}` : '.', ...privateGlobs.map(glob => `:(exclude,glob,icase)${glob}`)];
-    args = ['diff', '--no-color', '--no-ext-diff', '--no-textconv', ...(view === 'stat' ? ['--stat=160'] : []), ...target, ...spec];
+    args = [...diffOnly, ...(view === 'stat' ? ['--stat=160'] : []), ...target, ...spec];
   }
   let result;
-  try { result = await git(args, root); }
-  catch { throw new Error('Git is not available on this computer.'); }
+  try { result = view === 'log' ? await readGit(args, root) : await (await comparingGit(root)).git(args); }
+  catch (error) { throw new Error(gitProblem(error)); }
   if (result.code !== 0) throw new Error(answer(result).slice(0, 500) || 'git failed.');
   const text = result.cut ? `${result.output}${cutNote}` : result.output;
   if (!text.trim()) return `[git ${view} · ${title}] No differences.`;
@@ -120,10 +134,10 @@ export async function gitCommit(root: string, message: unknown, paths: unknown):
   }
   // Git reads the names from its input, because Windows allows only 32,767 characters in a command.
   const names = ['--pathspec-from-file=-', '--pathspec-file-nul'], spec = (list: Set<string>) => [...list].map(item => `:(literal)${item}`).join('\0');
-  const staged = await git(['add', '-A', ...names], root, gitPatience, 20000, spec(add));
+  const staged = await commitGit(['add', '-A', ...names], root, { timeout: gitPatience, maxBytes: 20000, input: spec(add) });
   if (staged.code !== 0) throw new Error(answer(staged) || 'git add failed.');
   // The project's own hooks run here, and they may test everything first.
-  const done = await git(['commit', '-m', message.trim(), ...names], root, 600000, 20000, spec(commit));
+  const done = await commitGit(['commit', '-m', message.trim(), ...names], root, { timeout: 600000, maxBytes: 20000, input: spec(commit) });
   if (done.code !== 0) throw new Error(answer(done) || 'git commit failed.');
   return done.output.trim();
 }

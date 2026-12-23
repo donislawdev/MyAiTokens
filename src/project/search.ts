@@ -1,5 +1,5 @@
 // Searching the text of a project's files.
-import { git } from './commands.ts';
+import { readGit } from './git-command.ts';
 import { listFiles, realFolders } from './file-list.ts';
 import { allowedPath, excludeSpecs, verifyRoot } from './paths.ts';
 import { errorMessage, isInteger } from '../values.ts';
@@ -61,7 +61,7 @@ async function gitGrep(workspace: Workspace, query: string, { filter, context, f
   await verifyRoot(workspace.root);
   // Perl patterns, because \w, \b and \d in the other kinds mean something else on every system. (*ANYCRLF) lets $ match before a Windows line end.
   const base = ['grep', '-I', '-i', '-z', regex ? '-P' : '-F', filesOnly ? '-c' : '-n', '--no-exclude-standard'];
-  const run = (mode: string) => git([...base, mode, '-e', regex ? `(*ANYCRLF)${query}` : query, '--', '.', ...excludeSpecs], workspace.root, 60000, 8e6);
+  const run = (mode: string) => readGit([...base, mode, '-e', regex ? `(*ANYCRLF)${query}` : query, '--', '.', ...excludeSpecs], workspace.root, { maxBytes: 8e6 });
   let result = await run('--untracked');
   if (result.code === 128 && /not a git repository/i.test(result.errors)) result = await run('--no-index');
   const nothingFound = result.code === 1 && !result.errors.trim();

@@ -35,7 +35,8 @@ export async function fixture(t: TestContext): Promise<string> {
     const resolved = path.resolve(root);
     assert.equal(path.dirname(resolved).toLowerCase(), temporary.toLowerCase());
     assert.ok(path.basename(resolved).startsWith('my-ai-tokens-test-'));
-    await Promise.all([resolved, dataOf(resolved)].map(folder => fs.rm(folder, { recursive: true, force: true })));
+    // Windows keeps the folder of a program that was just stopped for a moment longer.
+    await Promise.all([resolved, dataOf(resolved)].map(folder => fs.rm(folder, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })));
   });
   return root;
 }

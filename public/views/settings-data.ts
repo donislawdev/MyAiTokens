@@ -2,7 +2,7 @@
 import { commandText } from '../actions/project.ts';
 import { get, post, remove } from '../core/api.ts';
 import { useNotifications, wantsNotifications } from '../core/attention.ts';
-import { appName, projectPage } from '../core/brand.ts';
+import { appName, author, projectPage, supportPage } from '../core/brand.ts';
 import { h } from '../core/dom.ts';
 import { page } from '../core/page.ts';
 import { refreshApp } from '../core/tasks.ts';
@@ -19,7 +19,7 @@ import { toast } from '../parts/toast.ts';
 import { fileSize, t } from '../texts/index.ts';
 import type { StorageView } from '../../src/page-data.ts';
 import type { Command } from '../../src/types.ts';
-import { flagRow, problemText, rowsOf, section, type Form } from './settings-rows.ts';
+import { away, flagRow, problemText, rowsOf, section, type Form } from './settings-rows.ts';
 
 // --- Notes, checks, and allowed commands of the projects ---
 let notesOf = '';
@@ -98,7 +98,7 @@ function storage(form: Form): HTMLElement {
     } }), h('p', { class: 'fine' }, t('app.storageShrinkHint'))));
   return section(t('app.storage'), t('app.storageText'), loaded(() => get<StorageView>('/api/storage'), draw));
 }
-const away = (label: string, href: string) => h('a', { class: 'button', href, target: '_blank', rel: 'noopener noreferrer' }, label);
-const about = () => section(t('app.about'), t('app.licence'), h('div', { class: 'row wrap' },
-  h('strong', { class: 'grow' }, `${appName} ${page.app.version}`), away(t('app.project'), projectPage), away(t('app.report'), `${projectPage}/issues/new/choose`)));
+const about = () => section(t('app.about'), '', h('div', { class: 'row about' }, h('img', { src: '/icon.svg', alt: '' }),
+  h('div', { class: 'grow' }, h('strong', null, `${appName} ${page.app.version}`), h('p', { class: 'quiet' }, t('app.author', { author })), h('p', { class: 'quiet' }, t('app.licence')))),
+h('div', { class: 'row wrap' }, away(t('app.project'), projectPage), away(t('app.report'), `${projectPage}/issues/new/choose`), away(t('app.donate'), supportPage)));
 export const appPage = (form: Form): Node[] => [look(), notifications(form), section(t('app.start'), '', rowsOf(flagRow(form, 'openAtStart'))), storage(form), about()];

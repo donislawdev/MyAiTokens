@@ -18,7 +18,7 @@ import { money, t, wholeMoney } from '../texts/index.ts';
 import type { SearchHit } from '../../src/page-data.ts';
 import type { SessionSummary } from '../../src/types.ts';
 import { openSettings } from './settings.ts';
-import { openSpending } from './spending.ts';
+import { budgetTexts, openSpending } from './spending.ts';
 
 const folded = new Set(readPreference('foldedGroups', [], isTexts));
 let hits: SearchHit[] | null = null, tag = '';
@@ -90,12 +90,10 @@ function search(text: string) {
 }
 
 function budget(): HTMLElement {
-  const { settings, spentToday, spentMonth } = page.app, { spent, left, total, share, level } = budgetUse(page.app);
+  const { settings, spentToday, spentMonth } = page.app, { share, level } = budgetUse(page.app), { title, about } = budgetTexts();
   const running = [...page.runs.values()].reduce((sum, run) => sum + (run.progress?.cost ?? 0), 0);
   return h('button', { type: 'button', class: 'budget', 'data-tip': t('budget.openHint'), onclick: () => openSpending() },
-    h('span', { class: `budget-left ${level}` }, t('budget.left', { amount: wholeMoney(left) })),
-    meter(share, level, t('budget.of', { spent: wholeMoney(spent), total: wholeMoney(total) })),
-    h('span', { class: 'fine' }, t('budget.of', { spent: wholeMoney(spent), total: wholeMoney(total) })),
+    h('span', { class: `budget-left ${level}` }, title), meter(share, level, about), h('span', { class: 'fine' }, about),
     settings.dailyLimit > 0 ? h('span', { class: 'fine' }, t('budget.today', { spent: wholeMoney(spentToday), limit: wholeMoney(settings.dailyLimit) })) : null,
     settings.monthlyLimit > 0 ? h('span', { class: 'fine' }, t('budget.month', { spent: wholeMoney(spentMonth), limit: wholeMoney(settings.monthlyLimit) })) : null,
     running > 0.00005 ? h('span', { class: 'fine' }, t('budget.running', { amount: money(running) })) : null);

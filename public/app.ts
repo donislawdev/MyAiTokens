@@ -4,7 +4,7 @@ import { messageOf, post } from './core/api.ts';
 import { appName } from './core/brand.ts';
 import { changed, drawNow } from './core/changes.ts';
 import { h, loadIcons } from './core/dom.ts';
-import { openId, page } from './core/page.ts';
+import { openId, page, panelFits, panelWanted } from './core/page.ts';
 import { begin, connect, refreshApp } from './core/tasks.ts';
 import { empty } from './parts/bits.ts';
 import { button } from './parts/button.ts';
@@ -40,6 +40,7 @@ const icons = loadIcons();
 async function start() {
   try { await icons.catch(loadIcons); await begin(); }
   catch (error) { document.body.replaceChildren(h('main', { class: 'start' }, empty(t('start.failed', { message: messageOf(error) }), 'error', button({ label: t('start.retry'), icon: 'retry', kind: 'main', onclick: start })))); return; }
+  page.panelOpen = panelFits.matches && panelWanted();
   document.body.replaceChildren(shell());
   // At once and not in the next frame, so an empty page is never seen.
   changed('app', 'open', 'run', 'composer', 'files', 'git', 'layout'); drawNow();

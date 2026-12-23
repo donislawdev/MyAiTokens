@@ -34,6 +34,25 @@ test('the documents name files and commands that exist', async () => {
   assert.deepEqual(wrong('[a](missing.md) [b](README.md#start) [c](https://nodejs.org) `src/nothing.ts` `npm run nothing`'), ['missing.md', 'src/nothing.ts', 'nothing']);
 });
 
+// Windows, macOS, the installer, and the page each want them in a file of their own.
+test('the author, the description, and the licence read the same everywhere', async () => {
+  const { author, description, homepage, funding } = JSON.parse(await read('package.json')) as { author: { name: string }; description: string; homepage: string; funding: string };
+  const licence = `Copyright (C) 2026 ${author.name}. Licensed under the GNU General Public License version 3.`;
+  const wanted: Record<string, string[]> = {
+    'packaging/launcher-windows.cs': [`AssemblyCompany("${author.name}")`, `AssemblyDescription("${description}")`, `AssemblyCopyright("${licence}")`],
+    'packaging/Info.plist': [`<string>${licence}</string>`],
+    'packaging/installer.wxs': [`Manufacturer="${author.name}"`, `Id="ARPCOMMENTS" Value="${description}"`, homepage],
+    'packaging/contents.ts': [licence],
+    'public/index.html': [`name="description" content="${description}"`, `name="author" content="${author.name}"`],
+    'public/core/brand.ts': [`author = '${author.name}'`, `'${homepage}'`, `'${funding}'`],
+    'README.md': [`Copyright (C) 2026 ${author.name}`, funding],
+    '.github/FUNDING.yml': [funding]
+  };
+  const missing = (text: string, parts: string[]) => parts.filter(part => !text.includes(part));
+  for (const [file, parts] of Object.entries(wanted)) assert.deepEqual(missing(await read(file), parts), [], file);
+  assert.deepEqual(missing('AssemblyCompany("Somebody")', [`AssemblyCompany("${author.name}")`]), [`AssemblyCompany("${author.name}")`]);
+});
+
 test('an old Node.js gets a sentence that helps, not a syntax error', async () => {
   const start = (version: string) => spawnSync(process.execPath, [path.join(root, 'scripts/node-version.cjs'), version], { encoding: 'utf8' });
   for (const version of ['8.17.0', '22.21.1', '24.11.9']) {

@@ -12,16 +12,7 @@ import { appFixture, beforeCleanup, fixture, loosely, openStore, textResponse, t
 import { png } from './support/helpers.ts';
 import { fuzz } from './support/random.ts';
 
-const { retargetContext, validateImport } = loosely(importerModule);
-
-test('an import points the model at the folder that is really used', () => {
-  const context = { system: 'Be terse.\nThe workspace path is: C:\\old\\app\n\nProject instructions from AGENTS.md.\nKeep it small.', tools: [] };
-  const moved = retargetContext(context, 'D:\\new $& app');
-  assert.equal(moved.system, 'Be terse.\nThe workspace path is: D:\\new $& app\n\nProject instructions from AGENTS.md.\nKeep it small.');
-  assert.deepEqual(moved.tools, []); assert.match(context.system, /C:\\old\\app/);
-  assert.equal(retargetContext(null, 'D:\\new'), null);
-  assert.deepEqual(retargetContext({ system: 'No path here.' }, 'D:\\new'), { system: 'No path here.' });
-});
+const { validateImport } = loosely(importerModule);
 
 test('an imported export never keeps blob ids from a tool result', () => {
   const data = { session: { mode: 'chat', title: 'x' }, messages: [{ role: 'assistant', content: [{ type: 'tool_use', id: 't', name: 'read_file', input: {} }] }, { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't', content: [{ type: 'attachment', kind: 'image', name: 'a.png', blob: 'someone-elses-blob' }, { type: 'image', source: { data: 'AAAA' } }, { type: 'text', text: 'ok' }] }] }] };
@@ -44,14 +35,14 @@ test('an exported conversation can be imported as a new one, without attachment 
   const placeholder = messages[0].content.find(block => block.type === 'attachment');
   assert.equal(placeholder.blob, ''); assert.equal(placeholder.name, 'shot.png');
   assert.match((expandBlock(app.store as any, placeholder) as any).text, /no longer available/);
-  assert.deepEqual(app.store.context(copy.id), exported.context);
+  assert.ok(exported.context); assert.equal(app.store.context(copy.id), null, 'the instructions that nobody sees come from this app, not from the file');
   assert.equal(app.store.ledger(copy.id).length, 0);
   app.queue.push(textResponse('Still works.'));
   await turn(app, copy, { text: 'Continue' });
   assert.equal(app.store.messages(copy.id).length, 4);
 });
 
-test('imports reject files that are not conversations, and drop unknown tool snapshots', async t => {
+test('imports reject files that are not conversations, and leave out what the model was told with them', async t => {
   const app = await appFixture(t);
   const message = { role: 'user', content: [{ type: 'text', text: 'x' }] };
   for (const [body, pattern] of [
@@ -65,15 +56,13 @@ test('imports reject files that are not conversations, and drop unknown tool sna
     const response = await app.request('/api/import', body);
     assert.equal(response.status, 400); assert.match((await response.json()).error, pattern);
   }
-  const names = tools.map(tool => tool.name);
   const base = { session: { mode: 'chat', title: '  My   title ' }, messages: [{ id: 'm1', ...message }] };
-  const unknown = validateImport({ ...base, context: { system: 'S', tools: [{ name: 'evil_tool', input_schema: {} }] } }, names);
-  assert.equal(unknown.title, 'My title'); assert.equal(unknown.context, null);
-  assert.equal(validateImport({ ...base, context: { system: 'S', tools: [tools[0]] } }, names).context.system, 'S');
+  const foreign = validateImport({ ...base, context: { system: 'S', tools: [tools[0]] } });
+  assert.equal(foreign.title, 'My title'); assert.ok(!('context' in foreign));
   const two = { ...base, messages: [{ id: 'm1', ...message }, { id: 'm2', ...message }], compaction: { summary: 'Sum', from_id: 'm2' } };
-  assert.deepEqual(validateImport(two, names).compaction, { summary: 'Sum', fromIndex: 1 });
-  assert.equal(validateImport({ ...two, compaction: { summary: 'Sum', from_id: 'gone' } }, names).compaction, null);
-  assert.equal(validateImport({ ...sample(), compaction: { summary: 'Sum', from_id: 'm5' } }, names).compaction, null, 'a summary up to the middle of a turn');
+  assert.deepEqual(validateImport(two).compaction, { summary: 'Sum', fromIndex: 1 });
+  assert.equal(validateImport({ ...two, compaction: { summary: 'Sum', from_id: 'gone' } }).compaction, null);
+  assert.equal(validateImport({ ...sample(), compaction: { summary: 'Sum', from_id: 'm5' } }).compaction, null, 'a summary up to the middle of a turn');
 });
 
 // One of everything a conversation can hold.
@@ -100,7 +89,7 @@ test('an import with something wrong in it is refused with a reason, or opens li
   let refused = 0, opened = 0;
   const use = (data: unknown) => {
     let clean;
-    try { clean = validateImport(data, tools.map(tool => tool.name)); }
+    try { clean = validateImport(data); }
     catch (error) {
       // Written for a person: not a fault of the program that happened to stop the import.
       assert.equal((error as Error).constructor, Error, String(error)); assert.match((error as Error).message, /^(Message \d+ |The export |This file )/);

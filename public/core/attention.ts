@@ -15,7 +15,7 @@ export function attention(title: string, text = '') {
   if (document.hidden) document.title = `(!) ${title} - ${appName}`;
   if (!wantsNotifications() || !('Notification' in window) || Notification.permission !== 'granted') return;
   try {
-    const note = new Notification(title, { body: text, tag: 'attention', icon: '/favicon.svg' });
+    const note = new Notification(title, { body: text, tag: 'attention', icon: '/icon.svg' });
     note.onclick = () => { window.focus(); note.close(); };
   } catch { /* Some systems do not let a page notify. The title still says it. */ }
 }

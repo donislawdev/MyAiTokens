@@ -14,7 +14,7 @@ import { toast } from '../parts/toast.ts';
 import { country, day, t } from '../texts/index.ts';
 import type { ProviderSummary } from '../../src/page-data.ts';
 import type { DataUse, ModelInfo } from '../../src/types.ts';
-import { section, type Form } from './settings-rows.ts';
+import { away, section, type Form } from './settings-rows.ts';
 
 const kept = ({ keptDays, keptModels }: DataUse) => !keptDays ? t('data.keptUnknown') : keptModels?.length ? t('data.keptModels', { models: keptModels.map(id => modelInfo(page.app, id).name).join(', '), days: keptDays }) : t('data.kept', { days: keptDays });
 const dataFold = ({ id, company, dataUse }: ProviderSummary) => fold(`data-${id}`, [t('providers.data', { company })], () => h('div', { class: 'stack' },
@@ -35,10 +35,12 @@ async function reload(form: Form) { await refreshApp(); changed('open', 'compose
 
 function card(form: Form, provider: ProviderSummary): HTMLElement {
   const { id, assistant, company, configured, keySource, inEnvironment, hasWorkspace, workspaceId, keyPage, pricingPage } = provider, problem = h('div');
-  const key = h('input', { class: 'input', type: 'password', autocomplete: 'off', spellcheck: false, maxLength: 500, placeholder: configured ? t('providers.keyReplace') : t('providers.keyPlaceholder'), 'aria-label': t('providers.key', { company }) });
-  const workspace = hasWorkspace ? h('input', { class: 'input', autocomplete: 'off', spellcheck: false, maxLength: 200, value: workspaceId, placeholder: t('providers.workspace'), 'aria-label': t('providers.workspace') }) : null;
+  const key = h('input', { class: 'input', id: `key-${id}`, type: 'password', autocomplete: 'off', spellcheck: false, maxLength: 500, placeholder: configured ? t('providers.keyReplace') : t('providers.keyPlaceholder'), 'aria-label': t('providers.key', { company }) });
+  const workspace = hasWorkspace ? h('input', { class: 'input', autocomplete: 'off', spellcheck: false, maxLength: 200, value: workspaceId, 'aria-label': t('providers.workspace') }) : null;
   const connect = button({ label: configured ? t('providers.reconnect') : t('providers.connect'), kind: configured ? undefined : 'main', submit: true });
-  const fields = h('form', { class: 'provider-key' }, key, workspace, connect);
+  // Hardly anybody needs it, and next to the key it looks like something that is missing.
+  const more = workspace && fold(`workspace-${id}`, [t('providers.workspace')], () => h('div', { class: 'stack near' }, h('p', { class: 'fine' }, t('providers.workspaceHint')), workspace), { open: !!workspaceId });
+  const fields = h('form', { class: 'provider-key' }, key, connect);
   // A key that is connected already is saved or forgotten at once. Otherwise the switch says what Connect does.
   let remember = canSave() && !inEnvironment ? !configured || keySource === 'safe' : undefined;
   const place = h('p', { class: 'fine' }, wherever(!!remember));
@@ -79,7 +81,8 @@ function card(form: Form, provider: ProviderSummary): HTMLElement {
     configured && remember === undefined ? h('p', { class: 'fine' }, t(keySource === 'environment' ? 'providers.fromEnvironment' : inEnvironment ? 'providers.insteadOfEnvironment' : 'providers.unsaved')) : null,
     fields, problem,
     remember === undefined ? null : h('div', { class: 'provider-saved' }, toggle(t('providers.remember'), remember, on => { void change(on); }), place),
-    h('div', { class: 'row wrap' }, h('span', { class: 'row grow fine' }, outside(t('providers.getKey'), keyPage), outside(t('providers.prices'), pricingPage)), configured ? button({ label: t('providers.disconnect'), kind: 'plain', small: true, onclick: disconnect }) : null),
-    dataFold(provider));
+    h('div', { class: 'row wrap' }, configured ? null : away(t('providers.getKey', { company }), keyPage, 'small'), h('span', { class: 'row grow fine' }, configured ? outside(t('providers.keys'), keyPage) : null, outside(t('providers.prices'), pricingPage)), configured ? button({ label: t('providers.disconnect'), kind: 'plain', small: true, onclick: disconnect }) : null),
+    dataFold(provider), more);
 }
-export const providersPage = (form: Form): Node[] => [section(t('settings.page.providers'), t('providers.intro'), savedKeysNote(), ...page.app.providers.map(provider => card(form, provider)), h('p', { class: 'row fine' }, icon('shield', 'small'), t('providers.private')))];
+const whatIsKey = () => fold('what-is-a-key', [t('providers.what')], () => h('ul', { class: 'bullets' }, (['1', '2', '3'] as const).map(part => h('li', null, t(`providers.what.${part}`)))), { open: !page.app.configured });
+export const providersPage = (form: Form): Node[] => [section(t('settings.page.providers'), t('providers.intro'), whatIsKey(), savedKeysNote(), ...page.app.providers.map(provider => card(form, provider)), h('p', { class: 'row fine' }, icon('shield', 'small'), t('providers.private')))];

@@ -1,0 +1,67 @@
+# Two questions about every change: does the code have a pattern that is known to be dangerous, and does the change bring a package with a
+# known vulnerability. What is on main already is asked again every week, in weekly.yml.
+name: security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # The rules are fetched when the scan runs, so new ones arrive without any change here.
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # .github/scripts/outdated.ts watches this version. The digest is what runs, so nobody can put another image under the same name.
+  SEMGREP: semgrep/semgrep:1.189.0@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40
+
+jobs:
+  semgrep:
+    name: dangerous patterns
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      # A scan that finds nothing looks the same as a scan that looked at nothing, so it first has to find something.
+      - name: the scan stops a file that is bad on purpose
+        run: |
+          node .github/scripts/semgrep-gate.ts plant "$RUNNER_TEMP/scan/planted"
+          docker run --rm --volume "$RUNNER_TEMP/scan:/scan" "$SEMGREP" \
+            semgrep scan --config p/default --metrics off --disable-version-check --json --output /scan/planted.json /scan/planted
+          node .github/scripts/semgrep-gate.ts has-to-stop "$RUNNER_TEMP/scan/planted.json"
+      # The public rules, without an account. The code is read here and sent nowhere.
+      - name: scan
+        run: |
+          docker run --rm --volume "$PWD:/src:ro" --volume "$RUNNER_TEMP/scan:/scan" --workdir /src "$SEMGREP" \
+            semgrep scan --oss-only --no-git-ignore --metrics off --disable-version-check \
+              --config p/default --config p/typescript --config p/nodejs --config p/csharp --config p/github-actions \
+              --json --output /scan/semgrep.json .
+          node .github/scripts/semgrep-gate.ts decide "$RUNNER_TEMP/scan/semgrep.json"
+
+  dependencies:
+    name: packages with a known vulnerability
+    # GitHub compares the two sides of a pull request, and does it only for public repositories.
+    if: github.event_name == 'pull_request' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: low
+          comment-summary-in-pr: never

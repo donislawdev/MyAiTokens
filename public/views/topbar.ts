@@ -34,9 +34,11 @@ export function topbar(): HTMLElement {
     showOne(title, JSON.stringify([id, session?.title]), () => session
       ? h('button', { type: 'button', 'data-tip': t('conversation.rename'), onclick: () => rename(session.id) }, h('h1', { class: 'topbar-name cut' }, session.title))
       : h('h1', { class: 'topbar-name cut' }, t('conversation.untitled')));
-    const { tokens, writing, share, level } = use(), summarized = !tokens && !!page.open?.compaction;
+    const { tokens, writing, share, level } = use(), summarized = !tokens && !!page.open?.compaction, name = t('context.label', { share: percent(share) });
     showOne(context, JSON.stringify([id, tokens, writing, summarized]), () => !id || (!tokens && !summarized) ? null
-      : h('button', { type: 'button', class: 'context', 'data-tip': t('topbar.contextTitle'), onclick: explainContext }, h('span', { class: `number ${level}` }, summarized ? t('context.labelSummary') : t('context.label', { share: percent(share) })), summarized ? null : meter(share, level, compact(tokens))));
+      // On a phone the title of the conversation needs the room more than this word does.
+      : h('button', { type: 'button', class: 'context', 'aria-label': summarized ? undefined : name, 'data-tip': t('topbar.contextTitle'), onclick: explainContext },
+        summarized ? h('span', null, t('context.labelSummary')) : [h('span', { class: `number not-narrow ${level}` }, name), h('span', { class: `number only-narrow ${level}` }, percent(share))], summarized ? null : meter(share, level, compact(tokens))));
     showOne(tools, JSON.stringify([id, session?.title, session?.pinned, busy(), page.panelOpen]), () => h('div', { class: 'row' },
       session ? menuButton(t('conversation.moreHere'), () => [
         { items: [{ label: t('conversation.summarize'), more: t('conversation.summarizeHint'), icon: 'summary', disabled: busy() || !page.open?.messages.length, run: () => summarize(session.id) }] },

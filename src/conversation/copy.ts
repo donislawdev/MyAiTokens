@@ -35,13 +35,12 @@ export function forkConversation(store: Store, id: string, lastMessageId: string
 }
 
 // Saves a conversation that validateImport has already checked and cleaned.
-export function saveImport(store: Store, { title, mode, repo, tags, model, instructions, messages, context, compaction }: ImportedConversation): Session {
+export function saveImport(store: Store, { title, mode, repo, tags, model, instructions, messages, compaction }: ImportedConversation): Session {
   return store.transaction(() => {
     const session = store.createSession(mode, repo, { title, instructions });
     store.setTags(session.id, tags);
     if (model) store.setModel(session.id, model);
     const ids = messages.map(message => store.addMessage(session.id, message.role, message.content, message.created, message.ctx).id);
-    if (context) store.requestContext(session.id, context);
     if (compaction && ids[compaction.fromIndex]) store.saveCompaction(session.id, compaction.summary, ids[compaction.fromIndex]);
     repairToolHistory(store, [session.id]);
     return store.session(session.id) ?? session;

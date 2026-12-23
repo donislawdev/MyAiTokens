@@ -1,0 +1,55 @@
+// Starting other programs: which file really starts, and what is left of it afterwards.
+import assert from 'node:assert/strict';
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { capture, runCommand } from '../src/project/commands.ts';
+import { findProgram, installed, type Computer } from '../src/project/programs.ts';
+import { fixture } from './support/app.ts';
+import { until } from './support/helpers.ts';
+import { fuzz } from './support/random.ts';
+
+test('only a full folder of PATH can hold a program, and the first one that has it wins', () => fuzz(random => {
+  const windows = random.pick([true, false]), { join, delimiter, isAbsolute } = windows ? path.win32 : path.posix;
+  const folders = windows ? ['C:\\tools', '"C:\\Program Files\\Git\\cmd"', '', '.', 'bin', '\\\\server\\share', 'C:bin'] : ['/usr/bin', '/opt/a b', '', '.', 'bin', '~/bin'];
+  const searched = Array.from({ length: random.between(0, 6) }, () => random.pick(folders)), extensions = windows ? ['.exe', '.com', '.cmd', ''] : [''];
+  const files = new Set(folders.flatMap(folder => extensions.filter(() => random.between(0, 1)).map(extension => join(folder.replaceAll('"', ''), `tool${extension}`))));
+  const computer: Computer = { platform: windows ? 'win32' : 'linux', searched: random.pick([searched.join(delimiter), undefined]), exists: file => files.has(file) };
+  const found = installed('tool', computer);
+  for (const file of found) { assert.ok(isAbsolute(file) && files.has(file), file); if (windows) assert.match(file, /\.(exe|com)$/); }
+  const first = (computer.searched === undefined ? [] : searched).map(folder => folder.replaceAll('"', '')).find(folder => isAbsolute(folder) && (windows ? ['tool.exe', 'tool.com'] : ['tool']).some(name => files.has(join(folder, name))));
+  if (first === undefined) { assert.deepEqual(found, []); assert.throws(() => findProgram('tool', computer), { code: 'ENOENT' }); }
+  else assert.equal(windows ? path.win32.dirname(found[0]) : path.posix.dirname(found[0]), path[windows ? 'win32' : 'posix'].dirname(join(first, 'tool')));
+}));
+
+test('a program in the project with the name of a usual one is never started', async t => {
+  const root = await fixture(t), windows = process.platform === 'win32';
+  // Any small program will do. If it was started, it would answer something else than Git.
+  await fs.copyFile(windows ? path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'whoami.exe') : '/bin/echo', path.join(root, windows ? 'git.exe' : 'git'));
+  // Some tools set this for the programs they start, and then Windows does not look into the current folder by itself.
+  const kept = process.env.NoDefaultCurrentDirectoryInExePath; delete process.env.NoDefaultCurrentDirectoryInExePath;
+  t.after(() => { if (kept !== undefined) process.env.NoDefaultCurrentDirectoryInExePath = kept; });
+  assert.match((await capture('git', ['--version'], root)).output, /^git version \d/);
+  await assert.rejects(capture('no-such-program-anywhere', [], root), { code: 'ENOENT' });
+});
+
+const alive = (id: number) => { try { process.kill(id, 0); return true; } catch { return false; } };
+// A program that starts another one, which holds on to the same output.
+const parent = (after: string, detached = false) => `const child = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: ${detached}, stdio: ['ignore', 'inherit', 'inherit'] }); console.log('child ' + child.pid); child.unref(); ${after}`;
+
+test('stopping a command also stops what it has started', async t => {
+  const result = await capture(process.execPath, ['-e', parent('setInterval(() => {}, 1000);')], await fixture(t), 1500);
+  assert.equal(result.timedOut, true);
+  const child = Number(/child (\d+)/.exec(result.output)?.[1]);
+  assert.ok(child); await until(() => !alive(child), 'the end of the program that the command started');
+});
+
+test('a command that leaves a program running in the background still ends, and says so', async t => {
+  const root = await fixture(t), started = Date.now();
+  const result = await runCommand({ executable: 'node', args: ['-e', parent('process.exit(0);', true)], ...{ reason: 'x' } }, root);
+  const child = Number(/child (\d+)/.exec(result.output)?.[1]);
+  // It has started in the folder of this test, which cannot be deleted before it has ended.
+  assert.ok(child && alive(child)); process.kill(child); await until(() => !alive(child), 'the end of the program in the background');
+  assert.equal(result.code, 0); assert.match(result.output, /still running, and its output is not read any more/);
+  assert.ok(Date.now() - started < 30000);
+});

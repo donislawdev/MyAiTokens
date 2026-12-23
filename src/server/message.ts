@@ -52,15 +52,15 @@ function readAttachments(input: unknown, model: ModelInfo): { texts: TextBlock[]
 }
 
 // The model cannot see what the user did between turns (undid a change, changed the folders), so the next message says it.
-function notesSince(store: Store, session: Session, since: string): TextBlock[] {
-  const actions = store.actions(session.id).filter(action => action.status === 'completed' && action.created > since), notes: TextBlock[] = [];
+function notesSince(store: Store, session: Pick<Session, 'id' | 'repo' | 'folders'>, since: string): TextBlock[] {
+  const actions = store.completedSince(session.id, since), notes: TextBlock[] = [];
   const reverted = actions.flatMap(action => action.kind === 'file' && action.payload.revertOf ? [`${action.payload.folder ? `@${action.payload.folder}/` : ''}${action.payload.path}`] : []);
   if (reverted.length) notes.push({ type: 'text', text: `[Note from the app: the user reverted changes to ${[...new Set(reverted)].slice(0, 20).join(', ')} since your last turn, so those files are no longer as you left them. Read them again before editing.]` });
   if (actions.some(action => action.kind === 'folder' && action.payload.source === 'user')) notes.push({ type: 'text', text: `[Note from the app: the user changed the folders you can use. ${new FolderSet(session.repo, session.folders).describe()}]` });
   return notes;
 }
 
-export function readMessage(store: Store, session: Session, input: JsonObject, model: ModelInfo): NextMessage {
+export function readMessage(store: Store, session: Pick<Session, 'id' | 'repo' | 'folders'>, input: JsonObject, model: ModelInfo): NextMessage {
   const history = store.messages(session.id), starts = turnStarts(history);
   const editFrom = isText(input.editFrom) && input.editFrom ? input.editFrom : null;
   if ([input.retry === true, input.resume === true, !!editFrom].filter(Boolean).length > 1) throw fail('Choose one of retry, resume, and edit.');

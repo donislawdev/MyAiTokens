@@ -30,7 +30,7 @@ test('only recognized IDs get a bundled price; custom rates take priority', () =
   for (const name of ['constructor', 'toString', '__proto__']) assert.equal(getPrice(name), null);
 });
 
-test('usage statistics estimate what prompt caching saved and keep guesses separate', () => {
+test('usage statistics estimate what prompt caching saved, and every sum is the one that the budget counts', () => {
   const now = new Date().toISOString();
   const rows = [
     { model: 'claude-sonnet-5-5', cost: 0.0014, estimated: 0, created: now, note: '', tokens: { input_tokens: 100, cache_read_input_tokens: 10000, output_tokens: 20 } },
@@ -39,7 +39,10 @@ test('usage statistics estimate what prompt caching saved and keep guesses separ
     { model: 'claude-sonnet-5-5', cost: 0.003, estimated: 0, created: new Date(Date.now() - 30 * 864e5).toISOString(), note: 'Context compaction', tokens: { input_tokens: 1000, output_tokens: 100 } }
   ];
   const stats = usageStats(rows, {});
-  assert.deepEqual([stats.total.requests, stats.week.requests, stats.compaction.requests, stats.pending.requests], [3, 2, 1, 1]);
+  assert.deepEqual([stats.total.requests, stats.week.requests, stats.compaction.requests, stats.pending.requests], [4, 3, 1, 1]);
+  // The budget counts what is not confirmed as well. Two amounts for the same month would make somebody look for a mistake.
+  const spent = (list: { cost: number }[]) => list.reduce((sum, { cost }) => sum + cost, 0), near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-12, `${a} and ${b}`);
+  near(stats.total.cost, spent(rows)); near(stats.week.cost, spent(rows.slice(0, 3))); near(stats.byModel['claude-sonnet-5-5'].cost, spent(rows));
   assert.ok(Math.abs(stats.total.saved - 0.019) < 1e-9); assert.equal(stats.total.cacheRead, 10000); assert.equal(stats.total.inputTokens, 11100);
   assert.equal(stats.pending.cost, 0.5); assert.ok(Math.abs(stats.compaction.cost - 0.003) < 1e-12);
 });

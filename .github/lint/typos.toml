@@ -1,0 +1,22 @@
+# Spelling, checked by .github/workflows/lint.yml. Every exception says why it is one. A real mistake is corrected instead.
+
+[default]
+extend-ignore-re = [
+  # Words that a test cuts in the middle, because an answer can arrive in any pieces.
+  '--outpu\b', "'Hel'",
+]
+
+[default.extend-words]
+# Names that look like a well-known program or package. The app stops when a model mistypes one.
+isntall = "isntall"
+udpate = "udpate"
+reqeusts = "reqeusts"
+expres = "expres"
+# A real package of Python.
+certifi = "certifi"
+
+[default.extend-identifiers]
+# The name of a compression in PDF files, the number of steps in the algorithm of Myers, and a Polish word that the safety rules look for.
+FlateDecode = "FlateDecode"
+ND = "ND"
+nowe = "nowe"

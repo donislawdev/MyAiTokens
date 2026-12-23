@@ -24,6 +24,8 @@ export function write(values: Partial<Draft>, quiet = false) {
   drafts.set(current, composer); store();
   if (!quiet) changed('composer');
 }
+// Something ready-made is added to what is already written, never put in its place.
+export const addText = (text: string) => { write({ text: composer.text.trim() ? `${composer.text.trimEnd()}\n\n${text}` : text }); };
 export function clearComposer() { composer = empty(); drafts.delete(current); store(); changed('composer'); }
 export function switchComposer(id: string | null) {
   current = id ?? 'new'; composer = drafts.get(current) ?? empty();

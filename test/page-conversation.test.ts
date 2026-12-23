@@ -9,7 +9,7 @@ import * as turns from '../public/logic/turns.ts';
 import { loosely } from './support/app.ts';
 import { fuzz, type Random } from './support/random.ts';
 
-const { changesByQuestion, conversationItems, currentPlan, discarded, lastQuestion, sourcesOf } = loosely(turns);
+const { changesByQuestion, conversationItems, currentPlan, discarded, isQuestion, lastQuestion, sourcesOf } = loosely(turns);
 const text = (value: string) => ({ type: 'text', text: value }), use = (id: string, name: string, input: any = {}) => ({ type: 'tool_use', id, name, input });
 const answered = (id: string, failed = false) => ({ type: 'tool_result', tool_use_id: id, content: 'x', is_error: failed });
 let count = 0;
@@ -88,7 +88,12 @@ test('no content of a stored conversation breaks what is shown', async () => {
     const items = conversationItems(messages);
     assert.equal(new Set(items.map((item: any) => item.id)).size, items.length, 'each part has a name of its own');
     for (const item of items) if (item.type === 'work') for (const part of item.work) if (part.step) assert.ok(stepText(part.step.tool, part.step.input).what.length <= 90);
-    currentPlan(messages); lastQuestion(messages); discarded(messages, [], random.between(-1, messages.length), false); changesByQuestion(messages, [], false);
+    currentPlan(messages); lastQuestion(messages); discarded(messages, [], random.between(-1, messages.length), false);
+    // The simple way to say it: a change belongs to the last question before it.
+    const starts = messages.filter(isQuestion), running = random.pick([true, false]);
+    const actions = messages.flatMap((message, at) => random.pick([true, false]) ? [{ id: `x${at}`, kind: random.pick(['file', 'file', 'command']), status: random.pick(['completed', 'reverted', 'rejected']), payload: {}, created: message.created }] : []);
+    const simple = starts.flatMap((start, at) => { const mine = actions.filter(action => action.kind === 'file' && action.status !== 'rejected' && starts.findLast(other => other.created <= action.created) === start); return mine.length && !(running && at === starts.length - 1) ? [[start.id, mine]] : []; });
+    assert.deepEqual([...changesByQuestion(messages, actions, running)], simple);
     linkRisks('https://x.example', knownHosts(messages as any));
   }, 400);
 });

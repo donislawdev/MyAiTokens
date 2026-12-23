@@ -1,27 +1,30 @@
 // "What will the next message cost?" before it is sent. It counts the tokens of the request the agent would build
-// (token counting is free) and prices them. Nothing is recorded, reserved, or sent to the model.
+// (token counting is free) and prices them. Nothing is recorded, reserved, or sent to the model. The conversation may not exist yet:
+// then its first request is built the way the agent would build it.
 import { getPrice, calculateCost } from '../costs/pricing.ts';
 import { checkThinking, dropAllThinking, outputLimit, sessionSettings } from './thinking.ts';
 import { startingHistory } from './replay.ts';
-import { tools as agentTools } from '../agent/tools.ts';
+import { startingContext } from '../agent/instructions.ts';
+import { permissionGuidance } from '../agent/tools.ts';
 import type { ModelAccess, ModelRequest } from '../providers/contract.ts';
 import { errorKind } from '../providers/errors.ts';
 import { providerOf } from '../providers/registry.ts';
+import { FolderSet } from '../project/folders.ts';
 import { withSafety } from '../safety.ts';
 import type { TurnEstimate } from '../page-data.ts';
-import type { Session, Usage } from '../types.ts';
+import type { ContentBlock, Session, Usage } from '../types.ts';
 import type { Store } from '../data/store.ts';
 
-export interface EstimateInput { store: Store; session: Session; models: Pick<ModelAccess, 'count' | 'describe'>; text?: unknown; signal?: AbortSignal }
-export async function estimateTurn({ store, session, models, text, signal }: EstimateInput): Promise<TurnEstimate> {
+export type Planned = Pick<Session, 'id' | 'model' | 'mode' | 'repo' | 'instructions' | 'folders'>;
+export interface EstimateInput { store: Store; session: Planned; models: Pick<ModelAccess, 'count' | 'describe'>; content: ContentBlock[]; signal?: AbortSignal }
+export async function estimateTurn({ store, session, models, content, signal }: EstimateInput): Promise<TurnEstimate> {
   const settings = sessionSettings(store, session, models), model = models.describe(settings.model);
   const price = getPrice(settings.model, settings.priceOverrides);
   if (!price) throw new Error('Set token prices for this model in Settings first.');
-  const { history } = startingHistory(store, session.id, { provider: providerOf(settings.model).provider, model, shorten: settings.pruneResults !== false }, [{ type: 'text', text: String(text ?? '').trim() || '.' }]);
-  // A new Code conversation has no saved tool list yet; it will get the current one.
-  const context = store.context(session.id) || { system: session.instructions || settings.systemPrompt, ...(session.mode === 'code' ? { tools: agentTools } : {}) };
+  const { history } = startingHistory(store, session.id, { provider: providerOf(settings.model).provider, model, shorten: settings.pruneResults !== false }, content);
+  const context = store.context(session.id) ?? await startingContext(session, settings, session.mode === 'code' ? new FolderSet(session.repo, session.folders) : null, () => {});
   checkThinking(settings, model);
-  const request = (): ModelRequest => ({ model: settings.model, ...context, system: withSafety(context.system), thinking: settings.thinkingLevel, maxTokens: outputLimit(settings, model),
+  const request = (): ModelRequest => ({ model: settings.model, ...context, system: `${withSafety(context.system)}${permissionGuidance(context.tools ?? [])}`, thinking: settings.thinkingLevel, maxTokens: outputLimit(settings, model),
     messages: history.map(({ role, content }) => ({ role, content })) });
   let counted;
   try { counted = await models.count(request(), signal); }

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!--
+    The icon of the app: a violet bean that is a speech bubble, with three gold tokens where a chat shows its three dots. It is a bean because
+    the other programs of the author are legumes too, and none of them is violet. Drawn from shapes for this project, without the work of
+    anybody else.
+
+    favicon.svg is the same picture for 32 pixels and less, where thin lines disappear. packaging/icon.ts makes the icons of the programs
+    from both.
+  -->
+  <defs>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ab9dff"/>
+      <stop offset="0.5" stop-color="#7a63ee"/>
+      <stop offset="1" stop-color="#4b35bd"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe78f"/>
+      <stop offset="1" stop-color="#f3a424"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(128 128) scale(1) rotate(-12) translate(-128 -126)" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M10 112C10 62 60 32 128 32C196 32 246 62 246 112C246 158 222 188 186 188C158 188 150 164 126 164C104 164 100 187 74 188C69 205 56 219 34 228C41 213 42 198 38 181C20 167 10 143 10 112Z" fill="url(#skin)" stroke="#2a1a70" stroke-width="11"/>
+    <path d="M34 98C42 74 68 58 102 54" fill="none" stroke="#ffffff" stroke-width="13" opacity="0.45"/>
+    <g fill="url(#gold)" stroke="#6d3c05" stroke-width="6">
+      <circle cx="70" cy="115" r="23"/>
+      <circle cx="128" cy="107" r="23"/>
+      <circle cx="186" cy="115" r="23"/>
+    </g>
+    <g fill="none" stroke="#c97f14" stroke-width="4">
+      <circle cx="70" cy="115" r="14"/>
+      <circle cx="128" cy="107" r="14"/>
+      <circle cx="186" cy="115" r="14"/>
+    </g>
+  </g>
+</svg>

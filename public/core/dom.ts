@@ -50,8 +50,8 @@ export function show(box: Element, entries: Entry[]) {
     const old = before.get(key);
     after.set(key, old?.stamp === stamp ? old : { stamp, node: draw() });
   }
-  const nodes = [...after.values()].map(({ node }) => node);
-  for (const { node } of before.values()) if (!nodes.includes(node)) node.remove();
+  const nodes = [...after.values()].map(({ node }) => node), stays = new Set(nodes);
+  for (const { node } of before.values()) if (!stays.has(node)) node.remove();
   // Only what stands in the wrong place is moved, because moving a node takes the focus away from it.
   nodes.forEach((node, index) => { if (box.children[index] !== node) box.insertBefore(node, box.children[index] ?? null); });
   lists.set(box, after);

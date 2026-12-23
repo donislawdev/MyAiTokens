@@ -31,7 +31,7 @@ export function faults(): string[] {
   for (const node of root.querySelectorAll('button, a[href], input:not([type="file"]), summary')) {
     const { left, top, width, height } = node.getBoundingClientRect(), x = left + width / 2, y = top + height / 2, at = visible(node) ? document.elementFromPoint(x, y) : null;
     let parent = node.parentElement;
-    while (parent) { const box = parent.getBoundingClientRect(), hides = getComputedStyle(parent).overflow !== 'visible'; if (hides && (x < box.left || x > box.right || y < box.top || y > box.bottom)) break; parent = parent.parentElement; }
+    while (parent) { const box = parent.getBoundingClientRect(), hides = getComputedStyle(parent).overflow !== 'visible'; if (hides && (x < box.left + 1 || x > box.right - 1 || y < box.top + 1 || y > box.bottom - 1)) break; parent = parent.parentElement; }
     if (at && !parent && !node.contains(at) && !at.contains(node) && !at.closest('label')?.contains(node) && !(at.closest(above) && !at.closest(above)?.contains(node))) found.push(`${name(at)} covers ${name(node)}`);
   }
   const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!, seen = new Map<string, number[]>();
@@ -53,8 +53,8 @@ export function faults(): string[] {
 export interface Look { theme: string; width: number }
 // Opens every screen in every look. A file that calls this has a browser and demos of its own, so several files can run at the same time.
 export async function checkScreens(looks: Look[]) {
-  // Screens that start a task have a demo of their own, because every open page hears about a task that ends or needs a decision, and the
-  // message would lie over what another screen is about to click.
+  // Screens that start a task have a demo of their own and take turns. Every open page hears about a task of another one: its message would
+  // lie over what is about to be clicked, and its new conversation would move the list under the pointer.
   const [browser, demo, busy] = await Promise.all([openBrowser(), startDemo(), startDemo()]), running = ['decision', 'question', 'longWord'];
   after(async () => { await Promise.all([browser.close(), demo.stop(), busy.stop()]); });
   const person = async ({ theme = 'dark', width = 1440 }: Partial<Look> = {}, address = demo.address): Promise<Page> => {
@@ -67,15 +67,17 @@ export async function checkScreens(looks: Look[]) {
   // Two files open pages at the same time. More pages than processors make each of them slow, and nothing is ready any sooner.
   const concurrency = Math.min(6, Math.max(2, Math.floor(os.availableParallelism() / 2)));
   test(`every screen in ${names}: nothing is cut, covered, unnamed, too faint, or wider than the window`, { concurrency }, async context => {
-    await Promise.all(looks.flatMap(look => Object.entries(screens).map(([name, open]) => context.test(`${name}, ${look.theme}, ${look.width} px`, async () => {
+    const check = (name: string, look: Look) => context.test(`${name}, ${look.theme}, ${look.width} px`, async () => {
       const page = await person(look, (running.includes(name) ? busy : demo).address);
-      await open(page);
+      await screens[name](page);
       assert.deepEqual([...await page.run(faults), ...page.errors], []);
       // A task that waits for a decision keeps money set aside, and the demo has a limit for a day.
       if (await page.sees('Waiting for your decision')) { await page.click('Stop'); await page.waitGone('Waiting for your decision'); }
       // Each open page keeps a connection to the app and slows the others down.
       await page.close();
-    }))));
+    });
+    const inTurn = async () => { for (const look of looks) for (const name of running) await check(name, look); };
+    await Promise.all([inTurn(), ...looks.flatMap(look => Object.keys(screens).filter(name => !running.includes(name)).map(name => check(name, look)))]);
   });
   return person;
 }

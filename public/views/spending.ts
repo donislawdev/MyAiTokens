@@ -16,9 +16,16 @@ import { budgetUse } from '../logic/models.ts';
 import type { UsageDay, UsageStats, UsageTotals } from '../../src/page-data.ts';
 import type { UsageRow } from '../../src/types.ts';
 import { comparison } from './comparison.ts';
+import { openSettings } from './settings.ts';
 
 const tile = (value: string, name: string, more = '') => h('div', { class: 'card tile' }, h('span', { class: 'quiet' }, name), h('strong', null, value), more ? h('span', { class: 'fine' }, more) : null);
 const requests = (count: number) => t('usage.requests', { count });
+
+// Before anything was spent, an amount that is "left" would look like money that somebody has here.
+export function budgetTexts(): { title: string; about: string } {
+  const { spent, left, total } = budgetUse(page.app);
+  return spent > 0 ? { title: t('budget.left', { amount: wholeMoney(left) }), about: t('budget.of', { spent: wholeMoney(spent), total: wholeMoney(total) }) } : { title: t('budget.limit', { total: wholeMoney(total) }), about: t('budget.fresh') };
+}
 
 function paceText(left: number, stats: UsageStats): string {
   const pace = stats.pace ?? 0, time = budgetTime(left, stats), amount = pace < .01 ? money(pace) : wholeMoney(pace);
@@ -32,15 +39,15 @@ function monthText({ month, monthEnd }: UsageStats): string {
   return monthlyLimit > 0 && monthEnd > monthlyLimit ? t('usage.monthOver', { cost: wholeMoney(monthEnd), limit: wholeMoney(monthlyLimit) }) : t('usage.monthEnd', { cost: wholeMoney(monthEnd) });
 }
 function tiles(stats: UsageStats): HTMLElement {
-  const { total, week, month, compaction, pending } = stats, { spent, left, total: budget, share, level } = budgetUse(page.app), used = t('budget.of', { spent: wholeMoney(spent), total: wholeMoney(budget) }), pace = paceText(left, stats);
+  const { total, week, month, compaction, pending } = stats, { left, share, level } = budgetUse(page.app), { title, about } = budgetTexts(), { externalSpend } = page.app.settings, pace = paceText(left, stats);
   return h('div', { class: 'stack' },
-    h('div', { class: 'card stack near' }, h('span', { class: `budget-left ${level}` }, t('budget.left', { amount: wholeMoney(left) })), meter(share, level, used), h('span', { class: 'fine' }, used), pace ? h('span', { class: 'fine' }, pace) : null),
+    h('div', { class: 'card stack near' }, h('span', { class: `budget-left ${level}` }, title), meter(share, level, about), h('span', { class: 'fine' }, about), externalSpend > 0 ? h('span', { class: 'fine' }, t('budget.elsewhere', { amount: wholeMoney(externalSpend) })) : null, pace ? h('span', { class: 'fine' }, pace) : null),
     h('div', { class: 'tiles' },
       tile(money(total.cost), t('usage.total'), requests(total.requests)), tile(money(month.cost), t('usage.month'), monthText(stats)), tile(money(week.cost), t('usage.week'), requests(week.requests)),
       total.saved ? tile(money(total.saved), t('usage.saved'), t('usage.savedHint', { share: percent(total.inputTokens ? total.cacheRead / total.inputTokens : 0) })) : null,
       total.thinkingTokens ? tile(compact(total.thinkingTokens), t('usage.thinking'), t('usage.thinkingHint')) : null,
       compaction.requests ? tile(money(compaction.cost), t('usage.summaries'), requests(compaction.requests)) : null,
-      pending.requests ? tile(money(pending.cost), t('usage.open'), requests(pending.requests)) : null));
+      pending.requests ? tile(money(pending.cost), t('usage.open'), t('usage.openPart', { count: pending.requests })) : null));
 }
 
 // One bar for each day. The part that no provider has confirmed stands on top of the rest, in its own colour.
@@ -88,9 +95,12 @@ function ledger(rows: UsageRow[], redraw: () => void): HTMLElement {
 }
 
 export function openSpending() {
-  const box = h('div');
+  const box = h('div'), file = button({ label: t('usage.export'), icon: 'download', disabled: true, onclick: () => download('/api/usage/export.csv') });
   const load = () => Promise.all([get<UsageStats>('/api/usage/stats'), get<UsageRow[]>('/api/usage')]);
-  const redraw = () => box.replaceChildren(loaded(load, ([stats, rows]) => h('div', { class: 'stack far' }, tiles(stats), days(stats.days), Object.keys(stats.byModel).length ? models(stats.byModel) : null, comparison('/api/usage/comparison', 'compare.recent'), ledger(rows, redraw))));
+  const redraw = () => box.replaceChildren(loaded(load, ([stats, rows]) => {
+    file.disabled = !rows.length;
+    return h('div', { class: 'stack far' }, tiles(stats), days(stats.days), Object.keys(stats.byModel).length ? models(stats.byModel) : null, comparison('/api/usage/comparison', 'compare.recent'), ledger(rows, redraw));
+  }));
   redraw();
-  openDialog({ title: t('usage.title'), size: 'wide tall', body: box, foot: [button({ label: t('usage.export'), icon: 'download', onclick: () => download('/api/usage/export.csv') })] });
+  const dialog = openDialog({ title: t('usage.title'), size: 'wide tall', body: box, foot: [button({ label: t('usage.limits'), icon: 'settings', kind: 'plain', onclick: () => { dialog.close(); openSettings('spending'); } }), file] });
 }

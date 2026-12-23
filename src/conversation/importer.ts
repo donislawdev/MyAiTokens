@@ -2,7 +2,7 @@
 // only known block types are kept, attachment data is never imported, and ids are regenerated.
 import { isModelName } from '../providers/registry.ts';
 import { cleanTags } from './tags.ts';
-import type { AttachmentBlock, ContentBlock, RequestContext, Mode, Role, ToolResultPart } from '../types.ts';
+import type { AttachmentBlock, ContentBlock, Mode, Role, ToolResultPart } from '../types.ts';
 import { isObject, isText, type JsonObject } from '../values.ts';
 import { turnStarts } from './context.ts';
 
@@ -48,10 +48,12 @@ function cleanBlock(block: unknown, role: Role, number: number): ContentBlock {
 }
 
 // Which model wrote an answer decides what of it can be sent to which provider (see replay.ts), so it is kept when it has the right form
-// (see reasoningContext). Only an answer that is nothing but text can be one that a model declined to give: it is not sent to a model.
+// (see reasoningContext). Its reasoning is not sent again, because some providers accept that only behind the instructions it was written
+// with. Only an answer that is nothing but text can be one that a model declined to give: it is not sent to a model.
 function cleanWriter(ctx: unknown, role: Role, content: ContentBlock[]): string {
   const [, model, declined] = role === 'assistant' && isText(ctx) && /^([^|]{1,200})\|[\w,-]{0,4000}((?:\|stay)?\|declined)?$/.exec(ctx) || [];
-  return isText(ctx) && isModelName(model) && (!declined || content.every(block => block.type === 'text')) ? ctx : '';
+  if (!isModelName(model) || declined && !content.every(block => block.type === 'text')) return '';
+  return `${model}|stale${declined ?? ''}`;
 }
 
 // A tool result answers a call in the message right before it, and no call is answered or named twice. When some results are missing from
@@ -70,21 +72,15 @@ function checkToolPairs(messages: { role: Role; content: ContentBlock[] }[]) {
   });
 }
 
-// A Code conversation's saved instructions end with the workspace path. When the export is opened on another folder (the person changed
-// "repo" in the file, or the folder is spelled differently here), the model must be told the folder that is really used.
-export function retargetContext(context: RequestContext | null, repo: string): RequestContext | null {
-  if (!context || typeof context.system !== 'string' || !repo) return context;
-  return { ...context, system: context.system.replace(/(The workspace path is: )[^\n]*/, (_match, label: string) => `${label}${repo}`) };
-}
-
 export interface ImportedConversation {
   title: string; mode: Mode; repo: string; tags: string[]; model: string; instructions: string;
-  messages: { role: Role; content: ContentBlock[]; created: string; ctx: string }[]; context: RequestContext | null; compaction: { summary: string; fromIndex: number } | null;
+  messages: { role: Role; content: ContentBlock[]; created: string; ctx: string }[]; compaction: { summary: string; fromIndex: number } | null;
 }
 
-// Returns what saveImport expects. `toolNames` lists the tools this app can offer; an export whose saved
-// instructions mention anything else gets fresh instructions instead of the saved snapshot.
-export function validateImport(data: unknown, toolNames: string[] = []): ImportedConversation {
+// Returns what saveImport expects. The system instructions and tools that the conversation was sent with are in the file, but they are not
+// taken over: nobody would see them, and a file from somebody else could tell the model anything with them. It gets new ones with its next
+// message, like a new conversation. Its own instructions (`instructions`) are shown.
+export function validateImport(data: unknown): ImportedConversation {
   if (!isObject(data) || !isObject(data.session) || !Array.isArray(data.messages)) throw new Error('This file is not a conversation exported from this app.');
   const { session } = data, { mode } = session;
   if (mode !== 'chat' && mode !== 'code') throw new Error('The export has an unknown conversation mode.');
@@ -101,13 +97,6 @@ export function validateImport(data: unknown, toolNames: string[] = []): Importe
   const title = typeof session.title === 'string' && session.title.trim() ? session.title.trim().replace(/\s+/g, ' ').slice(0, 120) : 'Imported conversation';
   const instructions = typeof session.instructions === 'string' ? session.instructions.slice(0, 16000) : '';
   const model = isModelName(session.model) ? session.model : '';
-  let context: RequestContext | null = null;
-  const saved = data.context;
-  if (isObject(saved) && typeof saved.system === 'string' && saved.system.length <= 60000) {
-    const names = new Set([...toolNames, 'request_web_access']);
-    const tools = saved.tools;
-    if (tools === undefined || (Array.isArray(tools) && tools.length <= 30 && tools.every(tool => isObject(tool) && names.has(String(tool.name)) && isObject(tool.input_schema)))) context = { system: saved.system, ...(tools ? { tools } : {}) };
-  }
   let compaction: ImportedConversation['compaction'] = null;
   const earlier = data.compaction;
   if (isObject(earlier) && typeof earlier.summary === 'string' && earlier.summary.length <= 200000) {
@@ -116,5 +105,5 @@ export function validateImport(data: unknown, toolNames: string[] = []): Importe
     if (turnStarts(messages).includes(fromIndex)) compaction = { summary: earlier.summary, fromIndex };
   }
   return { title, mode, repo, tags: cleanTags(session.tags), model, instructions,
-    messages: messages.map(({ role, content, created, ctx }) => ({ role, content, created, ctx })), context, compaction };
+    messages: messages.map(({ role, content, created, ctx }) => ({ role, content, created, ctx })), compaction };
 }

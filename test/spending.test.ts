@@ -1,5 +1,7 @@
 // Limits and reservations: nothing is requested without an allowance, and every request is settled once.
 import assert from 'node:assert/strict';
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import { en } from '../public/texts/en.ts';
 import { guardMessage } from '../src/costs/budget.ts';
@@ -225,3 +227,25 @@ test('whatever is left, every offer costs no more than that and asks for less th
     if (way.model) assert.ok(way.model !== model && providerOf(way.model).provider === providerOf(model).provider);
   }
 }));
+
+test('an estimate counts exactly what would be sent, also for a conversation that does not exist yet, and leaves nothing behind', async t => {
+  const counted: any[] = [], app = await appFixture(t, { count: async request => { counted.push(structuredClone(request)); return 1000; } });
+  await fs.writeFile(path.join(app.root, 'AGENTS.md'), 'Always use tabs.');
+  const message = { text: ' Explain this ', attachments: [{ name: 'notes.txt', text: 'Some notes' }] }, sent = ({ model, system, tools, messages, maxTokens, thinking }: any) => ({ model, system, tools, messages, maxTokens, thinking });
+  for (const mode of ['chat', 'code']) {
+    const plan = { mode, repo: app.root, instructions: 'Be brief.' }, kept = app.store.sessions().length;
+    const answer = await app.request('/api/estimate', { ...message, ...plan }), { inputTokens, newTokens, costWarm } = await answer.json();
+    assert.deepEqual([answer.status, inputTokens, newTokens, costWarm > 0, app.store.sessions().length, app.store.ledger().length], [200, 1000, 1000, true, kept, kept], mode);
+    const session = await app.create(mode, plan);
+    await collectEvents(await app.request(`/api/sessions/${session.id}/run`, message));
+    const [planned, first] = counted.splice(0);
+    assert.deepEqual(sent(planned), sent(first), mode);
+    assert.match(JSON.stringify(first), mode === 'code' ? /Be brief\..*Always use tabs\..*Some notes/ : /Be brief\..*Some notes/);
+    // The next one counts what was said before as well.
+    assert.equal((await app.request(`/api/sessions/${session.id}/estimate`, { text: 'And now?' })).status, 200);
+    assert.deepEqual(counted.splice(0)[0].messages.length, 3);
+  }
+  for (const wrong of [{ mode: 'chat' }, { mode: 'chat', text: '  ' }, { text: 'No mode' }, { mode: 'code', repo: path.join(app.root, 'missing'), text: 'Hi' }, { mode: 'chat', text: 'Hi', attachments: [{ name: '.env', text: 'KEY=1' }] }, { mode: 'chat', text: 'x'.repeat(400001) }])
+    assert.equal((await app.request('/api/estimate', wrong)).status, 400, JSON.stringify(wrong).slice(0, 80));
+  assert.equal(app.store.sessions().length, 2);
+});

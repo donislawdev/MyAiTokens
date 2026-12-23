@@ -36,14 +36,14 @@ export function usageStats(rows: UsageRow[], overrides: Record<string, Rate> = {
   for (const row of rows) {
     const day = days.get(dayKey(new Date(row.created)));
     if (day) { day[row.estimated ? 'estimated' : 'cost'] += row.cost; day.requests++; }
-    // Allowances are guesses until reconciled, so they are reported separately.
-    if (row.estimated) { result.pending.requests++; result.pending.cost += row.cost; continue; }
+    // What is not confirmed counts towards the budget, so it is part of every sum. How much of them it is, is reported as well.
+    if (row.estimated) { result.pending.requests++; result.pending.cost += row.cost; }
     const usage = row.tokens || {};
     const measured = Object.keys(usage).length > 0;
     const price = getPrice(row.model, overrides, new Date(row.created));
     const cacheRead = usage.cache_read_input_tokens || 0, cacheWrite = usage.cache_creation_input_tokens || 0;
     const input = (usage.input_tokens || 0) + cacheRead + cacheWrite;
-    const baseline = measured && price ? calculateCost({ input_tokens: input, output_tokens: usage.output_tokens || 0, server_tool_use: usage.server_tool_use }, price) : null;
+    const baseline = measured && price && !row.estimated ? calculateCost({ input_tokens: input, output_tokens: usage.output_tokens || 0, server_tool_use: usage.server_tool_use }, price) : null;
     const add = (target: UsageTotals) => {
       target.requests++; target.cost += row.cost; target.inputTokens += input; target.cacheRead += cacheRead; target.cacheWrite += cacheWrite;
       target.outputTokens += usage.output_tokens || 0; target.thinkingTokens += usage.output_tokens_details?.thinking_tokens || 0;

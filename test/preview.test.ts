@@ -21,6 +21,10 @@ test('a project page is previewed in a sandbox, with the project file rules and 
   assert.match(style.headers.get('content-type')!, /^text\/css/); assert.equal(await style.text(), 'h1{color:red}');
   assert.match(await (await get(token, 'site/')).text(), /Folder index/);
   assert.match(await (await get(token, 'site')).text(), /Folder index/);
+  // In a tab of its own, the page is in a frame. Without one, it could send the whole tab to another address, with a project file in it.
+  const tab = await fetch(`${app.base}/preview/${token}/${session.id}/index.html?a=1&b="><script>`, { headers: { 'sec-fetch-dest': 'document' } }), shell = await tab.text();
+  assert.match(shell, /<iframe title="Preview" sandbox="allow-scripts" src="\/preview\/[^"<>]+index\.html\?a=1&amp;b=[^"<>]*"><\/iframe>$/); assert.ok(!shell.includes('Hi'));
+  assert.match(tab.headers.get('content-security-policy')!, /^default-src 'none'; frame-src 'self';/);
   // The address is the only credential, and the usual file rules apply.
   assert.equal((await get('0'.repeat(64), 'index.html')).status, 403);
   assert.equal((await get(token, '.env')).status, 403);
@@ -62,4 +66,7 @@ test('the screenshot browser is found from known places, and its size is kept wi
   assert.deepEqual(screenshotSize(), { width: 1280, height: 800 });
   assert.deepEqual(screenshotSize(5, 99999), { width: 200, height: 4000 });
   assert.equal(await findBrowser(['/definitely/not/here']), null);
+  // Everything but the app itself goes to a proxy that is not there. That the browser keeps to it is checked with a real one (npm run check:page).
+  const { onlyFrom } = await import('../src/project/screenshot.ts');
+  assert.deepEqual(onlyFrom('http://127.0.0.1:3210/preview/x/y/index.html?picture').slice(0, 2), ['--proxy-server=http://127.0.0.1:9', '--proxy-bypass-list=<-loopback>;127.0.0.1:3210']);
 });

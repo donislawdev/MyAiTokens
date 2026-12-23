@@ -8,6 +8,8 @@
 .settings-page > section { display: grid; gap: var(--s3); max-width: var(--dialog-m); }
 .settings-page > section + section { margin-top: var(--s6); }
 .settings-page > section > header { display: grid; gap: var(--s1); }
+.about { gap: var(--s4); }
+.about img { width: calc(var(--s6) * 2); height: calc(var(--s6) * 2); }
 @media (width < 55rem) {
   .settings { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
   .settings-menu { display: flex; overflow-x: auto; padding: var(--s2); border-inline-end: 0; border-bottom: var(--hair) solid var(--line); }
@@ -34,7 +36,7 @@
 .theme-picture i:last-child { width: 40%; height: var(--s2); background: var(--accent); }
 
 /* Spending */
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(calc(var(--labels) * .8), 100%), 1fr)); gap: var(--s3); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(calc(var(--labels) * .7), 100%), 1fr)); gap: var(--s3); }
 .tile { display: grid; align-content: start; gap: var(--s0); }
 .tile > strong { font-size: var(--text-xl); font-variant-numeric: tabular-nums; }
 .days { display: flex; align-items: flex-end; gap: var(--s0); height: var(--chart); border-bottom: var(--hair) solid var(--edge); }

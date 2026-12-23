@@ -15,6 +15,7 @@ The first public version.
   be changed in the middle of a conversation.
 - A total budget and limits for a day, a month, a conversation and a single message. A request that could go
   over a limit is not sent.
+- An estimate of what a message will cost before it is sent, also for the first message of a conversation.
 - When a limit stops a request, the app offers a shorter answer or a less expensive model that fits, and one
   click sends it. A task that failed can be sent again without losing anything.
 - When a model declines a request, one click asks another model. Everything that was done so far stays.
@@ -25,7 +26,8 @@ The first public version.
 - Web search, images and PDFs, reviews of changes and pull requests, and summaries of long conversations.
 - Your keys can be remembered: encrypted by Windows, in the Keychain of macOS, or in the keyring of a Linux
   desktop.
-- For Windows, an installer and a ZIP that need nothing else on the computer.
+- Ready to start, with nothing else to install: an installer and a ZIP for Windows, an app for macOS with Apple
+  silicon, and a package for Linux. The ones for Windows and macOS are signed.
 - The page opens in your browser when the app starts. This can be turned off.
 - Three themes: Dark, Light and Dusk.
 - A demo with made-up answers that needs no key: `npm run demo`.
