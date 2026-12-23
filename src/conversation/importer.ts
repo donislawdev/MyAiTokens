@@ -15,7 +15,8 @@ const cleanAttachment = (block: JsonObject): AttachmentBlock => ({
   blob: ''
 });
 
-// A tool result may hold text and attachment placeholders (an image read from the project). Nothing else is kept, and blob ids are never trusted.
+// A tool result may hold text and attachment placeholders (an image read from the project). Nothing else is kept, and blob ids are never
+// trusted.
 function cleanResult(content: unknown): string | ToolResultPart[] {
   if (isText(content)) return content;
   if (!Array.isArray(content)) return '';

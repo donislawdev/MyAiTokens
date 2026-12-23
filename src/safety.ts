@@ -32,10 +32,6 @@ export const withSafety = (system?: unknown): string =>
 // vault.kdbx.bak or vault.kdbx~) get the strongest protection: hidden from every file tool and from Git, and the model cannot
 // run any command that mentions one, not even with approval. A file change that starts referring to one always waits.
 const vaultName = /\.(kdbx?|keyx)(?:[.~#]|$)/i;
-export const isPasswordVault = (name: unknown) =>
-  String(name)
-    .split(/[\\/]+/)
-    .some(part => vaultName.test(part));
 export const mentionsPasswordVault = (text: unknown) => typeof text === 'string' && /kdbx|\.kdb(?![a-z0-9])|\.keyx(?![a-z0-9])/i.test(text);
 
 // --- The system hosts file and system folders ---
@@ -145,7 +141,7 @@ export function hiddenText(text: unknown): HiddenText | null {
     for (const [char] of line.matchAll(hiddenPattern)) {
       const kind = kindOf(char);
       counts[kind] = (counts[kind] || 0) + 1;
-      // Results of read_file start each line with its number; elsewhere the line of the result is used.
+      // Results of read_file start each line with its number. Elsewhere the line of the result is used.
       lines.add(Number(/^(\d+)\t/.exec(line)?.[1]) || index + 1);
       const code = char.codePointAt(0) ?? 0;
       if (code >= 0xe0020 && code <= 0xe007e) decoded += String.fromCodePoint(code - 0xe0000);

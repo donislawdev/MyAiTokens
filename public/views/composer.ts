@@ -224,6 +224,13 @@ async function count() {
   }
   write({}, false);
 }
+// Everything that the choices under the text depend on: they are drawn again when it is not the same any more.
+function choicesNow(): string {
+  const { settings, models, catalogue, providers } = page.app;
+  const { thinkingLevel, webAccess, autoApprove } = settings;
+  const keys = providers.map(provider => provider.configured);
+  return JSON.stringify([model(), mode(), busy(), thinkingLevel, webAccess, autoApprove, models.length, catalogue.length, keys]);
+}
 function footer(): HTMLElement {
   const last = page.lastTurn.get(openId() ?? '');
   const known = estimate.of === estimated() ? estimate.text : '';
@@ -258,50 +265,7 @@ function footer(): HTMLElement {
   );
 }
 
-export function composerView(): HTMLElement {
-  const text = h('textarea', { id: 'prompt', rows: 1, 'aria-label': t('composer.label'), maxLength: messageLimit });
-  const file = h('input', { type: 'file', multiple: true, hidden: true });
-  const editing = h('div');
-  const files = h('div', { class: 'attachments' });
-  const options = h('div', { class: 'composer-options' });
-  const act = h('div');
-  const foot = h('div');
-  const place = h(
-    'div',
-    { class: 'composer' },
-    editing,
-    files,
-    text,
-    h(
-      'div',
-      { class: 'composer-bar' },
-      button({
-        label: t('composer.attach'),
-        icon: 'attach',
-        only: 'icon',
-        kind: 'plain',
-        tip: t('composer.attachHint'),
-        onclick: () => file.click()
-      }),
-      promptMenu(),
-      options,
-      act
-    ),
-    file,
-    h('div', { class: 'composer-drop', 'aria-hidden': 'true' }, icon('attach'), t('composer.dropHere'))
-  );
-  const grow = () => {
-    text.style.height = 'auto';
-    text.style.height = `${text.scrollHeight}px`;
-  };
-  // The box is emptied here and not with the next drawing, so a letter typed right after Enter belongs to the next message.
-  const submit = () => {
-    if (!busy()) {
-      void send();
-      text.value = composer.text;
-    }
-  };
-
+function listen(text: HTMLTextAreaElement, submit: () => void) {
   text.addEventListener('input', () => {
     write({ text: text.value });
   });
@@ -329,12 +293,19 @@ export function composerView(): HTMLElement {
       toast(t('composer.tooLong', { most: messageLimit }), { kind: 'bad' });
     }
   });
-  file.addEventListener('change', () => {
-    void attach([...(file.files ?? [])]);
-    file.value = '';
-    focusPrompt();
+}
+const stopButton = () => button({ label: t('composer.stop'), icon: 'stop', tip: t('composer.stopHint'), onclick: stop });
+const sendButton = (onclick: () => void) =>
+  button({
+    label: t('composer.send'),
+    icon: 'up',
+    kind: 'main',
+    tip: t('composer.sendHint'),
+    disabled: page.sending || !composer.text.trim(),
+    onclick
   });
-  // Files can be dropped anywhere on the page. Without this, the browser would leave the page and open the file.
+// Files can be dropped anywhere on the page. Without this, the browser would leave the page and open the file.
+function acceptDrops(place: HTMLElement) {
   const carries = (event: DragEvent) => !!event.dataTransfer?.types.includes('Files');
   document.addEventListener('dragover', event => {
     if (carries(event)) {
@@ -352,6 +323,53 @@ export function composerView(): HTMLElement {
       void attach([...(event.dataTransfer?.files ?? [])]);
     }
   });
+}
+
+export function composerView(): HTMLElement {
+  const text = h('textarea', { id: 'prompt', rows: 1, 'aria-label': t('composer.label'), maxLength: messageLimit });
+  const file = h('input', { type: 'file', multiple: true, hidden: true });
+  const editing = h('div');
+  const files = h('div', { class: 'attachments' });
+  const options = h('div', { class: 'composer-options' });
+  const act = h('div');
+  const foot = h('div');
+  const add = button({
+    label: t('composer.attach'),
+    icon: 'attach',
+    only: 'icon',
+    kind: 'plain',
+    tip: t('composer.attachHint'),
+    onclick: () => file.click()
+  });
+  const place = h(
+    'div',
+    { class: 'composer' },
+    editing,
+    files,
+    text,
+    h('div', { class: 'composer-bar' }, add, promptMenu(), options, act),
+    file,
+    h('div', { class: 'composer-drop', 'aria-hidden': 'true' }, icon('attach'), t('composer.dropHere'))
+  );
+  const grow = () => {
+    text.style.height = 'auto';
+    text.style.height = `${text.scrollHeight}px`;
+  };
+  // The box is emptied here and not with the next drawing, so a letter typed right after Enter belongs to the next message.
+  const submit = () => {
+    if (!busy()) {
+      void send();
+      text.value = composer.text;
+    }
+  };
+
+  listen(text, submit);
+  file.addEventListener('change', () => {
+    void attach([...(file.files ?? [])]);
+    file.value = '';
+    focusPrompt();
+  });
+  acceptDrops(place);
   // The box has another width after the window or a side panel changed, so the text has other lines.
   new ResizeObserver(grow).observe(place);
 
@@ -361,7 +379,8 @@ export function composerView(): HTMLElement {
     if (text.value !== composer.text) {
       text.value = composer.text;
     }
-    text.placeholder = running ? t('composer.busy') : asked ? t('composer.next') : t(mode() === 'code' ? 'composer.code' : 'composer.chat');
+    const first = mode() === 'code' ? 'composer.code' : 'composer.chat';
+    text.placeholder = running ? t('composer.busy') : t(asked ? 'composer.next' : first);
     grow();
     showOne(editing, String(!!composer.editing), () =>
       composer.editing
@@ -374,34 +393,8 @@ export function composerView(): HTMLElement {
       composer.attachments.map((item, index) => ({ key: `${index} ${item.name}`, draw: () => chip(item) }))
     );
     files.hidden = !composer.attachments.length;
-    const { settings, models, catalogue, providers } = page.app;
-    showOne(
-      options,
-      JSON.stringify([
-        model(),
-        mode(),
-        busy(),
-        settings.thinkingLevel,
-        settings.webAccess,
-        settings.autoApprove,
-        models.length,
-        catalogue.length,
-        providers.map(provider => provider.configured)
-      ]),
-      () => h('div', { class: 'contents' }, choices())
-    );
-    showOne(act, `${running} ${page.sending} ${!!composer.text.trim()}`, () =>
-      running
-        ? button({ label: t('composer.stop'), icon: 'stop', tip: t('composer.stopHint'), onclick: stop })
-        : button({
-            label: t('composer.send'),
-            icon: 'up',
-            kind: 'main',
-            tip: t('composer.sendHint'),
-            disabled: page.sending || !composer.text.trim(),
-            onclick: submit
-          })
-    );
+    showOne(options, choicesNow(), () => h('div', { class: 'contents' }, choices()));
+    showOne(act, `${running} ${page.sending} ${!!composer.text.trim()}`, () => (running ? stopButton() : sendButton(submit)));
     showOne(
       foot,
       JSON.stringify([

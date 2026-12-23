@@ -7,7 +7,7 @@ export interface CatalogueEntry extends Omit<ModelInfo, 'id'> {
 export type Catalogue = Record<string, CatalogueEntry>;
 
 export const allEfforts: Effort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
-// These models decide themselves how much to think; the effort level steers it. `off`: what they accept besides that.
+// These models decide themselves how much to think. The effort level steers it. `off`: what they accept besides that.
 // The first argument is what happens when nothing is asked for.
 export const thinks = (unasked: Exclude<ThinkingLevel, 'auto'>, off: ThinkingLevel[] = [], efforts = allEfforts): ThinkingSupport => ({
   known: true,

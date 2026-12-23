@@ -4,12 +4,13 @@ import test from 'node:test';
 import { tools } from '../src/agent/tools.ts';
 import { hostOf, knownHosts, linkRisks } from '../public/logic/links.ts';
 import { follow, fromSnapshot, newLive, silence } from '../public/logic/runs.ts';
-import { knownSteps, stepText } from '../public/logic/steps.ts';
+import { stepText } from '../public/logic/steps.ts';
 import * as turns from '../public/logic/turns.ts';
 import { loosely } from './support/app.ts';
 import { fuzz, type Random } from './support/random.ts';
 
 const { changesByQuestion, conversationItems, currentPlan, discarded, isQuestion, lastQuestion, sourcesOf } = loosely(turns);
+const toolNames = [...tools.map(tool => tool.name), 'web_search', 'web_fetch'];
 const text = (value: string) => ({ type: 'text', text: value });
 const use = (id: string, name: string, input: any = {}) => ({ type: 'tool_use', id, name, input });
 const answered = (id: string, failed = false) => ({ type: 'tool_result', tool_use_id: id, content: 'x', is_error: failed });
@@ -132,9 +133,9 @@ test('sources are real web addresses, each one once', () => {
 });
 
 test('every tool of the app has a sentence, and an unknown one is shown by its name', () => {
-  const known = (names: string[]) => tools.map(tool => tool.name).filter(name => name !== 'update_plan' && !names.includes(name));
-  assert.deepEqual(known(knownSteps), []);
-  assert.deepEqual(known(knownSteps.filter(name => name !== 'edit_file')), ['edit_file']); // The check itself notices a missing one.
+  const nameless = [...toolNames, 'from_the_future'].filter(name => stepText(name, {}).key === 'step.other');
+  // The plan is not a step: it is shown under the conversation.
+  assert.deepEqual(nameless, ['update_plan', 'from_the_future']);
   assert.deepEqual(stepText('run_command', { executable: 'npm', args: ['run', 'test'] } as any), {
     icon: 'terminal',
     key: 'step.command',
@@ -167,7 +168,7 @@ const anything = (random: Random): any =>
 
 test('no content of a stored conversation breaks what is shown', async () => {
   await fuzz(random => {
-    const names = [...knownSteps, 'update_plan', 'unknown', '__proto__'];
+    const names = [...toolNames, 'unknown', '__proto__'];
     const ids = ['1', '2', '3'];
     const block = (): any =>
       random.pick<() => any>([

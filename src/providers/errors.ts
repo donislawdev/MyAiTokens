@@ -6,7 +6,7 @@ export type ErrorKind =
   | 'key' // the key is wrong, or may not do this
   | 'credit' // the account has no money, or reached a limit set at the provider
   | 'rate' // too many requests in a short time
-  | 'overloaded' // the provider has a problem; the same request can work later
+  | 'overloaded' // the provider has a problem, and the same request can work later
   | 'too-long' // the conversation does not fit into the model
   | 'reasoning' // saved reasoning no longer fits the conversation
   | 'option' // the API does not know an optional part of the request, named in `option`

@@ -98,10 +98,8 @@ function links(form: Form, provider: ProviderSummary): HTMLElement {
     configured ? button({ label: t('providers.disconnect'), kind: 'plain', small: true, onclick: () => disconnect(form, provider) }) : null
   );
 }
-function card(form: Form, provider: ProviderSummary): HTMLElement {
-  const { id, assistant, company, configured, keySource, inEnvironment, hasWorkspace, workspaceId } = provider;
-  const problem = h('div');
-  const key = h('input', {
+const keyField = ({ id, company, configured }: ProviderSummary) =>
+  h('input', {
     class: 'input',
     id: `key-${id}`,
     type: 'password',
@@ -111,16 +109,20 @@ function card(form: Form, provider: ProviderSummary): HTMLElement {
     placeholder: t(configured ? 'providers.keyReplace' : 'providers.keyPlaceholder'),
     'aria-label': t('providers.key', { company })
   });
-  const workspace = hasWorkspace
-    ? h('input', {
-        class: 'input',
-        autocomplete: 'off',
-        spellcheck: false,
-        maxLength: 200,
-        value: workspaceId,
-        'aria-label': t('providers.workspace')
-      })
-    : null;
+const workspaceField = (value: string) =>
+  h('input', {
+    class: 'input',
+    autocomplete: 'off',
+    spellcheck: false,
+    maxLength: 200,
+    value,
+    'aria-label': t('providers.workspace')
+  });
+function card(form: Form, provider: ProviderSummary): HTMLElement {
+  const { id, assistant, company, configured, keySource, inEnvironment, hasWorkspace, workspaceId } = provider;
+  const problem = h('div');
+  const key = keyField(provider);
+  const workspace = hasWorkspace ? workspaceField(workspaceId) : null;
   // With a key in the field the button connects it. Without one it only asks the provider for its models again.
   const verb = () => t(configured && !key.value ? 'providers.reconnect' : 'providers.connect');
   const connect = button({ label: verb(), kind: configured ? undefined : 'main', submit: true });

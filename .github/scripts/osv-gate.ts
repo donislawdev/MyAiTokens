@@ -42,7 +42,8 @@ function findings(report: Report): Finding[] {
     )
   );
 }
-// The same vulnerability can have another name on each side, for example the one of GitHub and a CVE. A newer version that still has it brings nothing.
+// The same vulnerability can have another name on each side, for example the one of GitHub and a CVE. A newer version that still has it
+// brings nothing.
 export function decide(report: Report, main?: Report): { stops: string[]; notes: string[] } {
   const before = main ? findings(main) : [];
   const isOld = ({ of, names }: Finding) => before.some(other => other.of === of && other.names.some(name => names.includes(name)));

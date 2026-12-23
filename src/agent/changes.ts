@@ -232,7 +232,7 @@ export class Changes {
       ...(held ? { careful: held } : {})
     };
     const action = actions.create('command', payload);
-    // In careful mode the check waits like any command; otherwise it runs at once, with the network made hard to reach.
+    // In careful mode the check waits like any command. Otherwise it runs at once, with the network made hard to reach.
     const decision = held ? await actions.decide(action) : 'auto';
     if (!decision) {
       emit('notice', { text: 'The project check was skipped.' });

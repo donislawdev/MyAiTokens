@@ -35,7 +35,7 @@ let closed = { anchor: null as HTMLElement | null, at: 0 };
 let serial = 0;
 
 function popup(anchor: HTMLButtonElement, options: PopupOptions) {
-  // The browser closes the list when the mouse is pressed on its own button; the click that follows must not open it again.
+  // The browser closes the list when the mouse is pressed on its own button. The click that follows must not open it again.
   if (closed.anchor === anchor && performance.now() - closed.at < 250) {
     closed.anchor = null;
     return;

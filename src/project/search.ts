@@ -48,7 +48,7 @@ class InvalidPattern extends Error {}
 
 // Finds a text (or, with Git, a regular expression) in the files of the project. Upper and lower case do not matter.
 export async function searchFiles(workspace: Workspace, query: unknown, options: SearchOptions = {}): Promise<SearchResult> {
-  if (typeof query !== 'string' || !query || query.length > 500) throw new Error('Search requires 1–500 characters.');
+  if (typeof query !== 'string' || !query || query.length > 500) throw new Error('Search requires 1 to 500 characters.');
   const search: Search = {
     query,
     regex: options.regex === true,
@@ -138,7 +138,8 @@ async function gitGrep(workspace: Workspace, search: Search): Promise<SearchResu
   return { ...found, matches: page, total: rows.length };
 }
 async function runGrep(root: string, { query, regex, filesOnly }: Search): Promise<{ output: string; cut: boolean } | null> {
-  // Perl patterns, because \w, \b and \d in the other kinds mean something else on every system. (*ANYCRLF) lets $ match before a Windows line end.
+  // Perl patterns, because \w, \b and \d in the other kinds mean something else on every system. (*ANYCRLF) lets $ match before a Windows
+  // line end.
   const base = ['grep', '-I', '-i', '-z', regex ? '-P' : '-F', filesOnly ? '-c' : '-n', '--no-exclude-standard'];
   const run = (mode: string) =>
     readGit([...base, mode, '-e', regex ? `(*ANYCRLF)${query}` : query, '--', '.', ...excludeSpecs], root, { maxBytes: 8e6 });

@@ -3,12 +3,12 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { calculateCost, getPrice } from '../src/costs/pricing.ts';
 import type { Store } from '../src/data/store.ts';
-import type { ContentBlock } from '../src/types.ts';
+import type { ContentBlock, Usage } from '../src/types.ts';
 
 const text = (value: string): ContentBlock[] => [{ type: 'text', text: value }];
 const daysAgo = (days, minutes = 0) => new Date(Date.now() - days * 86400000 - minutes * 60000).toISOString();
-function spend(store: Store, session, model, days, tokens, estimated = false) {
-  const id = store.recordUsage(session, model, tokens, calculateCost(tokens, getPrice(model)!), estimated);
+function spend(store: Store, session, model, days, { estimated = false, ...tokens }: Usage & { estimated?: boolean }) {
+  const id = store.recordUsage(session, model, tokens, calculateCost(tokens, getPrice(model)!), { estimated });
   store.db.prepare('UPDATE usage SET created=? WHERE id=?').run(daysAgo(days), id);
 }
 
@@ -94,23 +94,7 @@ export async function addSamples(store: Store, project: string, files: Record<st
     ),
     at(5)
   );
-
-  for (const [index, days] of [0, 0, 1, 1, 2, 3, 5, 6, 8, 11, 12, 15, 19, 21, 26].entries()) {
-    const target = [code, plan, regex][index % 3];
-    spend(
-      store,
-      target.id,
-      ['claude-opus-5-6', 'openai:gpt-6.2-sol', 'gemini:gemini-helium'][index % 3],
-      days,
-      {
-        input_tokens: 9000 + index * 1700,
-        cache_creation_input_tokens: 12000,
-        cache_read_input_tokens: 90000 + index * 4000,
-        output_tokens: 14000 + index * 2100
-      },
-      index === 7
-    );
-  }
+  addSpending(store, [code.id, plan.id, regex.id]);
   store.saveSettings({
     ...store.settings(),
     budget: 40,
@@ -118,4 +102,15 @@ export async function addSamples(store: Store, project: string, files: Record<st
     monthlyLimit: 25,
     templates: [{ name: 'Changelog entry', text: 'Write a changelog entry for this change.' }]
   });
+}
+function addSpending(store: Store, sessions: string[]) {
+  for (const [index, days] of [0, 0, 1, 1, 2, 3, 5, 6, 8, 11, 12, 15, 19, 21, 26].entries()) {
+    spend(store, sessions[index % 3], ['claude-opus-5-6', 'openai:gpt-6.2-sol', 'gemini:gemini-helium'][index % 3], days, {
+      input_tokens: 9000 + index * 1700,
+      cache_creation_input_tokens: 12000,
+      cache_read_input_tokens: 90000 + index * 4000,
+      output_tokens: 14000 + index * 2100,
+      estimated: index === 7
+    });
+  }
 }

@@ -31,11 +31,12 @@ export const defaults: Settings = {
   // Prompt caching: off | 5m | 1h cache lifetime.
   cacheMode: '5m',
   // Summarize older messages once the last request used more than compactAt input tokens (0 = never automatically). Below the size from
-  // which long requests cost more (200,000 for several models), and small enough that a message after a break, when nothing is cached, stays cheap.
+  // which long requests cost more (200,000 for several models), and small enough that a message after a break, when nothing is cached,
+  // stays cheap.
   // compactKeep recent turns always stay verbatim.
   compactAt: 150000,
   compactKeep: 2,
-  // Model used for summaries; empty means the conversation's model.
+  // Model used for summaries. Empty means the conversation's model.
   summaryModel: '',
   // Seconds an approved command may run before it is stopped. Building or testing a large project takes minutes.
   commandTimeout: 600,
@@ -51,7 +52,7 @@ export const defaults: Settings = {
   projectNotes: {},
   // A command run automatically when the model ends a turn with file changes, per project: { [folder]: { executable, args } }.
   checkCommands: {},
-  // Model for explore (a read-only helper that searches the code); empty means the cheapest Haiku model available.
+  // Model for explore (a read-only helper that searches the code). Empty means the cheapest Haiku model available.
   exploreModel: '',
   // Shorten large tool results inside a long turn once a request is above this many input tokens (0 = never). Work on a large project needs
   // many files in view at once, and above 100,000 the first of the known models becomes more expensive.

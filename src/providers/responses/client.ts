@@ -9,7 +9,7 @@ import type { Dialect } from './dialect.ts';
 import { countBody, responsesBody } from './request.ts';
 import { addCited, citations, readArguments } from '../answer-parts.ts';
 
-// Here the cached and the newly saved tokens are part of the input; in the app's words they are not.
+// Here the cached and the newly saved tokens are part of the input. In the app's words they are not.
 function readUsage(raw: JsonObject, searches: number): Usage {
   const input = asObject(raw.input_tokens_details);
   const read = asCount(input.cached_tokens);
@@ -136,7 +136,7 @@ class Answer {
     this.paragraph = paragraph;
     this.handlers.thinking?.(next ? `\n\n${delta}` : delta);
   }
-  // The last event repeats the whole answer. Its parts count as they are there; the ones from before are for an API that leaves them out.
+  // The last event repeats the whole answer. Its parts count as they are there. The ones from before are for an API that leaves them out.
   private finish(response: JsonObject) {
     const output = asObjects(response.output);
     this.end = response;

@@ -85,7 +85,7 @@ function bracesEnd(lines: string[], start: number, ruby: boolean): number {
         opened = true;
       } else if (char === '}') depth--;
     }
-    // A declaration without a body (const x = () => y;, a type alias) ends at its semicolon.
+    // A declaration without a body (`const x = () => y;`, a type alias) ends at its semicolon.
     if (opened ? depth <= 0 : code.trimEnd().endsWith(';')) return index + 1;
     if (ruby && index >= start && /^\s*end\b/.test(lines[index]) && indentOf(lines[index]) <= own) return index + 1;
   }

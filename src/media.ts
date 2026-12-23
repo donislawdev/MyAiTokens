@@ -46,7 +46,7 @@ export function pdfPages(bytes: Uint8Array): number {
 
 export const cutOffMessage = (name: string) => `${name} is damaged: its end is missing. Download or export the file again.`;
 
-// Why a model cannot be shown a file of this type; empty when it can.
+// Why a model cannot be shown a file of this type, empty when it can.
 export function mediaProblem(model: Pick<ModelInfo, 'images' | 'imageTypes' | 'pdf'>, type: string): string {
   const pdf = type === 'application/pdf';
   if (model[pdf ? 'pdf' : 'images'] === false) return `The selected model does not accept ${pdf ? 'PDF files' : 'images'}.`;

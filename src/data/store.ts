@@ -134,7 +134,7 @@ export class Store {
     this.db.prepare('INSERT INTO settings VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data').run(JSON.stringify(data));
     return data;
   }
-  // A conversation may use its own model; an empty value follows the global default.
+  // A conversation may use its own model. An empty value follows the global default.
   settingsFor(session?: Pick<Session, 'model'> | null): Settings {
     const settings = this.settings();
     return session?.model ? { ...settings, model: session.model } : settings;
@@ -201,7 +201,7 @@ export class Store {
         .map(row => ({ id: row.id, title: row.title || '(deleted conversation)', count: row.count, bytes: row.bytes }))
     };
   }
-  // The text of the messages stays; later requests see a note that the file is gone.
+  // The text of the messages stays. Later requests see a note that the file is gone.
   deleteAttachments(sessionId: string) {
     const info = this.one<{ count: number; bytes: number }>(
       'SELECT COUNT(*) AS count, COALESCE(SUM(LENGTH(data)),0) AS bytes FROM blobs WHERE session_id=?',
@@ -242,7 +242,8 @@ export class Store {
   setContent(id: string, content: ContentBlock[]) {
     this.db.prepare('UPDATE messages SET content=? WHERE id=?').run(JSON.stringify(content), id);
   }
-  // Reasoning of these messages was refused by the API once. Their ctx keeps the model but no longer matches any request, so it is left out from now on.
+  // Reasoning of these messages was refused by the API once. Their ctx keeps the model but no longer matches any request, so it is left out
+  // from now on.
   markReasoningStale(ids: string[]) {
     const update = this.db.prepare("UPDATE messages SET ctx=substr(ctx,1,instr(ctx,'|'))||'stale' WHERE id=?");
     for (const id of ids) update.run(id);
@@ -365,7 +366,7 @@ export class Store {
     }
     return null;
   }
-  recordUsage(sessionId: string, model: string, tokens: Usage, cost: number, estimated = false, note = ''): string {
+  recordUsage(sessionId: string, model: string, tokens: Usage, cost: number, { estimated = false, note = '' } = {}): string {
     const id = randomUUID();
     this.db
       .prepare('INSERT INTO usage(id,session_id,model,tokens,cost,estimated,created,note) VALUES(?,?,?,?,?,?,?,?)')

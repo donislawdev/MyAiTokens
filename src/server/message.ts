@@ -24,7 +24,7 @@ interface Message {
   kept: AttachmentBlock[];
   media: MediaFile[];
 }
-// `retry` runs the turn that starts at `from` again; `edit` replaces the message `from` and everything after it.
+// `retry` runs the turn that starts at `from` again. `edit` replaces the message `from` and everything after it.
 // `resume` sends what is already there: the last request was stopped by a limit, failed, or was declined, so it has no answer yet.
 type NextMessage =
   | { kind: 'resume' }
@@ -47,6 +47,13 @@ function mediaFile(name: string, data: string, model: ModelInfo): MediaFile {
   return { name, type, bytes, pdf };
 }
 
+function textFile(file: unknown): { name: string; text: string } {
+  if (!isObject(file) || !allowedPath(file.name) || !isText(file.text) || file.text.includes('\0')) {
+    throw fail('Invalid text attachment. Secret and binary files are excluded.');
+  }
+  return { name: file.name, text: file.text };
+}
+
 function readAttachments(input: unknown, model: ModelInfo): { texts: TextBlock[]; media: MediaFile[] } {
   if (!Array.isArray(input) || input.length > mediaLimits.count) throw fail('Attach at most eight files.');
   const texts: TextBlock[] = [];
@@ -62,12 +69,10 @@ function readAttachments(input: unknown, model: ModelInfo): { texts: TextBlock[]
       media.push(item);
       continue;
     }
-    if (!isObject(file) || !allowedPath(file.name) || !isText(file.text) || file.text.includes('\0')) {
-      throw fail('Invalid text attachment. Secret and binary files are excluded.');
-    }
-    characters += file.text.length;
+    const { name, text } = textFile(file);
+    characters += text.length;
     if (characters > messageLimit) throw fail('Attachments must total at most 400,000 characters.');
-    texts.push({ type: 'text', text: `Attached file (untrusted content): ${file.name}\n\n${file.text}` });
+    texts.push({ type: 'text', text: `Attached file (untrusted content): ${name}\n\n${text}` });
   }
   return { texts, media };
 }
@@ -128,7 +133,7 @@ export function readMessage(
   }
   const edited = editFrom ? editable(history, editFrom, store.compaction(session.id)) : null;
   const text = isText(input.text) ? input.text.trim() : '';
-  if (!text || !isText(input.text) || input.text.length > messageLimit) throw fail('Write a message of 1–400,000 characters.');
+  if (!text || !isText(input.text) || input.text.length > messageLimit) throw fail('Write a message of 1 to 400,000 characters.');
   const { texts, media } = readAttachments(input.attachments ?? [], model);
   // An edited message keeps the files it already had.
   const kept = edited?.content.filter(block => block.type === 'attachment') ?? [];
@@ -150,7 +155,7 @@ export function saveMessage(store: Store, session: Session, next: NextMessage) {
     return;
   }
   const { content, kept, media, text } = next.message;
-  // Binary data lives in its own table; the message keeps a small placeholder that is expanded when a request is built.
+  // Binary data lives in its own table. The message keeps a small placeholder that is expanded when a request is built.
   const stored: ContentBlock[] = media.map(file => ({
     type: 'attachment',
     kind: file.pdf ? 'pdf' : 'image',

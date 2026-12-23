@@ -56,7 +56,7 @@ export interface DocumentBlock {
   source: MediaSource;
   title?: string;
 }
-// Stored instead of the file itself; `blob` is the id of the bytes in the database, or empty when they are gone.
+// Stored instead of the file itself. `blob` is the id of the bytes in the database, or empty when they are gone.
 export interface AttachmentBlock {
   type: 'attachment';
   kind: 'image' | 'pdf';
@@ -131,7 +131,7 @@ export interface ClientTool {
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 export type ThinkingLevel = 'auto' | Effort | 'off' | 'minimal' | 'between_tools';
 
-// What a request used. Input that was read from the cache or written to it is not part of `input_tokens`; reasoning is part of `output_tokens`.
+// What a request used. Input that was read from the cache or written to it is not part of `input_tokens`. Reasoning is part of `output_tokens`.
 export interface Usage {
   input_tokens?: number;
   output_tokens?: number;
@@ -141,7 +141,8 @@ export interface Usage {
   server_tool_use?: { web_search_requests?: number; web_fetch_requests?: number };
   output_tokens_details?: { thinking_tokens?: number };
 }
-// Why an answer ended. 'context_full': the conversation filled the model's window. 'invalid': the answer broke the promised form and must not be used.
+// Why an answer ended. 'context_full': the conversation filled the model's window. 'invalid': the answer broke the promised form and must
+// not be used.
 export type StopReason = 'end_turn' | 'tool_use' | 'max_tokens' | 'pause_turn' | 'refusal' | 'context_full' | 'invalid';
 // Why a model turned a request down, in the provider's own words. `rephrase`: another model would do the same, only other words help.
 export interface Refusal {
@@ -425,7 +426,8 @@ export interface Estimate {
   round: number;
   approximate?: boolean;
 }
-// What would let a request through that a limit stopped, and the most it could then cost. Without a model or a length, it is the same request in a new turn.
+// What would let a request through that a limit stopped, and the most it could then cost. Without a model or a length, it is the same
+// request in a new turn.
 export interface WayOut {
   model?: string;
   maxTokens?: number;

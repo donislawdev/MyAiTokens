@@ -54,7 +54,7 @@ export class FileReader {
     this.seen.set(key, hash);
     return text;
   }
-  // Several files in one step. Each one follows the rules of read_file; the whole result stays bounded.
+  // Several files in one step. Each one follows the rules of read_file. The whole result stays bounded.
   async readFiles(input: ToolInput): Promise<string> {
     if (!Array.isArray(input.paths) || !input.paths.length || input.paths.length > 10) throw new Error('Give between 1 and 10 paths.');
     const parts: string[] = [];

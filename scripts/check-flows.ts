@@ -1,4 +1,5 @@
-// Uses the app the way a person does, in the Microsoft Edge or Google Chrome that is already installed, with the simulated providers of the demo.
+// Uses the app the way a person does, in the Microsoft Edge or Google Chrome that is already installed, with the simulated providers of the
+// demo.
 //   npm run check:page
 import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';

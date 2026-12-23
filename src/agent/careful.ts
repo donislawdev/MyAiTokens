@@ -21,7 +21,7 @@ function resultLabel(call: ToolUseBlock): string {
 }
 
 // Looks at a tool result for hidden characters and for wording aimed at an AI. Returns the app's warnings for the model, and
-// why careful mode should start; tells the user what was found.
+// why careful mode should start, and tells the user what was found.
 function screenResult(text: string, call: ToolUseBlock, emit: Emit) {
   const where = resultLabel(call);
   const notes: string[] = [];
@@ -83,7 +83,7 @@ function userRequest(history: ApiMessage[]): string {
 // 'all': after a result with hidden characters or wording aimed at an AI, every command, file change, note, and project check
 //   waits for the user, for as long as that result is still sent to the model.
 // 'commands': after web search results (the provider fetches the pages, so they cannot be checked here), commands, notes, and
-//   project checks wait for the rest of this turn; file changes follow the approval mode as usual (files that decide what
+//   project checks wait for the rest of this turn. File changes follow the approval mode as usual (files that decide what
 //   commands run are always reviewed anyway). The setting webCareful chooses this level, 'all', or nothing.
 type CarefulLevel = 'all' | 'commands';
 export class CarefulMode {

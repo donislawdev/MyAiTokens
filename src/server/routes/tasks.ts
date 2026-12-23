@@ -67,7 +67,7 @@ async function sendMessage(state: AppState, { params: [id], body, send, response
 }
 
 // One stream carries the events of every running conversation. A browser that reconnects sends the number of the last event
-// it saw (the standard Last-Event-ID header) and receives what it missed; if that is no longer possible it is told to reload.
+// it saw (the standard Last-Event-ID header) and receives what it missed. If that is no longer possible it is told to reload.
 function followTasks(state: AppState, streams: Set<Call['response']>, { request, response, url }: Call) {
   const { runs } = state;
   const last = String(request.headers['last-event-id'] ?? url.searchParams.get('after') ?? '');
@@ -97,7 +97,7 @@ export const taskRoutes = (state: AppState, streams: Set<Call['response']>): Rou
     state.approvals.answer(id, await body());
     return { ok: true };
   }),
-  // The person can look at a background process and stop it at any time; no run needs to be active.
+  // The person can look at a background process and stop it at any time. No run needs to be active.
   route('GET', '/api/processes/:id', ({ params: [id] }) => processFor(state, id)),
   route('POST', '/api/processes/:id/stop', ({ params: [id] }) => {
     state.processes.stop(processFor(state, id).id);

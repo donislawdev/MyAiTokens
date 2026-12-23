@@ -90,7 +90,7 @@ async function forgetCommand({ store }: AppState, { body }: Call) {
 
 async function correctCost({ store, runs }: AppState, { params: [id], body }: Call) {
   const { cost } = await body();
-  // A request that is still running settles itself; only finished ones can be corrected by hand.
+  // A request that is still running settles itself. Only finished ones can be corrected by hand.
   if (runs.isReserved(id)) throw fail('This request is still running.', 409);
   if (typeof cost !== 'number' || !Number.isFinite(cost) || cost < 0 || cost > 10000) throw fail('Enter a valid verified cost in USD.');
   store.reconcileUsage(id, cost);

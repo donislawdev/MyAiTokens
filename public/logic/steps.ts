@@ -53,4 +53,3 @@ export function stepText(tool: string, input: ToolInput): StepText {
   const [icon, key, what = ''] = Object.hasOwn(steps, tool) ? steps[tool](input) : (['settings', 'step.other', tool] as const);
   return { icon, key, what: short(what) || short(tool.replaceAll('_', ' ')) };
 }
-export const knownSteps = Object.keys(steps);

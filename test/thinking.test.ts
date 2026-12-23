@@ -85,7 +85,7 @@ test('thinking effort can change while the signed conversation prefix stays unch
   assert.deepEqual(bodies[0].system, bodies[1].system);
   assert.equal(bodies[1].thinking, 'low');
   assert.equal(bodies[1].messages[1].content[0].signature, 'signed-answer');
-  // The safety rules come first in every request; the saved instructions follow them.
+  // The safety rules come first in every request. The saved instructions follow them.
   assert.equal(bodies[2].system, withSafety('Different instructions for new conversations.'));
   const exported = await (await app.request(`/api/sessions/${first.id}/export`)).json();
   assert.equal(withSafety(exported.context.system), bodies[0].system);

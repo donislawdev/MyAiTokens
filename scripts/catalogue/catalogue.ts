@@ -111,26 +111,25 @@ function buttons(): HTMLElement {
     sample('too long', button({ label: long, icon: 'file' }), linkButton({ label: long, href: 'https://example.com/' }))
   );
 }
+function sampleTabs(): HTMLElement {
+  const box = h('div');
+  const draw = (now: string) =>
+    box.replaceChildren(
+      tabs(
+        'Tabs',
+        [
+          { value: 'one', label: 'Overview' },
+          { value: 'two', label: 'Activity', count: 3 },
+          { value: 'three', label: 'Files' }
+        ],
+        now,
+        draw
+      )
+    );
+  draw('one');
+  return box;
+}
 function bits(): HTMLElement[] {
-  const tabsFor = (value: string, extra = {}): HTMLElement => {
-    const box = h('div');
-    const draw = (now: string) =>
-      box.replaceChildren(
-        tabs(
-          'Tabs',
-          [
-            { value: 'one', label: 'Overview' },
-            { value: 'two', label: 'Activity', count: 3 },
-            { value: 'three', label: 'Files' }
-          ],
-          now,
-          draw,
-          extra
-        )
-      );
-    draw(value);
-    return box;
-  };
   return [
     group(
       'Label',
@@ -194,7 +193,7 @@ function bits(): HTMLElement[] {
         fold('catalogue-3', [h('span', { class: 'cut' }, long)], () => h('p', null, long))
       )
     ),
-    group('Tabs', sample('usual', tabsFor('one'))),
+    group('Tabs', sample('usual', sampleTabs())),
     group(
       'Table',
       sample(

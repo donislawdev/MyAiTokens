@@ -92,7 +92,7 @@ test('reasoning that the API still refuses is left out in two steps, finished tu
   assert.match(notices[0], /Earlier reasoning could not be reused/);
   assert.match(notices[1], /reasoning of this step could not be reused either/);
   assert.equal(app.store.messages(session.id).at(-1).content.at(-1).text, 'Done.');
-  // The stored messages keep their reasoning; only the requests left it out.
+  // The stored messages keep their reasoning. Only the requests left it out.
   assert.equal(app.store.messages(session.id)[1].content[0].type, 'thinking');
 });
 
@@ -195,7 +195,7 @@ test('Ask-first web mode: reasoning written after access was granted is left out
   const events = await turn(app, session, { text: 'Thanks, and another question' });
   assert.ok(!events.some(event => event.type === 'error' || event.type === 'notice'));
   assert.equal(app.bodies.length - before, 1);
-  // The reasoning that is still valid (written with the same tool list) stays; the other is gone.
+  // The reasoning that is still valid (written with the same tool list) stays. The other is gone.
   const sent = app.bodies.at(-1).messages;
   assert.equal(sent.filter(message => message.content.some(block => block.type === 'thinking')).length, 1);
   // Nothing needs repairing the next time either.
@@ -249,7 +249,7 @@ test('reasoning written before a compaction is left out of requests, reasoning w
       ['text']
     );
     assert.equal(history[3].content[0].signature, 'new-3');
-    // The stored message keeps its reasoning; only the request leaves it out.
+    // The stored message keeps its reasoning. Only the request leaves it out.
     assert.equal(store.messages(session.id).find(message => message.id === stale.id).content[0].signature, 'old-2');
   }));
 

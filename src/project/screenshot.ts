@@ -107,7 +107,7 @@ export async function takeScreenshot({
       { timeout: 45000, maxBytes: 20000, signal }
     );
     signal?.throwIfAborted();
-    // The browser may linger after it has written the file; what counts is the picture.
+    // The browser may linger after it has written the file. What counts is the picture.
     const bytes = await fs.readFile(file).catch(() => null);
     if (!bytes?.length) {
       throw new Error(

@@ -80,7 +80,7 @@ function thinkingFields({
   };
 }
 
-// The oldest tool results give way to a short placeholder; the newest four stay. Each time costs one new cache write, so it only
+// The oldest tool results give way to a short placeholder. The newest four stay. Each time costs one new cache write, so it only
 // happens when it clears at least a quarter of the threshold.
 const trimming = ({ from, keep }: NonNullable<ModelRequest['trimToolResults']>) => ({
   edits: [
@@ -96,8 +96,8 @@ const trimming = ({ from, keep }: NonNullable<ModelRequest['trimToolResults']>) 
 
 // The API puts tools, system, and messages one after another and can reuse any beginning that ended at a marked block before.
 // Three markers of the four allowed:
-//  1. the system text, which also covers the tools in front of it;
-//  2. the last block of the last message: what the next request will start with;
+//  1. the system text, which also covers the tools in front of it,
+//  2. the last block of the last message: what the next request will start with,
 //  3. the last block three messages earlier. Every step adds two messages, so this is where the previous request ended.
 // Reasoning cannot carry a marker, and the API refuses one on an empty text.
 const markable = (block: ContentBlock) =>
@@ -127,9 +127,9 @@ function markForCache(body: MessageBody, mode: CacheMode = 'off'): MessageBody {
 }
 
 // A conversation can hold blocks that this API refuses:
-// - reasoning without a signature, which older versions of this app saved;
+// - reasoning without a signature, which older versions of this app saved,
 // - a web search without a result, because the turn was stopped while it ran. Only in the last message it is what the API asked for: a
-//   search it paused and goes on with;
+//   search it paused and goes on with,
 // - web results without the API's own mark, which come from another provider.
 // Leaving them out depends on nothing but the block and its place, so a later request begins with the same text as an earlier one.
 function acceptable(messages: ApiMessage[]): ApiMessage[] {

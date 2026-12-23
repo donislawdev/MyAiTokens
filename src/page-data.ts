@@ -63,14 +63,14 @@ export interface AppSummary extends Money {
   previewToken: string;
   settings: Settings;
   sessions: SessionSummary[];
-  // `models` can be used now; `catalogue` also describes the ones that need a key first.
+  // `models` can be used now. `catalogue` also describes the ones that need a key first.
   configured: boolean;
   providers: ProviderSummary[];
   savedKeys: SavedKeysSummary;
   models: ModelInfo[];
   catalogue: ModelInfo[];
   prices: Record<string, Price>;
-  // Empty means "choose automatically"; this is what that comes to for each provider that has a key.
+  // Empty means "choose automatically". This is what that comes to for each provider that has a key.
   smallModels: Record<string, string>;
   activeSessions: ActiveRun[];
   safetyPrompt: string;

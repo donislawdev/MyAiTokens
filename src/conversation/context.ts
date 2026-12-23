@@ -94,7 +94,7 @@ export function planCompaction(
   const boundary = starts[starts.length - keep];
   const candidates = starts.filter(index => index > from && index <= boundary);
   if (!candidates.length) return null;
-  // Summarize as many whole turns as fit in one request; a later compaction handles the rest.
+  // Summarize as many whole turns as fit in one request. A later compaction handles the rest.
   let to = candidates[0];
   let size = 0;
   let cursor = from;
@@ -126,7 +126,7 @@ export function buildHistory(store: HistoryStore, sessionId: string, bound = tru
   if (compaction && from >= 0) {
     // A thinking signature is bound to everything that preceded its block when it was created. Answers written before the
     // compaction were signed against messages that are now replaced by the summary, so the API would reject their reasoning
-    // ("Invalid signature in thinking block"). It is left out of the request; the stored message keeps it.
+    // ("Invalid signature in thinking block"). It is left out of the request. The stored message keeps it.
     // Answers written after the compaction were signed against the compacted prefix and keep theirs.
     visible = messages
       .slice(from)
@@ -168,7 +168,7 @@ function extentOf(content: ToolResultBlock['content']): { media: number; size: n
 }
 // Every step of a Code turn resends everything the earlier steps read. Once a turn is finished, its large tool results (file contents,
 // search results, images) are replaced by a one-line note saying what they were, so later turns do not pay for them again.
-// The model can read the file again if it needs it. Only the request changes; stored messages stay as they are.
+// The model can read the file again if it needs it. Only the request changes. Stored messages stay as they are.
 // The rule depends only on which turns are finished, so it is the same for every step of a turn and the prompt cache stays valid.
 export function pruneOldResults(history: HistoryMessage[], { minChars = 1500 } = {}): number {
   const starts = turnStarts(history);

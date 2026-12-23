@@ -16,7 +16,7 @@ test('usage survives conversation deletion and estimated records can be reconcil
   beforeCleanup(root, () => store.close());
   const session = store.createSession('chat');
   store.addMessage(session.id, 'user', [{ type: 'text', text: 'hello' }]);
-  store.recordUsage(session.id, 'test', {}, 0.5, true);
+  store.recordUsage(session.id, 'test', {}, 0.5, { estimated: true });
   const [usage] = store.ledger();
   store.deleteSession(session.id);
   assert.equal(store.spent(), 0.5);

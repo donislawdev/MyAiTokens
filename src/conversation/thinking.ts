@@ -17,7 +17,7 @@ import type {
 } from '../types.ts';
 
 // The settings one conversation runs with. The thinking level is shared by all conversations, so a conversation
-// falls back to Auto when its model lacks the level (the browser shows Auto too); it never blocks a message.
+// falls back to Auto when its model lacks the level (the browser shows Auto too). It never blocks a message.
 export function sessionSettings(
   store: Pick<Store, 'settingsFor'>,
   session: Pick<Session, 'model'>,
@@ -105,7 +105,7 @@ export function dropAllThinking(messages: ApiMessage[]): boolean {
 
 // What a signature depends on, as far as this app can tell: the model and the tool list the request was sent with.
 // Every assistant message is stored with it, so reasoning that no longer fits is left out before a request is sent.
-// The two web tools at the end are how it has always been stored; a different text would throw away the reasoning of every saved conversation.
+// The two web tools at the end are how it has always been stored. A different text would throw away the reasoning of every saved conversation.
 export const writtenBy = ({ ctx = '' }: Pick<HistoryMessage, 'ctx'>) => ctx.split('|')[0];
 export const reasoningContext = (model: string, tools: Pick<ClientTool, 'name'>[], web = false) =>
   `${model}|${[...tools.map(tool => tool.name), ...(web ? ['web_search', 'web_fetch'] : [])].join(',')}`;
@@ -119,7 +119,7 @@ export const isDeclined = ({ ctx = '' }: Pick<HistoryMessage, 'ctx'>) => ctx.end
 const isStale = (ctx: string) => ctx === 'stale' || ctx.endsWith('|stale');
 
 // Leaves out the reasoning that does not fit the next request, by what it depends on at this provider (or because the API refused it).
-// Messages without a record (older versions, some imports) are kept; the retry in the agent still covers them.
+// Messages without a record (older versions, some imports) are kept. The retry in the agent still covers them.
 export function dropMismatchedThinking(messages: HistoryMessage[], context: string, scope: ReasoningScope): boolean {
   const fits = (ctx: string) =>
     !isStale(ctx) && (scope === 'provider' || (scope === 'model' ? writtenBy({ ctx }) === writtenBy({ ctx: context }) : ctx === context));
@@ -133,7 +133,7 @@ export function dropMismatchedThinking(messages: HistoryMessage[], context: stri
   return removed;
 }
 
-// Copies of the messages, without empty ones, which no API accepts. The id and context stay on the copy for the agent's bookkeeping; they
+// Copies of the messages, without empty ones, which no API accepts. The id and context stay on the copy for the agent's bookkeeping. They
 // are removed before a request is sent.
 export const replayMessages = (messages: HistoryMessage[]): HistoryMessage[] =>
   messages.flatMap(({ role, content, id, ctx }) =>

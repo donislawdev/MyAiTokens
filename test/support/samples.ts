@@ -1,5 +1,5 @@
 // What each provider's API sends, for the tests that every provider has to pass (providers.test.ts). Written after the provider's
-// own documentation; a new provider adds its samples here and nothing else.
+// own documentation. A new provider adds its samples here and nothing else.
 import type { ErrorKind } from '../../src/providers/errors.ts';
 import type { ContentBlock, MessageResult, Usage } from '../../src/types.ts';
 
@@ -155,11 +155,11 @@ const item = (output_index: number, whole: object, ...deltas: object[]) => [
 ];
 const textDelta = (delta: string) => ({ type: 'response.output_text.delta', content_index: 0, delta });
 const argumentsDelta = (delta: string) => ({ type: 'response.function_call_arguments.delta', delta });
-const failure = (status: number, code: string | null, message: string, kind: ErrorKind, more = {}, option?: string) => ({
+const failure = (status: number, code: string | null, message: string, kind: ErrorKind, more = {}) => ({
   status,
   payload: { error: { message, type: 'invalid_request_error', code, param: null, ...more } },
   kind,
-  option
+  option: undefined as string | undefined
 });
 
 function responses(provider: string, { reasoning, reasoningDelta, opaque, usage: used, counted, cost, refusal, errors }: Variant): Samples {
@@ -266,14 +266,12 @@ const openai = responses('openai', {
     failure(429, 'slow_down', 'Slow down.', 'rate', { type: 'rate_limit_error' }),
     failure(503, 'server_is_overloaded', 'The model is temporarily overloaded.', 'overloaded', { type: 'service_unavailable_error' }),
     failure(400, 'context_length_exceeded', 'Your input exceeds the context window of this model.', 'too-long'),
-    failure(
-      400,
-      null,
-      'Your organization must be verified to generate reasoning summaries.',
-      'option',
-      { param: 'reasoning.summary' },
-      'showReasoning'
-    ),
+    {
+      ...failure(400, null, 'Your organization must be verified to generate reasoning summaries.', 'option', {
+        param: 'reasoning.summary'
+      }),
+      option: 'showReasoning'
+    },
     failure(404, 'model_not_found', 'The model does not exist.', 'request')
   ]
 });

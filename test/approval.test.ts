@@ -11,7 +11,7 @@ import { fuzz, type Random } from './support/random.ts';
 import { read, toolResults } from './support/helpers.ts';
 
 const { autoApproves, commandReviewReason, sensitiveFile, validateCommand } = loosely(approvalModule);
-const { hostsFile, isPasswordVault, isPrivateFile, looksSecret, mentionsHostsFile, SAFETY_PROMPT, secretPathArg, systemFolderReason } =
+const { hostsFile, isPrivateFile, looksSecret, mentionsHostsFile, SAFETY_PROMPT, secretPathArg, systemFolderReason } =
   loosely(safetyModule);
 
 // Made up, and put together here, so that a scanner for leaked keys never takes this file for a real one.
@@ -162,7 +162,6 @@ test('password databases (.kdbx) are hidden from every tool, never committed, an
     'Passwords.kdbx~',
     '.Passwords.kdbx.lock'
   ]) {
-    assert.equal(isPasswordVault(name), true, name);
     assert.equal(allowedPath(name), false, name);
     assert.equal(isPrivateFile(name), true, name);
   }
@@ -248,7 +247,7 @@ test('the system hosts file cannot be reached: commands are refused, projects ca
     await assert.rejects(rootPath(folder), /system|hosts/);
   }
   assert.equal(systemFolderReason(await fixture(t)), null);
-  // Changes: a file named hosts in the project is always reviewed; code that starts naming the system file too.
+  // Changes: a file named hosts in the project is always reviewed. Code that starts naming the system file too.
   assert.equal(autoApproves('all', { kind: 'file', payload: { path: 'ansible/hosts', before: 'a', after: 'b' } }), false);
   assert.equal(
     autoApproves('all', { kind: 'file', payload: { path: 'src/net.js', before: '', after: "fs.appendFileSync('/etc/hosts', line);" } }),

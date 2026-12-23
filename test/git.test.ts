@@ -16,7 +16,8 @@ import { fuzz } from './support/random.ts';
 const { capture } = loosely(commandsModule);
 const { gitCommit, gitDiff, gitStatus, parseStatus } = loosely(gitModule);
 
-// Starting Git takes a fifth of a second on some computers, so the settings are written directly, and questions that change nothing are asked at the same time.
+// Starting Git takes a fifth of a second on some computers, so the settings are written directly, and questions that change nothing are
+// asked at the same time.
 async function gitRepo(root) {
   assert.equal((await capture('git', ['init', '--quiet'], root)).code, 0);
   await fs.appendFile(path.join(root, '.git/config'), '[user]\n\tname = Test\n\temail = test@example.com\n[commit]\n\tgpgsign = false\n');

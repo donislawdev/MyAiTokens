@@ -25,7 +25,13 @@ interface Limit {
   help: string;
 }
 // Every limit that is set, and what is left of it. The names in quotes are the ones in Settings.
-function limitsOf(store: Spending, settings: Limits, turnCost: number, now: Date, sessionId: string): Limit[] {
+// Whose request it is and when: what its turn has cost so far, the conversation, and the time that a day and a month are counted from.
+interface Asking {
+  turnCost?: number;
+  sessionId?: string;
+  now?: Date;
+}
+function limitsOf(store: Spending, settings: Limits, { turnCost = 0, sessionId = '', now = new Date() }: Asking): Limit[] {
   const cheaper = 'choose a less expensive model, or lower "Length of an answer"';
   const total = {
     left: settings.budget - settings.externalSpend - store.spent(),
@@ -57,21 +63,14 @@ function limitsOf(store: Spending, settings: Limits, turnCost: number, now: Date
   return [total, turn, conversation, day, month].filter(limit => !!limit);
 }
 // Returns an explanation when a request must not start, or null when it may proceed.
-export function guardMessage(
-  store: Spending,
-  settings: Limits,
-  reserve: number,
-  turnCost = 0,
-  now = new Date(),
-  sessionId = ''
-): string | null {
-  const reached = limitsOf(store, settings, turnCost, now, sessionId).find(({ left }) => reserve > left);
+export function guardMessage(store: Spending, settings: Limits, reserve: number, asking: Asking = {}): string | null {
+  const reached = limitsOf(store, settings, asking).find(({ left }) => reserve > left);
   if (!reached) return null;
   return `Not sent: this request could cost up to ${rounded(reserve, Math.ceil)}, and only ${rounded(Math.max(0, reached.left), Math.floor)} is left of ${reached.of}. ${reached.help}`;
 }
 // The most that the first request of a new turn may cost.
-export const roomForTurn = (store: Spending, settings: Limits, now = new Date(), sessionId = '') =>
-  Math.max(0, Math.min(...limitsOf(store, settings, 0, now, sessionId).map(({ left }) => left)));
+export const roomForTurn = (store: Spending, settings: Limits, asking: Omit<Asking, 'turnCost'> = {}) =>
+  Math.max(0, Math.min(...limitsOf(store, settings, asking).map(({ left }) => left)));
 
 // A request was not sent because of a limit. `ways` are the changes that would let it through.
 export class LimitError extends Error {

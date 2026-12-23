@@ -9,7 +9,7 @@ type Properties<K extends keyof HTMLElementTagNameMap> = Partial<
   Omit<HTMLElementTagNameMap[K], 'children' | 'style' | 'dataset' | 'role' | 'list' | 'form'>
 >;
 
-// A property that the element has (`onclick`, `value`, `disabled`) is set; everything else becomes an attribute. `undefined` leaves it out.
+// A property that the element has (`onclick`, `value`, `disabled`) is set. Everything else becomes an attribute. `undefined` leaves it out.
 export function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   props?: (Properties<K> & Attributes) | null,

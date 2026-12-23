@@ -75,8 +75,17 @@ interface AppFixtureOptions {
   safe?: NonNullable<AppOptions['safe']>;
 }
 type TestApp = Awaited<ReturnType<typeof appFixture>>;
-// The app with a scripted model: a test pushes the answers it wants into `queue`, each one a response or a function that builds it from
-// the request (an empty queue answers "Answer."), or passes its own `message`. `bodies` holds every request, and `reserves` the allowance on the ledger when each one began.
+interface RequestOptions {
+  method?: string;
+  headers?: Record<string, string>;
+}
+const unused = async (): Promise<never> => {
+  throw new Error('This test did not expect a batch.');
+};
+const silent: Required<StreamHandlers> = { text() {}, thinking() {}, thinkingTokens() {}, webTool() {}, toolCall() {}, usage() {} };
+// The app with a scripted model: a test pushes the answers it wants into `queue`, each one a response or a function that builds it from the
+// request (an empty queue answers "Answer."), or passes its own `message`. `bodies` holds every request, and `reserves` the allowance on
+// the ledger when each one began.
 // The requests are the app's own (see src/providers/contract.ts), not those of an API: what a provider makes of them is tested in its own file.
 export async function appFixture(
   t: TestContext,
@@ -96,10 +105,6 @@ export async function appFixture(
   const queue: any[] = [];
   const bodies: any[] = [];
   const reserves: (number | undefined)[] = [];
-  const unused = async (): Promise<never> => {
-    throw new Error('This test did not expect a batch.');
-  };
-  const silent: Required<StreamHandlers> = { text() {}, thinking() {}, thinkingTokens() {}, webTool() {}, toolCall() {}, usage() {} };
   const answer =
     message ??
     (async (request, _auth, handlers) => {
@@ -145,11 +150,7 @@ export async function appFixture(
   const state = (await bootstrap.json()) as any;
   // Answers are read loosely (`any`): a field that is not there fails the assertion that looks at it.
   // `raw` sends a body as it is, also one that is not JSON.
-  interface Options {
-    method?: string;
-    headers?: Record<string, string>;
-  }
-  const raw = (route: string, body?: BodyInit, options: Options = {}): Promise<Omit<Response, 'json'> & { json(): Promise<any> }> =>
+  const raw = (route: string, body?: BodyInit, options: RequestOptions = {}): Promise<Omit<Response, 'json'> & { json(): Promise<any> }> =>
     fetch(`${base}${route}`, {
       method: options.method || (body === undefined ? 'GET' : 'POST'),
       headers: {
@@ -160,7 +161,7 @@ export async function appFixture(
       },
       body
     });
-  const request = (route: string, body?: unknown, options?: Options) =>
+  const request = (route: string, body?: unknown, options?: RequestOptions) =>
     raw(route, body === undefined ? undefined : JSON.stringify(body), options);
   const create = async (mode = 'chat', extra = {}) => (await request('/api/sessions', { mode, repo: root, ...extra })).json();
   // Starts a turn that goes on in the background, like the page does.

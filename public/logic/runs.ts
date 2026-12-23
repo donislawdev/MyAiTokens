@@ -1,4 +1,4 @@
-// What this page knows about a running conversation. The task itself runs on the server and goes on without the page; the page starts
+// What this page knows about a running conversation. The task itself runs on the server and goes on without the page. The page starts
 // from a snapshot and then follows the events that came after it.
 import type { ActionView, AnyRunEvent, Notice, RunSnapshot } from '../../src/page-data.ts';
 import type { Estimate, Progress } from '../../src/types.ts';

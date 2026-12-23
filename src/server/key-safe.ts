@@ -72,7 +72,7 @@ export function windowsSafe(folder: string, windows?: string): KeySafe {
   };
 }
 
-// The Keychain. `keychain` names another one than the usual one of the account; the tests use one of their own.
+// The Keychain. `keychain` names another one than the usual one of the account. The tests use one of their own.
 export function macSafe(keychain = ''): KeySafe {
   const program = '/usr/bin/security';
   const item = ['-s', appName, '-a', 'keys'];

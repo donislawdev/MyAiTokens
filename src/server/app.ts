@@ -22,7 +22,7 @@ import { AppState } from './state.ts';
 import { appFolder } from '../project/runtime.ts';
 import { staticFiles } from './static.ts';
 
-// Tests and the demo pass simulated providers (by their id), keys, and their own folder; the real app uses the defaults.
+// Tests and the demo pass simulated providers (by their id), keys, and their own folder. The real app uses the defaults.
 // `safe` is where keys can be saved, given the folder of the data. Without it they are only in memory.
 export interface AppOptions {
   dataDir?: string;

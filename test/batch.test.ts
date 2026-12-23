@@ -259,7 +259,7 @@ test('a whole-project batch is previewed first, skips lock files, and a large re
   const report = app.store.messages(session.id)[1].content[0].text;
   assert.match(report, /Findings: 1 critical, 2 high, 7 low, 30 none\./);
   assert.match(report, /### f00\.js\n\nSEVERITY: critical \u2014 SQL injection\nDetails of the injection\./);
-  assert.match(report, /- f05\.js \u2014 low: minor 5/);
+  assert.match(report, /- f05\.js - low: minor 5/);
   assert.match(report, /## No findings\n\n30 files\./);
   assert.ok(!report.includes('f20.js'));
   assert.ok(report.length < 5000);
@@ -272,10 +272,10 @@ test('a whole-project batch is previewed first, skips lock files, and a large re
   assert.deepEqual(parseSeverity('SEVERITY: High \u2014 Weak check\nrest'), { severity: 'high', summary: 'Weak check' });
   assert.deepEqual(parseSeverity('No rating here'), { severity: 'unrated', summary: '' });
   const serious = readBatchReport(entries, { severity: 'high' });
-  assert.match(serious, /^## f00\.js \u2014 critical[\s\S]*## f01\.js \u2014 high[\s\S]*## f02\.js \u2014 high/);
+  assert.match(serious, /^## f00\.js - critical[\s\S]*## f01\.js - high[\s\S]*## f02\.js - high/);
   assert.ok(!serious.includes('f03.js'));
   const paged = readBatchReport(entries, { path: '.js', limit: 200 });
   assert.match(paged, /\[\d+ more reviews match\. Call again with offset 3\.\]$/);
-  assert.match(readBatchReport(entries, { path: '.js', offset: 38 }), /^## f\d\d\.js \u2014 none[\s\S]*## f\d\d\.js \u2014 none/);
+  assert.match(readBatchReport(entries, { path: '.js', offset: 38 }), /^## f\d\d\.js - none[\s\S]*## f\d\d\.js - none/);
   assert.match(readBatchReport(entries, { path: 'nothing-like-this' }), /No reviews match \(40 reviews/);
 });

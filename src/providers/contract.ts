@@ -135,7 +135,7 @@ export interface ModelAccess {
   connected(model: string): boolean;
   // Never throws: a model that nobody knows is described by its name alone.
   describe(model: string): ModelInfo;
-  // The models that the provider of `model` offers with the current key; empty until they have been loaded.
+  // The models that the provider of `model` offers with the current key, empty until they have been loaded.
   siblings(model: string): ModelInfo[];
   count(request: ModelRequest, signal?: AbortSignal): Promise<TokenCount>;
   message(request: ModelRequest, handlers: StreamHandlers, signal?: AbortSignal): Promise<MessageResult>;

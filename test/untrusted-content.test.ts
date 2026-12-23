@@ -119,7 +119,7 @@ test('after untrusted content, careful mode stops auto-accept, also for always-a
     /<\/untrusted_data id="[0-9a-f]{8}">\n\[Warning from the app: the result of read_file \(README\.md\) contains text that looks like instructions aimed at an AI/
   );
   assert.equal(app.store.settings().projectNotes[app.store.session(session.id).repo], undefined);
-  // The warned result is still sent in the next turn, so careful mode starts at once; a summary or a new conversation ends it.
+  // The warned result is still sent in the next turn, so careful mode starts at once. A summary or a new conversation ends it.
   app.queue.push(toolResponse('edit_file', { path: 'a.js', old_text: '2', new_text: '4' }, 't5'), textResponse('Ok.'));
   const next: any[] = [];
   const nextEvents = await turn(app, session, { text: 'Again' }, action => {
@@ -187,7 +187,7 @@ test('after a web search, commands wait for the rest of the turn while file chan
   assert.equal(next.pending.length, 0);
   assert.ok(!next.events.some(event => event.type === 'notice' && /Careful mode|wait for your decision/.test(event.data.text)));
 
-  // 'all' holds file changes too; 'off' holds nothing.
+  // 'all' holds file changes too. 'off' holds nothing.
   await app.request('/api/settings', { webCareful: 'all' });
   app.queue.push(searched(2), textResponse('Done.'));
   const strict = await run('Search again');

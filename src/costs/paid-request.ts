@@ -37,11 +37,12 @@ export class PaidRequests {
     this.turnCost = turnCost;
   }
 
-  // Throws with the reason when a request that may cost this much is not allowed by the user's limits. `ways` finds what fits into the money for a turn.
+  // Throws with the reason when a request that may cost this much is not allowed by the user's limits. `ways` finds what fits into the
+  // money for a turn.
   guard(reserve: number, ways: (room: number) => WayOut[] = () => []) {
     const { store, settings, session } = this.context;
-    const blocked = guardMessage(store, settings, reserve, this.turnCost, undefined, session.id);
-    if (blocked) throw new LimitError(blocked, ways(roomForTurn(store, settings, undefined, session.id)));
+    const blocked = guardMessage(store, settings, reserve, { turnCost: this.turnCost, sessionId: session.id });
+    if (blocked) throw new LimitError(blocked, ways(roomForTurn(store, settings, { sessionId: session.id })));
   }
 
   async send(
@@ -52,7 +53,7 @@ export class PaidRequests {
     const meter = new OutputMeter();
     let observed: Usage = {};
     // Saved before sending: a crash must not erase a request that may be billed.
-    const usageId = store.recordUsage(session.id, request.model, {}, reserve, true, note);
+    const usageId = store.recordUsage(session.id, request.model, {}, reserve, { estimated: true, note });
     emit('reserve', { id: usageId, amount: reserve });
     const settle = (usage: Usage, cost: number, estimated: boolean, text?: string) => {
       store.updateUsage(usageId, usage, cost, estimated, text);
@@ -82,7 +83,7 @@ export class PaidRequests {
       settle(usage, cost, !rejected, rejected ? undefined : interruptedNote);
       return { ok: false, error, rejected, cost, usage };
     }
-    // Some providers say what they charged. That is the truth; the calculation is only as good as the price list.
+    // Some providers say what they charged. That is the truth. The calculation is only as good as the price list.
     const cost = result.cost ?? calculateCost(result.usage, price);
     // The ledger says why there is a row without an answer, and whether it cost anything.
     settle(

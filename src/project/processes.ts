@@ -97,7 +97,7 @@ export class Processes {
     item.timer = setTimeout(() => this.stop(item.id), this.maxRuntime);
     item.timer.unref?.();
     this.items.set(item.id, item);
-    // Finished processes are kept for a while so their last output can still be read; the oldest ones are forgotten.
+    // Finished processes are kept for a while so their last output can still be read. The oldest ones are forgotten.
     const finished = [...this.items.values()].filter(entry => !entry.running);
     for (const old of finished.slice(0, Math.max(0, finished.length - 20))) this.items.delete(old.id);
     return this.brief(item);

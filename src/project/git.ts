@@ -12,7 +12,7 @@ const maxChanged = 2000;
 // Milliseconds. The first look at a repository with tens of thousands of files can take most of a minute on a slow disk.
 const gitPatience = 60000;
 
-// Parses `git status --porcelain=v1 -z --branch`. Entries are "XY path"; a rename or copy is followed by its original path.
+// Parses `git status --porcelain=v1 -z --branch`. Entries are "XY path". A rename or copy is followed by its original path.
 export function parseStatus(output: string, cut = false) {
   const tokens = output.split('\0');
   // Every entry ends with a zero byte. What follows the last one is nothing, or half a path when the output was cut.
@@ -169,7 +169,7 @@ function reviewPage(label: string, text: string, from: unknown): string {
 // Commits exactly the chosen files. Secret-looking files are refused, and anything not in the current status list is ignored.
 export async function gitCommit(root: string, message: unknown, paths: unknown): Promise<string> {
   if (typeof message !== 'string' || !message.trim() || message.length > 4000) {
-    throw new Error('Write a commit message of 1–4,000 characters.');
+    throw new Error('Write a commit message of 1 to 4,000 characters.');
   }
   if (!Array.isArray(paths) || !paths.length || paths.length > maxChanged || !isTextList(paths)) {
     throw new Error('Choose at least one file to commit.');
@@ -177,18 +177,17 @@ export async function gitCommit(root: string, message: unknown, paths: unknown):
   const status = await gitStatus(root);
   if (!status.available) throw new Error(status.message);
   const known = new Map(status.files.map(file => [file.path, file]));
-  const add = new Set<string>();
-  const commit = new Set<string>();
-  for (const file of paths) {
+  const chosen = paths.map(file => {
     const entry = known.get(file);
     if (!entry) throw new Error(`${file} has no changes to commit.`);
     if (entry.sensitive || (entry.original && isPrivateFile(entry.original))) {
       throw new Error(`${file} looks like a secret or credential file, so it is not committed from here.`);
     }
-    add.add(entry.path);
-    commit.add(entry.path);
-    if (entry.original) commit.add(entry.original);
-  }
+    return entry;
+  });
+  // A renamed file is added under its new name. The commit names the old one as well, or it would stay.
+  const add = new Set(chosen.map(entry => entry.path));
+  const commit = new Set(chosen.flatMap(entry => (entry.original ? [entry.path, entry.original] : [entry.path])));
   // Git reads the names from its input, because Windows allows only 32,767 characters in a command.
   const names = ['--pathspec-from-file=-', '--pathspec-file-nul'];
   const spec = (list: Set<string>) => [...list].map(item => `:(literal)${item}`).join('\0');

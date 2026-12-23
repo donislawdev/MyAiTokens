@@ -31,7 +31,7 @@ export class Approvals {
     return (action, signal) =>
       new Promise(resolve => {
         const settings = store.settings();
-        // Auto-accept applies only to the kinds the user chose; web access requests always ask.
+        // Auto-accept applies only to the kinds the user chose. Web access requests always ask.
         // 'auto' instead of true, so the agent knows nobody read it (such commands run with the network made harder to reach).
         if (!signal.aborted && autoApproves(settings.autoApprove, action, settings.commandRules)) {
           resolve('auto');

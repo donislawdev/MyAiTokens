@@ -17,7 +17,7 @@ export class Recovery {
     thinking: ThinkingLevel;
     provider: Pick<ProviderDefinition, 'company' | 'options'>;
   };
-  // The input size from which old tool results are left out; 0 turns it off.
+  // The input size from which old tool results are left out. 0 turns it off.
   private trimAt: number;
   private stage = 0;
   private dropStale = false;
@@ -61,8 +61,8 @@ export class Recovery {
   }
   // Signed reasoning can stop being valid (after a summary, a removed attachment, a model change, or a change of the tool list).
   // The API then rejects the request before generating anything, so it is safe to change the request and try again. In order:
-  // 1. leave out the reasoning of finished turns, which is never required;
-  // 2. let the API drop only the blocks that no longer fit, which keeps the rest of the reasoning;
+  // 1. leave out the reasoning of finished turns, which is never required,
+  // 2. let the API drop only the blocks that no longer fit, which keeps the rest of the reasoning,
   // 3. leave out all reasoning, including the turn in progress.
   // The steps are counted per request, not per turn: a later step of the same turn can run into this again (new reasoning is
   // written all the time), and must be able to recover as well. At most three retries per request, so it can never loop.

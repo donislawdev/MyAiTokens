@@ -1,4 +1,4 @@
-// The colour themes. The colours are in styles/themes.css; boot.ts applies the saved choice before the page is drawn.
+// The colour themes. The colours are in styles/themes.css. boot.ts applies the saved choice before the page is drawn.
 import { readPreference, savePreference } from './preferences.ts';
 
 // The first one is used until the user chooses.

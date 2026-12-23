@@ -1,6 +1,6 @@
 // Safer package installs: lifecycle scripts are turned off (install scripts are the most common way malicious npm packages
 // run code), and each package name is checked against the project's own dependencies and a list of popular packages, so a
-// misspelled or look-alike name (typosquatting) stands out on the approval card. Everything here is local; nothing is looked up.
+// misspelled or look-alike name (typosquatting) stands out on the approval card. Everything here is local. Nothing is looked up.
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { Command, PackageFinding } from '../types.ts';

@@ -256,6 +256,14 @@ const names = Object.keys(pages) as SettingsPage[];
 
 let current: { dialog: Dialog; go: (name: SettingsPage) => void; refresh: () => void } | null = null;
 let last: SettingsPage = 'providers';
+const askDiscard = () =>
+  askConfirm({
+    title: t('settings.discardTitle'),
+    text: t('settings.discardText'),
+    yes: t('settings.discard'),
+    no: t('settings.keep'),
+    danger: true
+  });
 // `provider`: whose key the user has to enter now.
 export function openSettings(start?: SettingsPage, provider = '') {
   if (current) {
@@ -336,15 +344,6 @@ export function openSettings(start?: SettingsPage, provider = '') {
     toast(t('settings.saved'), { kind: 'good' });
   }
   pricesOf = '';
-  const mayClose = async () =>
-    !edits.changed ||
-    (await askConfirm({
-      title: t('settings.discardTitle'),
-      text: t('settings.discardText'),
-      yes: t('settings.discard'),
-      no: t('settings.keep'),
-      danger: true
-    }));
   menu.className = 'contents';
   const dialog = openDialog({
     title: t('settings.title'),
@@ -352,7 +351,7 @@ export function openSettings(start?: SettingsPage, provider = '') {
     bare: true,
     body: h('div', { class: 'settings' }, menu, content),
     foot: [state, save],
-    mayClose,
+    mayClose: async () => !edits.changed || (await askDiscard()),
     onclose: () => {
       current = null;
     }

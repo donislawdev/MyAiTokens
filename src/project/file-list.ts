@@ -15,7 +15,7 @@ const parentFolder = (file: string) => (file.includes('/') ? file.slice(0, file.
 // the whole project.
 export async function listFiles({ root }: Workspace, most = maxListed): Promise<{ files: string[]; capped: boolean }> {
   await verifyRoot(root);
-  // Git lists tracked and untracked files, including those .gitignore hides (docs, tools, local scripts); excludeSpecs keeps out
+  // Git lists tracked and untracked files, including those .gitignore hides (docs, tools, local scripts). `excludeSpecs` keeps out
   // dependencies and build output, so a huge node_modules never fills the output. Without Git, the folder is walked instead.
   const listed = await readGit(['ls-files', '-co', '--deduplicate', '-z', '--', '.', ...excludeSpecs], root, { maxBytes: 24e6 }).catch(
     () => null

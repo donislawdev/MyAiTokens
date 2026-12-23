@@ -1,4 +1,4 @@
-// One turn: from the user's message to the end of the model's answer. Every round is one paid request; when the answer calls
+// One turn: from the user's message to the end of the model's answer. Every round is one paid request. When the answer calls
 // tools, they run and their results go into the next round.
 import { readBatchReport } from '../conversation/batch.ts';
 import { compactSession } from '../conversation/compact.ts';
@@ -45,7 +45,7 @@ import { mediaViewer, screenshotFile } from './media.ts';
 import { RequestProgress } from './progress.ts';
 import { Recovery } from './recovery.ts';
 import { accessTool, permissionGuidance, webGuidance } from './tools.ts';
-import type { Approve, CodeContext, TakeScreenshot, ToolHandlers, TurnContext } from './turn-context.ts';
+import type { Approve, CodeContext, TakeScreenshot, ToolHandlers, ToolOutcome, TurnContext } from './turn-context.ts';
 import { Web } from './web.ts';
 
 interface AgentInput {
@@ -237,10 +237,13 @@ class Turn {
         return { result: sent.result, writtenFor };
       }
       if (sent.rejected && !progress.text && this.recovery.recover(sent.error)) continue;
-      if (!sent.rejected) this.reportInterrupted(sent.usage, sent.cost);
-      if (progress.text) this.keepPartial(progress.text, writtenFor);
+      this.keepWhatCame(sent, progress.text, writtenFor);
       throw sent.error;
     }
+  }
+  private keepWhatCame(sent: { rejected: boolean; usage: Usage; cost: number }, text: string, writtenFor: string) {
+    if (!sent.rejected) this.reportInterrupted(sent.usage, sent.cost);
+    if (text) this.keepPartial(text, writtenFor);
   }
   // The most this request can cost, or an error when the budget has no room for it.
   private checkBudget(request: ModelRequest, counted: TokenCount) {
@@ -292,7 +295,7 @@ class Turn {
   // An answer without tool calls. Returns whether the turn goes on all the same.
   private async finish({ stop_reason }: MessageResult, { dropped }: Outcome): Promise<boolean> {
     const { store, session, history, emit } = this.context;
-    // A long web search can pause the turn; sending the assistant message back resumes it.
+    // A long web search can pause the turn. Sending the assistant message back resumes it.
     if (stop_reason === 'pause_turn') {
       emit('status', { text: 'Continuing the web search…' });
       return true;
@@ -309,7 +312,8 @@ class Turn {
 
   private async callTool(call: ToolUseBlock) {
     this.context.signal.throwIfAborted();
-    // A full path inside the project works like the relative one, and @name/path reaches an added folder. The stored call is left as the model wrote it.
+    // A full path inside the project works like the relative one, and @name/path reaches an added folder. The stored call is left as the
+    // model wrote it.
     const input = isObject(call.input) ? call.input : {};
     if (call.name === 'web_search' || call.name === 'web_fetch') throw new Error(this.web.explainUnavailable(call.name));
     if (call.name !== 'request_web_access' && !this.changes) throw new Error('Tools are unavailable in Chat mode.');
@@ -318,25 +322,21 @@ class Turn {
     if (!Object.hasOwn(this.handlers, call.name)) throw new Error(`Unknown tool: ${call.name}`);
     return this.handlers[call.name](input, call);
   }
+  private async outcomeOf(call: ToolUseBlock): Promise<ToolOutcome> {
+    try {
+      const outcome = await this.callTool(call);
+      return isText(outcome) || Array.isArray(outcome) ? { content: outcome } : outcome;
+    } catch (error) {
+      return { content: errorMessage(error) || 'The action was cancelled.', failed: true };
+    }
+  }
   // Runs the calls one after another and saves one result for every call, including cancelled or rejected ones.
   private async runTools(calls: ToolUseBlock[]) {
     const { store, session, history, careful } = this.context;
     const results: ToolResultBlock[] = [];
     let lastOutside: { block: ToolResultBlock; text: string } | null = null;
     for (const call of calls) {
-      let content: ToolResultBlock['content'];
-      let failed = false;
-      try {
-        const outcome = await this.callTool(call);
-        if (isText(outcome) || Array.isArray(outcome)) content = outcome;
-        else {
-          content = outcome.content;
-          failed = outcome.failed === true;
-        }
-      } catch (error) {
-        content = errorMessage(error) || 'The action was cancelled.';
-        failed = true;
-      }
+      const { content, failed } = await this.outcomeOf(call);
       const block: ToolResultBlock = { type: 'tool_result', tool_use_id: call.id, content, ...(failed ? { is_error: true } : {}) };
       if (!Array.isArray(content)) {
         const finished = careful.finishResult(content.slice(0, 256000), call);

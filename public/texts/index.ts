@@ -1,4 +1,4 @@
-// The texts of the interface. A language is one file with the same keys as en.ts; the rest of the page only knows the keys.
+// The texts of the interface. A language is one file with the same keys as en.ts. The rest of the page only knows the keys.
 import { en, locale } from './en.ts';
 
 type Forms = { one: string; other: string };

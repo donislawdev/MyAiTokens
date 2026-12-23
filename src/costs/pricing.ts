@@ -1,4 +1,4 @@
-// What a request costs. The prices themselves belong to the providers; the user can correct any of them in Settings.
+// What a request costs. The prices themselves belong to the providers. The user can correct any of them in Settings.
 import type { ModelInfo, Price, Settings, Usage } from '../types.ts';
 import type { ModelRequest, TokenCount } from '../providers/contract.ts';
 import { findProvider, modelName, providerOf, providers } from '../providers/registry.ts';
@@ -39,8 +39,8 @@ export function calculateCost(usage: Usage, price: Price): number {
 
 // A request that was cut off (Stop, a dropped connection) never reports its final usage. What it most likely cost is built from what is known:
 // the input reported when the stream began (or the counted input, if it never did) plus the output received so far (see OutputMeter).
-// Reasoning that the API neither showed nor reported cannot be seen, so this can be too low;
-// the ledger keeps such a row as an estimate that can be reconciled with the provider's own figure.
+// Reasoning that the API neither showed nor reported cannot be seen, so this can be too low.
+// The ledger keeps such a row as an estimate that can be reconciled with the provider's own figure.
 export function interruptedUsage({
   observed = {},
   inputTokens = 0,

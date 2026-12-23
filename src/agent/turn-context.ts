@@ -30,7 +30,7 @@ export interface TurnContext {
   emit: Emit;
   approve: Approve;
   history: HistoryMessage[];
-  // `provider` says who answers (its name, what it understands); `models` is the way to ask it.
+  // `provider` says who answers (its name, what it understands). `models` is the way to ask it.
   model: ModelInfo;
   provider: ProviderDefinition;
   models: ModelAccess;

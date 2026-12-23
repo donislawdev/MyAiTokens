@@ -53,7 +53,7 @@ function open(state: AppState, { params: [id] }: Call): ConversationView {
 
 async function readChange(input: JsonObject, session: Session) {
   const title = isText(input.title) ? input.title.trim().replace(/\s+/g, ' ') : '';
-  if (input.title !== undefined && (!title || title.length > 120)) throw fail('Enter a title of 1–120 characters.');
+  if (input.title !== undefined && (!title || title.length > 120)) throw fail('Enter a title of 1 to 120 characters.');
   if (input.pinned !== undefined && typeof input.pinned !== 'boolean') throw fail('Invalid pin value.');
   const tags = input.tags === undefined ? null : cleanTags(input.tags, true);
   if (input.model !== undefined && input.model !== '' && !isModelName(input.model)) throw fail('Invalid model ID.');
@@ -244,7 +244,7 @@ export const conversationRoutes = (state: AppState): Route[] => [
   route('POST', '/api/import', call => importConversation(state, call)),
   route('GET', '/api/search', ({ url }) => {
     const query = (url.searchParams.get('q') || '').trim();
-    if (query.length < 2 || query.length > 200) throw fail('Search for 2–200 characters.');
+    if (query.length < 2 || query.length > 200) throw fail('Search for 2 to 200 characters.');
     return searchConversations(state.store, query);
   }),
   route('GET', '/api/sessions/:id', call => open(state, call)),

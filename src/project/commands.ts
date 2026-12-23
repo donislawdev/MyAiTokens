@@ -63,8 +63,8 @@ export function readText(stream: Readable, use: (text: string) => void) {
 
 export const cutNote = '\n[Output truncated]';
 // options.tail also keeps the last that many characters once maxBytes is reached (the end of a long test run is where the
-// failures are); the result then has `rest` and `total`. options.live limits how much is streamed to onOutput. options.errorsApart puts what the
-// program writes to its error stream into `errors` instead of `output`. options.input is what the program can read; without it there is nothing.
+// failures are). The result then has `rest` and `total`. options.live limits how much is streamed to onOutput. options.errorsApart puts what the
+// program writes to its error stream into `errors` instead of `output`. options.input is what the program can read. Without it there is nothing.
 interface CaptureOptions {
   timeout?: number;
   maxBytes?: number;
@@ -160,7 +160,7 @@ export function capture(executable: string, args: string[], cwd: string, options
       clearTimeout(patience);
       signal?.removeEventListener('abort', kill);
     };
-    // With `tail` the caller joins the two parts itself; without it the text only says that it was cut.
+    // With `tail` the caller joins the two parts itself. Without it the text only says that it was cut.
     const end = () => {
       done();
       resolve({
@@ -213,7 +213,7 @@ export function previewOutput(text: string, id?: string): string {
   const skipped = text.length - outputPreview.head - outputPreview.tail;
   return `${text.slice(0, outputPreview.head)}\n[… ${skipped.toLocaleString('en-US')} characters skipped${id ? `. Call read_command_output with id "${id}" and an offset or contains to see them` : ''} …]\n${text.slice(-outputPreview.tail)}`;
 }
-// options.timeout is in milliseconds (5 seconds to 30 minutes); options.onOutput receives live output.
+// options.timeout is in milliseconds (5 seconds to 30 minutes). options.onOutput receives live output.
 interface RunOptions {
   timeout?: unknown;
   onOutput?: (text: string) => void;

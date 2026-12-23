@@ -193,10 +193,8 @@ test('every filter of a project is replaced, and those of the person stay as the
       assert.ok(!used('lfs', 'clean') && !used('lfs', 'process'));
     }
     // A filter that Git requires can do its work, or is not required any more.
-    for (const name of names) {
-      if (used(name, 'required') === 'true' && skipped.includes(name)) {
-        assert.ok(used(name, 'process') || !entries.some(({ key }) => key === `filter.${name}.process`), name);
-      }
+    for (const name of skipped.filter(name => used(name, 'required') === 'true')) {
+      assert.ok(used(name, 'process') || !entries.some(({ key }) => key === `filter.${name}.process`), name);
     }
     // Without anything from the project, nothing is touched.
     if (entries.every(isOwn)) {

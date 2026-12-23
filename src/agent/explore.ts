@@ -35,6 +35,7 @@ function readQuestion({ question }: ToolInput): string {
   return text;
 }
 
+const counted = (steps: number) => `${steps} step${steps === 1 ? '' : 's'}`;
 // The answer, what is wrong with it, and what it cost.
 const report = (answer: string, problem: string, about: string) =>
   [answer || (problem ? '' : '(The explorer gave no answer.)'), problem && `[${problem}]`, about].filter(Boolean).join('\n');
@@ -76,9 +77,9 @@ export async function explore(context: CodeContext, input: ToolInput): Promise<s
       cache: settings.cacheMode,
       conversation: `${session.id}-explore`
     };
-    const counted = await models.count(request, signal);
-    const inputTokens = counted.tokens;
-    const reserve = reserveFor(request, counted, price);
+    const count = await models.count(request, signal);
+    const inputTokens = count.tokens;
+    const reserve = reserveFor(request, count, price);
     requests.guard(reserve);
     const sent = await requests.send({ request, price, inputTokens, reserve, interruptedNote: 'Interrupted · explore' });
     if (!sent.ok) throw sent.error;
@@ -86,7 +87,7 @@ export async function explore(context: CodeContext, input: ToolInput): Promise<s
     const { state, content, calls, text, problem } = readOutcome(sent.result, assistant);
     if (state === 'discarded') throw new Error(`The explorer has no report. ${problem}`);
     messages.push({ role: 'assistant', content });
-    const about = `[explore · ${steps} step${steps === 1 ? '' : 's'} with ${model} · $${spent.toFixed(4)}]`;
+    const about = `[explore · ${counted(steps)} with ${model} · $${spent.toFixed(4)}]`;
     if (!calls.length) return report(text, problem, about);
     if (last) return report(text, 'The explorer used all its steps before finishing; this report may be incomplete.', about);
     const results: ContentBlock[] = [];

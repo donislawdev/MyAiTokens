@@ -52,7 +52,8 @@ export class Web {
     }
     this.context.careful.start('web pages and search results', level);
   }
-  // The provider runs these tools itself, and only while access is granted. The model may remember one from an earlier turn and call it like any other tool.
+  // The provider runs these tools itself, and only while access is granted. The model may remember one from an earlier turn and call it
+  // like any other tool.
   explainUnavailable(name: string): string {
     return this.mode === 'off'
       ? 'Web access is turned off in this app.'

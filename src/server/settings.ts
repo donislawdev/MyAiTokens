@@ -81,7 +81,7 @@ const checks: Checks = {
   blockInstallScripts: flag(),
   offlineAuto: flag(),
   openAtStart: flag(),
-  // Notes are edited per project; an empty text removes the project's notes.
+  // Notes are edited per project. An empty text removes the project's notes.
   projectNotes: value => {
     if (!isObject(value) || Object.keys(value).length > 100) throw fail('Invalid project notes.');
     const notes: Settings['projectNotes'] = {};
@@ -98,7 +98,7 @@ const checks: Checks = {
     return value.map(template => {
       const [name, text] = [template?.name, template?.text].map(field => (isText(field) ? field.trim() : ''));
       if (!name || name.length > 60 || !text || text.length > 10000) {
-        throw fail('A template needs a name of 1–60 characters and text of 1–10,000 characters.');
+        throw fail('A template needs a name of 1 to 60 characters and text of 1 to 10,000 characters.');
       }
       return { name, text };
     });
@@ -130,7 +130,7 @@ export function validateSettings(input: JsonObject, current: Settings, describe 
   const fits = (level: ThinkingLevel) => model.thinking.levels.includes(level);
   if (input.model !== undefined && input.thinkingLevel === undefined && !fits(next.thinkingLevel)) next.thinkingLevel = 'auto';
   // The thinking level is shared by all conversations, but each can use its own model. A level that was chosen for another conversation's
-  // model may not fit this one; such a conversation simply runs on Auto (see sessionSettings), so it must not block unrelated settings.
+  // model may not fit this one. Such a conversation simply runs on Auto (see sessionSettings), so it must not block unrelated settings.
   // Only a level that is being set now, or one that fits, is checked.
   if (input.thinkingLevel !== undefined || fits(next.thinkingLevel)) checkThinking(next, model);
   return next;

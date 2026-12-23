@@ -1,7 +1,7 @@
 import { findProvider } from '../providers/registry.ts';
 import type { ContentBlock, HistoryMessage, Session } from '../types.ts';
 
-// Readable Markdown export of a conversation. Tool results and thinking are left out; the JSON export keeps everything.
+// Readable Markdown export of a conversation. Tool results and thinking are left out. The JSON export keeps everything.
 const brief = (value: unknown) => JSON.stringify(value ?? {}).slice(0, 200);
 // Every answer remembers the model that wrote it (see reasoningContext), except those from before that was saved.
 const author = ({ ctx = '' }: HistoryMessage) => findProvider(ctx.split('|')[0])?.provider.assistant ?? 'Assistant';

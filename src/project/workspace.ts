@@ -66,7 +66,7 @@ export class Workspace {
       if (outside || (canonical && !allowedPath(canonical))) {
         throw new Error('This path is outside the workspace or is excluded from model access.');
       }
-      // Files that .gitignore hides (docs, tools, local scripts) are still project files and can be read; only the fixed exclusions above apply.
+      // Files that .gitignore hides (docs, tools, local scripts) are still project files and can be read. Only the fixed exclusions above apply.
     }
     return path.join(this.root, ...segments);
   }

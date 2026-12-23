@@ -38,7 +38,7 @@ async function loadGit() {
   changed('git');
   // Nobody waits for this. The files are there already.
   void loadBatches().catch(() => {
-    /* The list of batches is not worth a message of its own; the button there says what is wrong. */
+    /* The list of batches is not worth a message of its own. The button there says what is wrong. */
   });
 }
 // Asking for the batches also makes the app fetch results that are ready.
@@ -61,7 +61,7 @@ async function openChange({ status, path }: ChangedFile) {
   if (status === '??') open(path, codeBox(await loadFile(path)));
   else open(path, gitView((await get<{ diff: string }>(address(`git/diff?path=${encodeURIComponent(path)}`))).diff));
 }
-// The two letters of Git in a word. Git gives them for what is staged and for what is not; the app does not make a difference.
+// The two letters of Git in a word. Git gives them for what is staged and for what is not. The app does not make a difference.
 function wordOf(status: string): string {
   if (status === '??') return t('git.status.new');
   if (/U|AA|DD/.test(status)) return t('git.status.conflict');

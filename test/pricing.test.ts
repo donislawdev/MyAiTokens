@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as pricingModule from '../src/costs/pricing.ts';
+import { reserveFor } from '../src/costs/pricing.ts';
 import * as statsModule from '../src/costs/stats.ts';
+import { deepseek, isBusy } from '../src/providers/deepseek/index.ts';
 import { loosely } from './support/app.ts';
 import { fuzz } from './support/random.ts';
 
@@ -181,3 +183,36 @@ test('a forecast is never less than what the month has cost already', () =>
       assert.ok(Math.abs(thisMonth.reduce((sum: number, day: { cost: number }) => sum + day.cost, 0) - month.cost) < 1e-9);
     }
   }, 300));
+
+test('more money is set aside when something about the request is not known', () => {
+  const rate = { input: 2, output: 6, cacheRead: 0.5, cacheWrite: 2, cacheWriteLong: 4 };
+  const about = (model: string) => ({ model, maxTokens: 1000, cache: '5m' as const });
+  const exact = reserveFor(about('openai:gpt-6.2-sol'), { tokens: 1000 }, rate);
+  assert.ok(reserveFor(about('openai:gpt-6.2-sol'), { tokens: 1000, estimated: true }, rate) > exact);
+  // Nothing limits how long this one reasons.
+  assert.ok(reserveFor(about('grok:grok-4.7'), { tokens: 1000 }, rate) >= exact + (1000 * 6) / 1e6);
+  assert.ok(reserveFor({ ...about('openai:gpt-6.2-sol'), cache: '1h' }, { tokens: 1000 }, rate) > exact);
+});
+
+test('DeepSeek costs twice as much in its busy hours, and the higher price is the one set aside', () => {
+  const at = (time: string) => new Date(`2026-12-${time}:00Z`);
+  const input = (time: string) => deepseek.price('deepseek-flash', at(time))!.input;
+  // 21 December 2026 is a Monday.
+  for (const [time, busy] of [
+    ['21T00:59', false],
+    ['21T01:00', true],
+    ['21T03:59', true],
+    ['21T04:00', false],
+    ['21T06:00', true],
+    ['21T09:59', true],
+    ['21T10:00', false],
+    ['25T02:00', true],
+    ['26T02:00', false],
+    ['27T07:00', false]
+  ] as const) {
+    assert.equal(isBusy(at(time)), busy, time);
+    assert.equal(input(time), busy ? 0.3 : 0.15, time);
+  }
+  const quiet = deepseek.price('deepseek-v4-pro', at('21T12:00'))!;
+  assert.deepEqual([quiet.threshold, quiet.high?.input, quiet.high?.output], [0, 1.32, 3.96]);
+});

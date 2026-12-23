@@ -150,7 +150,7 @@ test('compaction needs the price of the summary model, not of the conversation m
   app.store.addMessage(session.id, 'assistant', [{ type: 'text', text: 'Reply' }]);
   await app.request(`/api/sessions/${session.id}`, { model: 'future-model' }, { method: 'PATCH' });
   assert.equal((await app.request('/api/settings', { summaryModel: 'claude-haiku-5-5' })).status, 200);
-  // Pricing was accepted; the only thing left to say is that there is nothing to summarize yet.
+  // Pricing was accepted. The only thing left to say is that there is nothing to summarize yet.
   assert.equal((await app.request(`/api/sessions/${session.id}/compact`, {})).status, 409);
   assert.equal((await app.request('/api/settings', { summaryModel: '' })).status, 200);
   const refused = await app.request(`/api/sessions/${session.id}/compact`, {});

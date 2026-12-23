@@ -96,7 +96,7 @@ test('restart recovers unfinished tool calls and preserves reserved spending', a
   store.addMessage(session.id, 'user', [{ type: 'text', text: 'Run the test' }]);
   store.addMessage(session.id, 'assistant', [toolResponse('run_command', { executable: 'node', args: [], reason: 'test' }).content[0]]);
   store.action(session.id, 'command', { executable: 'node', args: [], reason: 'test', repo: root });
-  store.recordUsage(session.id, 'test-model', {}, 0.1, true);
+  store.recordUsage(session.id, 'test-model', {}, 0.1, { estimated: true });
   store.close();
   store = openStore(root);
   beforeCleanup(root, () => store.close());
@@ -285,7 +285,7 @@ test('remember saves notes for the project, and a new conversation starts with t
   const system = JSON.stringify(app.bodies.at(-1).system);
   assert.match(system, /<project_notes>\\n- Run tests with npm test\.\\n<\/project_notes>/);
   assert.match(system, /<project_map>\\nmain\.js\\n<\/project_map>/);
-  // The user edits notes in Settings; an empty text removes them.
+  // The user edits notes in Settings. An empty text removes them.
   assert.equal((await app.request('/api/settings', { projectNotes: { [repo]: '' } })).status, 200);
   assert.equal(app.store.settings().projectNotes[repo], undefined);
   assert.equal((await app.request('/api/settings', { projectNotes: { [repo]: 'x'.repeat(9000) } })).status, 400);

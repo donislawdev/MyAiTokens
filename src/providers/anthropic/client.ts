@@ -149,7 +149,7 @@ class Answer {
       throw new ProviderError('The connection to Anthropic broke off before the answer was complete.', { kind: 'network' });
     }
     // A tool call that was cut off (usually by the output limit) cannot be run. The request itself finished and was billed, so
-    // everything else is kept; only the incomplete call is left out, and its name is reported.
+    // everything else is kept. Only the incomplete call is left out, and its name is reported.
     const discarded: string[] = [];
     for (const [index, text] of this.inputs) {
       if (!text) continue;

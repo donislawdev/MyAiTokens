@@ -229,9 +229,7 @@ test('a refused request says which limit stopped it, how much is missing, and wh
       spent,
       { budget: 100, externalSpend: 0, turnLimit: 50, sessionLimit: 0, dailyLimit: 0, monthlyLimit: 0, ...settings },
       2.501,
-      turnCost,
-      new Date(),
-      'conversation'
+      { turnCost, sessionId: 'conversation' }
     ) ?? '';
   assert.equal(reason({}), '');
   for (const [settings, turnCost, expected] of [

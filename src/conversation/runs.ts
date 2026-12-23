@@ -1,7 +1,7 @@
 // Background runs. A model task belongs to the server, not to the browser tab that started it: it keeps going when the tab
 // sleeps, reloads, or loses its connection. Any tab can pick it up again from a snapshot plus the events that came after it.
 //
-// Every event gets a number that grows across all conversations. A client remembers the last number it saw; after a dropped
+// Every event gets a number that grows across all conversations. A client remembers the last number it saw. After a dropped
 // connection it asks for everything after it, or, when that is no longer available, loads the conversation again.
 
 import type { ActiveRun, AnyRunEvent, Notice, RunEvent, RunSnapshot } from '../page-data.ts';

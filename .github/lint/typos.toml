@@ -11,6 +11,7 @@ extend-ignore-re = [
 isntall = "isntall"
 udpate = "udpate"
 reqeusts = "reqeusts"
+reqests = "reqests"
 expres = "expres"
 # A real package of Python.
 certifi = "certifi"

@@ -12,7 +12,7 @@ import { Workspace } from '../project/workspace.ts';
 import { gitChanges } from '../project/git.ts';
 import { withSafety } from '../safety.ts';
 import { chunks, errorMessage, errorStatus, isInteger, isText, asText } from '../values.ts';
-import type { BatchRequest, ModelAccess } from '../providers/contract.ts';
+import type { BatchAnswer, BatchRequest, ModelAccess } from '../providers/contract.ts';
 import { findProvider, providerOf } from '../providers/registry.ts';
 import type { BatchPreview, ChangedFile } from '../page-data.ts';
 import type { Batch, BatchEntry, BatchFile, Session } from '../types.ts';
@@ -35,7 +35,7 @@ interface BatchScope {
 // How the lower price is called on the screen: "half price", "80% of the normal price".
 const rateText = (rate: number) => (rate === 0.5 ? 'half price' : `${Math.round(rate * 100)}% of the normal price`);
 // A batch can cover a whole project: up to 3,000 files. The conversation only gets a digest of the results when there are more than
-// digestFiles of them; every review is kept in full and read on demand with read_batch_report.
+// digestFiles of them. Every review is kept in full and read on demand with read_batch_report.
 const batchLimits = {
   files: 3000,
   fileChars: 120000,
@@ -210,7 +210,7 @@ interface BatchInput {
 async function prepareBatch({ store, session, models, instruction, scope }: BatchInput) {
   if (session.mode !== 'code') throw new Error('Batch review works in Code conversations.');
   if (typeof instruction !== 'string' || !instruction.trim() || instruction.length > 4000) {
-    throw new Error('Write what to check, in 1–4,000 characters.');
+    throw new Error('Write what to check, in 1 to 4,000 characters.');
   }
   const settings = sessionSettings(store, session, models);
   const {
@@ -226,10 +226,10 @@ async function prepareBatch({ store, session, models, instruction, scope }: Batc
   const { items, skipped } = await gatherItems(session, scope);
   const maxTokens = Math.min(outputLimit(settings, models.describe(settings.model)), batchLimits.maxTokens);
   const system = withSafety(
-    `${session.instructions || settings.systemPrompt}\nYou review one file or one diff at a time. The user reads all of the reviews together afterwards, so state findings briefly, most serious first, with line references. If there is nothing to report, say so in one line.\nBegin every answer with exactly one line in this form: SEVERITY: <critical|high|medium|low|none> \u2014 <one short sentence>. Use none when there is nothing to report. The line sorts the reviews of a large project.`
+    `${session.instructions || settings.systemPrompt}\nYou review one file or one diff at a time. The user reads all of the reviews together afterwards, so state findings briefly, most serious first, with line references. If there is nothing to report, say so in one line.\nBegin every answer with exactly one line in this form: SEVERITY: <critical|high|medium|low|none> - <one short sentence>. Use none when there is nothing to report. The line sorts the reviews of a large project.`
   );
   const requests = buildRequests(items, { model: settings.model, maxTokens, system, instruction: instruction.trim() });
-  // Tokens are estimated from the characters (generously); the allowance is replaced by the real cost when the results are read.
+  // Tokens are estimated from the characters (generously). The allowance is replaced by the real cost when the results are read.
   const tokens = items.map(item => Math.ceil((item.text.length + instruction.length + system.length) / 2.5) + 400);
   const reserve = tokens.reduce((sum, count) => sum + reserveCost(count, maxTokens, price), 0) * batchRate;
   // What it will most likely cost: the input at the batch price and about 600 tokens of answer per file (the allowance above is the upper bound).
@@ -263,9 +263,12 @@ export async function previewBatch(input: BatchInput): Promise<BatchPreview> {
 export async function submitBatch(input: BatchInput & { models: Pick<ModelAccess, 'describe' | 'createBatch'> }) {
   const { store, session, models } = input;
   const { settings, items, skipped, requests, reserve, instruction } = await prepareBatch(input);
-  const blocked = guardMessage(store, settings, reserve, 0, undefined, session.id);
+  const blocked = guardMessage(store, settings, reserve, { sessionId: session.id });
   if (blocked) throw new Error(blocked);
-  const usageId = store.recordUsage(session.id, settings.model, {}, reserve, true, 'Batch review (reserved allowance)');
+  const usageId = store.recordUsage(session.id, settings.model, {}, reserve, {
+    estimated: true,
+    note: 'Batch review (reserved allowance)'
+  });
   let remoteId;
   try {
     remoteId = await models.createBatch(settings.model, requests);
@@ -285,6 +288,13 @@ export async function submitBatch(input: BatchInput & { models: Pick<ModelAccess
   return { batch, skipped };
 }
 
+// A part of a report: a title and its lines, or nothing when there are none. What does not fit is counted, and `where` says where it is.
+function listed(title: string, lines: string[], most: number, where = ''): string[] {
+  if (!lines.length) return [];
+  const rest = lines.length - most;
+  return [title, '', ...lines.slice(0, most), ...(rest > 0 ? [`- \u2026 and ${rest} more${where}`] : []), ''];
+}
+
 // A report for a large project: the most serious reviews in full (within a size limit), the rest as one line each, and a count of files
 // without findings. This is what keeps hundreds of reviews readable in one conversation.
 function digestReport(entries: BatchEntry[], batchId: string): string[] {
@@ -302,7 +312,6 @@ function digestReport(entries: BatchEntry[], batchId: string): string[] {
       chars += entry.text.length;
     } else brief.push(entry);
   }
-  const failedEntries = entries.filter(entry => !entry.ok);
   const out = [
     `Findings: ${[...severities, 'unrated', 'failed']
       .filter(name => counts[name])
@@ -313,30 +322,17 @@ function digestReport(entries: BatchEntry[], batchId: string): string[] {
     ''
   ];
   if (full.length) out.push('## Most serious findings', '', ...full.flatMap(entry => [`### ${entry.path}`, '', entry.text, '']));
-  if (brief.length) {
-    out.push(
-      '## Other findings, one line each',
-      '',
-      ...brief
-        .slice(0, batchLimits.digestLines)
-        .map(entry => `- ${entry.path} \u2014 ${entry.severity}: ${entry.summary || 'see the full review'}`),
-      ...(brief.length > batchLimits.digestLines
-        ? [`- \u2026 and ${brief.length - batchLimits.digestLines} more (read_batch_report)`]
-        : []),
-      ''
-    );
-  }
-  out.push('## No findings', '', `${counts.none || 0} file${counts.none === 1 ? '' : 's'}.`, '');
-  if (failedEntries.length) {
-    out.push(
-      '## No result',
-      '',
-      ...failedEntries.slice(0, 20).map(entry => `- ${entry.path}: ${entry.summary}`),
-      ...(failedEntries.length > 20 ? [`- \u2026 and ${failedEntries.length - 20} more`] : []),
-      ''
-    );
-  }
-  return out;
+  const found = brief.map(entry => `- ${entry.path} - ${entry.severity}: ${entry.summary || 'see the full review'}`);
+  const failed = entries.filter(entry => !entry.ok).map(entry => `- ${entry.path}: ${entry.summary}`);
+  return [
+    ...out,
+    ...listed('## Other findings, one line each', found, batchLimits.digestLines, ' (read_batch_report)'),
+    '## No findings',
+    '',
+    `${counts.none || 0} file${counts.none === 1 ? '' : 's'}.`,
+    '',
+    ...listed('## No result', failed, 20)
+  ];
 }
 
 // Reviews from a saved batch report for the read_batch_report tool: filtered by path text and lowest severity, one page at a time.
@@ -356,7 +352,7 @@ export function readBatchReport(
   let next = start;
   for (; next < chosen.length; next++) {
     const entry = chosen[next];
-    const part = `## ${entry.path} \u2014 ${entry.severity}\n\n${entry.text}\n`;
+    const part = `## ${entry.path} - ${entry.severity}\n\n${entry.text}\n`;
     if (parts.length && size + part.length > limit) break;
     parts.push(part);
     size += part.length;
@@ -386,6 +382,27 @@ function addReport(store: Store, batch: Batch, entries: BatchEntry[], note: stri
   if (store.session(batch.session_id)?.title === 'Untitled conversation') store.title(batch.session_id, `Batch review \u00b7 ${files}`);
 }
 
+const kindNames: Record<string, string> = { diff: ' (changes)', 'new file': ' (new file)' };
+// The review of one file, or why there is none.
+function reviewOf(answer: BatchAnswer | undefined, assistant: string): Omit<BatchEntry, 'path'> {
+  const outcome = answer && 'result' in answer ? readOutcome(answer.result, assistant) : null;
+  if (outcome && outcome.state !== 'discarded') {
+    const { text, problem } = outcome;
+    return {
+      ok: true,
+      ...parseSeverity(text),
+      text: [text || '(The model returned no text.)', ...(problem ? [`_${problem}_`] : [])].join('\n\n')
+    };
+  }
+  const why = outcome?.problem || (answer && 'failure' in answer && answer.failure) || 'no result';
+  return {
+    ok: false,
+    severity: 'failed',
+    summary: `No review: ${why}`.slice(0, 300),
+    text: `No review: ${why.replace(/\.$/, '')}.`
+  };
+}
+
 // Reads the results of an ended batch, settles its cost, and adds the report to the conversation.
 // Returns { status: 'in_progress' | 'deferred' | 'ended', ... }.
 interface PollInput {
@@ -402,7 +419,7 @@ export async function pollBatch({ store, models, batch, busy = () => false }: Po
   store.updateBatch(batch.id, { checked: new Date().toISOString() });
   if (!remote.ended) return { status: 'in_progress', counts: remote.counts || null };
   const session = store.session(batch.session_id);
-  // A task that is running in the conversation would get the report in the middle of its messages; try again later.
+  // A task that is running in the conversation would get the report in the middle of its messages. Try again later.
   if (session && busy(session.id)) return { status: 'deferred' };
   const answers = await models.batchResults(batch.model, batch.remote_id);
   // Much can happen while the results arrive: another check was quicker, or a task has started in the conversation.
@@ -411,41 +428,21 @@ export async function pollBatch({ store, models, batch, busy = () => false }: Po
   const provider = findProvider(batch.model)?.provider;
   const rate = provider?.batchRate ?? 1;
   const assistant = provider?.assistant ?? 'The model';
+  const byId = new Map(answers.map(answer => [answer.id, answer]));
   const usage = { input_tokens: 0, output_tokens: 0 };
   let cost = 0;
-  let succeeded = 0;
-  let failed = 0;
-  const byId = new Map(answers.map(answer => [answer.id, answer]));
   const entries = batch.files.map((file): BatchEntry => {
-    const entry = byId.get(file.id);
-    const label = `${file.path}${file.kind === 'diff' ? ' (changes)' : file.kind === 'new file' ? ' (new file)' : ''}`;
-    const outcome = entry && 'result' in entry ? readOutcome(entry.result, assistant) : null;
-    if (entry && 'result' in entry) {
-      const { usage: used, cost: charged } = entry.result;
+    const answer = byId.get(file.id);
+    if (answer && 'result' in answer) {
+      const { usage: used, cost: charged } = answer.result;
       usage.input_tokens += (used.input_tokens || 0) + (used.cache_creation_input_tokens || 0) + (used.cache_read_input_tokens || 0);
       usage.output_tokens += used.output_tokens || 0;
       if (price) cost += charged ?? calculateCost(used, price) * rate;
     }
-    if (outcome && outcome.state !== 'discarded') {
-      succeeded++;
-      const { text, problem } = outcome;
-      return {
-        path: label,
-        ok: true,
-        ...parseSeverity(text),
-        text: [text || '(The model returned no text.)', ...(problem ? [`_${problem}_`] : [])].join('\n\n')
-      };
-    }
-    failed++;
-    const why = outcome?.problem || (entry && 'failure' in entry && entry.failure) || 'no result';
-    return {
-      path: label,
-      ok: false,
-      severity: 'failed',
-      summary: `No review: ${why}`.slice(0, 300),
-      text: `No review: ${why.replace(/\.$/, '')}.`
-    };
+    return { path: file.path + (kindNames[file.kind] ?? ''), ...reviewOf(answer, assistant) };
   });
+  const succeeded = entries.filter(entry => entry.ok).length;
+  const failed = entries.length - succeeded;
   const note = `${succeeded} reviewed${failed ? `, ${failed} without a result` : ''}`;
   // All of it or nothing: after a crash in the middle, the report would be added a second time.
   store.transaction(() => {

@@ -112,7 +112,7 @@ export class ApiClient {
     }
     return url.href;
   }
-  // A request that was stopped by the user keeps its own reason; everything else means the connection failed.
+  // A request that was stopped by the user keeps its own reason. Everything else means the connection failed.
   private broken(cause: unknown, message: string, signal?: AbortSignal): unknown {
     if (signal?.aborted || cause instanceof ProviderError) return cause;
     const slow = cause instanceof Error && cause.name === 'TimeoutError';

@@ -37,7 +37,7 @@ export class AppState {
     if (model && !connections.connected(this.store.settings().model)) this.store.saveSettings({ ...this.store.settings(), model });
   }
 
-  // Reserved money of requests in flight counts for the spending guard but is not spent yet; the screen shows what is settled.
+  // Reserved money of requests in flight counts for the spending guard but is not spent yet. The screen shows what is settled.
   settled(total: number) {
     return Math.max(0, total - this.runs.reservedTotal());
   }
@@ -67,7 +67,7 @@ export class AppState {
     this.runs.finish(run, () => ({ ...this.money() }));
   }
 
-  // Changes that affect every conversation wait until nothing is running; a change to one conversation only waits for that one.
+  // Changes that affect every conversation wait until nothing is running. A change to one conversation only waits for that one.
   requireNoRuns() {
     if (this.runs.size) throw fail('Stop the running tasks before making this change.', 409);
   }

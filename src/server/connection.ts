@@ -29,7 +29,7 @@ interface Link {
 export class Connections implements ModelAccess {
   private readonly links: Link[];
   readonly saved: SavedKeys;
-  // `clients` replaces the part that talks to an API; the tests and the demo use it.
+  // `clients` replaces the part that talks to an API. The tests and the demo use it.
   constructor(environment: Record<string, string | undefined>, clients: Record<string, ProviderClient> = {}, saved = new SavedKeys(null)) {
     this.saved = saved;
     this.links = providers.map(provider => {
@@ -93,7 +93,8 @@ export class Connections implements ModelAccess {
       if (auth) Object.assign(link, { auth, source: 'safe' });
     }
   }
-  // Saves the key that is used now, or removes the saved one and goes on using it until the app is closed. Resolves to false when that did not work.
+  // Saves the key that is used now, or removes the saved one and goes on using it until the app is closed. Resolves to false when that did
+  // not work.
   async remember(provider: unknown, wanted: boolean): Promise<boolean> {
     const link = this.find(provider);
     const {
@@ -109,7 +110,7 @@ export class Connections implements ModelAccess {
     return done;
   }
   // Keys from the environment and saved ones never go through the Connect button, so the models (and their limits) load here. One provider that
-  // does not answer does not keep the others waiting; the error says which one it was.
+  // does not answer does not keep the others waiting. The error says which one it was.
   async load(): Promise<void> {
     const connected = this.links.filter(link => link.auth.key);
     const results = await Promise.allSettled(

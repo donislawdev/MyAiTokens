@@ -94,7 +94,7 @@ export async function syntaxProblem(name: string, after: unknown, before?: unkno
 }
 
 // --- Full output of long commands ---
-// Kept in memory for the conversation that ran the command, the latest 30 only; they are gone after a restart.
+// Kept in memory for the conversation that ran the command, the latest 30 only. They are gone after a restart.
 export class Outputs {
   items = new Map<string, { sessionId: string; text: string }>();
   readonly max: number;
@@ -134,6 +134,6 @@ export class Outputs {
     const from = Math.min(text.length, Math.max(0, isInteger(offset) ? offset : 0));
     const part = text.slice(from, from + size);
     const next = from + part.length;
-    return `[Characters ${from.toLocaleString('en-US')}–${next.toLocaleString('en-US')} of ${text.length.toLocaleString('en-US')}]\n${part}${next < text.length ? `\n[Continue with offset ${next}.]` : ''}`;
+    return `[Characters ${from.toLocaleString('en-US')}-${next.toLocaleString('en-US')} of ${text.length.toLocaleString('en-US')}]\n${part}${next < text.length ? `\n[Continue with offset ${next}.]` : ''}`;
   }
 }

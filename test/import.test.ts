@@ -10,7 +10,7 @@ import * as importerModule from '../src/conversation/importer.ts';
 import { messageBody } from '../src/providers/anthropic/request.ts';
 import { appFixture, beforeCleanup, fixture, loosely, openStore, textResponse, turn } from './support/app.ts';
 import { png } from './support/helpers.ts';
-import { fuzz } from './support/random.ts';
+import { fuzz, type Random } from './support/random.ts';
 
 const { validateImport } = loosely(importerModule);
 
@@ -171,6 +171,20 @@ const sample = () => ({
   ]
 });
 
+const odd = ['', ' ', 'assistant', 'user', 'tool_use', 'text', '__proto__', 'x'.repeat(5000), '\0', '\ud800'];
+const other = [null, 0, -1, 1e300, true, [], {}, [null], { type: 'text' }];
+// Walks to a random place in the file and changes what is there.
+function damage(place: any, random: Random): void {
+  const key: any = random.pick(Object.keys(place));
+  const inner = place[key];
+  if (inner && typeof inner === 'object' && Object.keys(inner).length && random.between(0, 4)) return damage(inner, random);
+  if (Array.isArray(place) && random.between(0, 1)) {
+    if (random.between(0, 1)) place.splice(Number(key), 1);
+    else place.push(structuredClone(inner));
+  } else if (!random.between(0, 3)) delete place[key];
+  else place[key] = structuredClone(random.pick<unknown>([...odd, ...other]));
+}
+
 test('an import with something wrong in it is refused with a reason, or opens like any other conversation', async t => {
   const root = await fixture(t);
   const store = openStore(root);
@@ -210,44 +224,8 @@ test('an import with something wrong in it is refused with a reason, or opens li
   use(sample());
   assert.equal(opened, 1);
   await fuzz(random => {
-    const data: any = sample();
-    for (let count = random.between(1, 2); count > 0; count--) {
-      // Walk to a random place in the file and change what is there.
-      let place = data;
-      let key: any;
-      for (;;) {
-        key = random.pick(Object.keys(place));
-        if (place[key] === null || typeof place[key] !== 'object' || !Object.keys(place[key]).length || !random.between(0, 4)) break;
-        place = place[key];
-      }
-      if (Array.isArray(place) && random.between(0, 1)) {
-        if (random.between(0, 1)) place.splice(Number(key), 1);
-        else place.push(structuredClone(place[key]));
-      } else if (!random.between(0, 3)) delete place[key];
-      else {
-        place[key] = random.pick([
-          null,
-          0,
-          -1,
-          1e300,
-          '',
-          ' ',
-          'assistant',
-          'user',
-          'tool_use',
-          'text',
-          '__proto__',
-          [],
-          {},
-          [null],
-          { type: 'text' },
-          true,
-          'x'.repeat(5000),
-          '\0',
-          '\ud800'
-        ]);
-      }
-    }
+    const data = sample();
+    for (let count = random.between(1, 2); count > 0; count--) damage(data, random);
     use(JSON.parse(JSON.stringify(data)));
   }, 500);
   assert.ok(refused > 50 && opened > 50, `${refused} refused, ${opened} opened`);

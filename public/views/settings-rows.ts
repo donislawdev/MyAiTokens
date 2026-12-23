@@ -1,4 +1,5 @@
-// The rows that the pages of Settings are made of. Each one shows a setting, writes what the user changes into the edits, and can say what is wrong.
+// The rows that the pages of Settings are made of. Each one shows a setting, writes what the user changes into the edits, and can say what
+// is wrong.
 import { h } from '../core/dom.ts';
 import { numberRules, type Edits, type NumberSetting, type SettingProblem } from '../logic/settings-form.ts';
 import { chooser, searchFrom, type Choice } from '../parts/menu.ts';

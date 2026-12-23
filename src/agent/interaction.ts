@@ -26,7 +26,7 @@ async function askUser({ actions, signal }: CodeContext, input: ToolInput): Prom
   return `The user answered: ${answer}`;
 }
 
-// The checklist itself is shown from this call's input in the conversation; the result only confirms it.
+// The checklist itself is shown from this call's input in the conversation. The result only confirms it.
 function updatePlan(input: ToolInput): string {
   if (!Array.isArray(input.steps) || !input.steps.length || input.steps.length > 30) throw new Error('Give between 1 and 30 steps.');
   const valid = (step: unknown) =>
