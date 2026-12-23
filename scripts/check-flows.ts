@@ -33,9 +33,7 @@ test('a conversation: the answer arrives, it is still there after a reload, and 
   assert.equal(await page.run(() => document.querySelectorAll('.prose img, .prose script, .prose iframe').length), 0);
   await page.waitGone('Stop');
   assert.match(await page.run(() => location.hash), /^#\/[\w-]{36}$/);
-  await page.run(() => {
-    location.reload();
-  });
+  await page.reload();
   await page.waitFor('onerror');
   assert.equal(await page.run(() => (globalThis as { hacked?: boolean }).hacked), undefined);
   assert.deepEqual(page.errors, []);
@@ -397,9 +395,7 @@ test('the keyboard is enough: a new conversation, a dialog that gives the focus 
   await page.type('haiku 5.5');
   await page.key('Enter');
   await page.waitFor('Claude Haiku 5.5');
-  await page.run(() => {
-    location.reload();
-  });
+  await page.reload();
   await page.waitFor('Claude Haiku 5.5');
   assert.equal(await page.run(() => document.documentElement.dataset.theme), 'dusk');
   assert.deepEqual(page.errors, []);

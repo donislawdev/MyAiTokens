@@ -191,6 +191,14 @@ export class Page {
       );
     }
   }
+  // Ends when the new page is drawn. The old one stays on the screen for a moment and has the same words on it, so waiting for some text is not
+  // enough: what is asked next would be answered by a page that has only just begun to load.
+  async reload() {
+    const old = await this.run(() => performance.timeOrigin);
+    await this.send('Page.reload');
+    const isNew = (before: number) => performance.timeOrigin !== before && !!document.querySelector('.shell');
+    await until('the page to be drawn again', () => this.run(isNew, old).catch(() => false));
+  }
   async run<Result, Values extends unknown[]>(work: (...values: Values) => Result, ...values: Values): Promise<Awaited<Result>> {
     const { result, exceptionDetails } = await this.send('Runtime.evaluate', {
       expression: `(${work})(...${JSON.stringify(values)})`,
