@@ -15,8 +15,9 @@ const commandLabel = (command: Command) => [command.executable, ...command.args]
 type CommandRun = Awaited<ReturnType<typeof runCommand>>;
 const succeeded = (run: CommandRun) => run.code === 0 && !run.timedOut && !run.cancelled;
 const noProcesses = 'Background processes are not available in this app.';
+const leftBehind = ', but something that it started may still be running, and this app can neither stop nor read that';
 const endOf = ({ code, left }: Pick<ProcessView, 'code' | 'left'>) =>
-  `ended with exit code ${code}${left ? ', but something that it started may still be running, and this app can neither stop nor read that' : ''}`;
+  (code === null ? 'was stopped' : `ended with exit code ${code}`) + (left ? leftBehind : '');
 
 export class Changes {
   private readonly context: CodeContext;

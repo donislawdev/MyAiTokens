@@ -141,7 +141,7 @@ function showOutput({ id, command }: ProcessView) {
 const endOf = ({ code, left }: ProcessView) =>
   left
     ? h('span', { class: 'fine warn', 'data-tip': t('activity.processLeftNote') }, t('activity.processLeft'))
-    : h('span', { class: 'fine' }, t('activity.processEnded', { code: String(code ?? '?') }));
+    : h('span', { class: 'fine' }, code === null ? t('activity.processStopped') : t('activity.processEnded', { code: String(code) }));
 const processRow = (item: ProcessView): Entry => ({
   key: item.id,
   stamp: `${item.running} ${item.code} ${item.left}`,

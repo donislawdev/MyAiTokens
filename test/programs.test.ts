@@ -1,9 +1,11 @@
 // Starting other programs: which file really starts, and what is left of it afterwards.
 import assert from 'node:assert/strict';
+import type { ChildProcess } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { capture, runCommand } from '../src/project/commands.ts';
+import { capture, runCommand, watchEnd } from '../src/project/commands.ts';
 import { Processes } from '../src/project/processes.ts';
 import { findProgram, installed, type Computer } from '../src/project/programs.ts';
 import { fixture } from './support/app.ts';
@@ -131,4 +133,23 @@ test('a background process that is stopped, or ends, is over, and what it left b
   assert.deepEqual([processes.output(ended.id)?.code, processes.output(ended.id)?.left], [3, true]);
   assert.deepEqual(processes.running(), []);
   assert.equal(await processes.stop('unknown'), null);
+});
+
+test('nobody waits for ever for a program that cannot be stopped, and nothing is done to one that is over', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const watched = () => {
+    const child = new EventEmitter().on('error', () => {});
+    let abandoned = 0;
+    const ending = watchEnd(child as ChildProcess, () => abandoned++);
+    return { child, ending, count: () => abandoned };
+  };
+  const stubborn = watched();
+  stubborn.ending.stop();
+  stubborn.child.emit('error', new Error('not allowed'));
+  const over = watched();
+  over.child.emit('exit');
+  over.child.emit('close');
+  over.ending.stop();
+  t.mock.timers.tick(60000);
+  assert.deepEqual([stubborn.count(), over.count()], [1, 0]);
 });

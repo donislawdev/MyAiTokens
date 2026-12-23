@@ -39,6 +39,8 @@ export const launch = (executable: string, args: string[], options: SpawnOptions
 function killTree(child: ChildProcess) {
   if (!child.pid) return;
   if (windows) {
+    // What it started can only be found through it. After its end, Windows may have given its number to a program that has nothing to do with it.
+    if (child.exitCode !== null || child.signalCode !== null) return;
     const tool = path.join(windowsFolder(), 'System32', 'taskkill.exe');
     spawn(tool, ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' })
       .on('error', () => child.kill())
@@ -61,6 +63,7 @@ const quiet = 3000;
 export function watchEnd(child: ChildProcess, abandoned: () => void) {
   let patience: NodeJS.Timeout | undefined;
   let stopped = false;
+  let closed = false;
   const wait = () => {
     clearTimeout(patience);
     patience = setTimeout(() => {
@@ -72,12 +75,17 @@ export function watchEnd(child: ChildProcess, abandoned: () => void) {
   child.on('exit', () => {
     if (!stopped) wait();
   });
-  for (const over of ['close', 'error']) child.on(over, () => clearTimeout(patience));
+  // An error is not the end: it can also say that the program could not be stopped.
+  child.on('close', () => {
+    closed = true;
+    clearTimeout(patience);
+  });
   return {
     heard: () => {
       if (patience && !stopped) wait();
     },
     stop: () => {
+      if (closed) return;
       killTree(child);
       if (!stopped) wait();
       stopped = true;
