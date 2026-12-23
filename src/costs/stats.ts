@@ -54,7 +54,8 @@ export function usageStats(rows: UsageRow[], overrides: Record<string, Rate> = {
     if (Date.parse(row.created) >= weekStart) add(result.week);
     if (Date.parse(row.created) >= monthStart) add(result.month);
     if (row.note?.startsWith('Context compaction')) add(result.compaction);
-    add(result.byModel[row.model] ??= blank());
+    result.byModel[row.model] ??= blank();
+    add(result.byModel[row.model]);
   }
   const today = new Date(now), daysToCome = (new Date(today.getFullYear(), today.getMonth() + 1, 1).getTime() - now) / 864e5;
   if (pace !== null) result.monthEnd = result.month.cost + pace * daysToCome;
@@ -65,7 +66,7 @@ export function usageStats(rows: UsageRow[], overrides: Record<string, Rate> = {
 const csvCell = (value: unknown) => {
   let text = value === null || value === undefined ? '' : String(value);
   if (typeof value === 'string' && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
-  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 };
 
 // The whole ledger as CSV. Rows may carry a `title` from the conversation they belong to.

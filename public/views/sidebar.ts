@@ -79,12 +79,12 @@ function entries(): Entry[] {
   });
 }
 
-let timer = 0, latest = 0;
+let timer: ReturnType<typeof setTimeout> | undefined, latest = 0;
 function search(text: string) {
   clearTimeout(timer);
   const query = text.trim(), turn = ++latest;
   if (query.length < 2) { hits = null; changed('app'); return; }
-  timer = window.setTimeout(async () => {
+  timer = setTimeout(async () => {
     try { const found = await get<SearchHit[]>(`/api/search?q=${encodeURIComponent(query.slice(0, 200))}`); if (turn === latest) { hits = found; changed('app'); } }
     catch (error) { toast(messageOf(error), { kind: 'bad' }); }
   }, 250);

@@ -22,7 +22,7 @@ export class NoSafe extends Error {}
 
 // Long enough for somebody who has to unlock it first.
 const patience = 60000;
-const run = (executable: string, args: string[], input = '') => capture(executable, args, homedir(), patience, 1e6, undefined, undefined, { input, errorsApart: true, env: desktopEnvironment() });
+const run = (executable: string, args: string[], input = '') => capture(executable, args, homedir(), { timeout: patience, maxBytes: 1e6, input, errorsApart: true, env: desktopEnvironment() });
 // What the program said stays out of the message: it could repeat a part of what it was given.
 const failed = (what: string, code: number | null) => new Error(`The saved keys could not be ${what} (code ${code ?? 'none'}).`);
 const encode = (text: string) => Buffer.from(text, 'utf8').toString('base64'), decode = (text: string) => Buffer.from(text.trim(), 'base64').toString('utf8');
@@ -54,7 +54,7 @@ export function windowsSafe(folder: string, windows?: string): KeySafe {
 // The Keychain. `keychain` names another one than the usual one of the account; the tests use one of their own.
 export function macSafe(keychain = ''): KeySafe {
   const program = '/usr/bin/security', item = ['-s', appName, '-a', 'keys'], place = keychain ? [keychain] : [], missing = 44;
-  const quote = (text: string) => `"${text.replace(/["\\]/g, '\\$&')}"`;
+  const quote = (text: string) => `"${text.replace(/["\\]/g, String.raw`\$&`)}"`;
   const read = async () => {
     const { code, output } = await run(program, ['find-generic-password', ...item, '-w', ...place]);
     if (code === missing) return null;

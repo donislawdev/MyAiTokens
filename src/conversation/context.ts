@@ -109,7 +109,7 @@ export function expandBlock(store: Pick<Store, 'blob'>, block: ContentBlock): Co
 // The rule depends only on which turns are finished, so it is the same for every step of a turn and the prompt cache stays valid.
 export function pruneOldResults(history: HistoryMessage[], { minChars = 1500 } = {}): number {
   const starts = turnStarts(history);
-  const current = starts.length ? starts[starts.length - 1] : -1;
+  const current = starts.at(-1) ?? -1;
   if (current <= 0) return 0;
   const calls = new Map<string, ToolUseBlock>();
   for (const message of history.slice(0, current)) for (const block of message.content) if (block.type === 'tool_use') calls.set(block.id, block);

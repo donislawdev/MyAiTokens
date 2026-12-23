@@ -27,7 +27,7 @@ const failures: Record<string, ErrorKind> = {
   rate_limit_exceeded: 'rate', too_many_requests: 'rate', quota_exceeded: 'rate', payment_required: 'credit', authentication: 'key', permission_denied: 'key', invalid_request: 'request', failed_precondition: 'request'
 };
 // Answers that Google's rules stopped. Asking again changes nothing.
-const blocked = ['safety', 'recitation', 'language', 'prohibited_content', 'spii', 'blocklist', 'content_blocked'];
+const blocked = new Set(['safety', 'recitation', 'language', 'prohibited_content', 'spii', 'blocklist', 'content_blocked']);
 
 // A request from this size on is saved for the next one, unless that is turned off.
 const smallestSaved = 4096;
@@ -70,7 +70,7 @@ class Answer {
     }
   }
   private fail({ code, message }: JsonObject) {
-    if (blocked.includes(asText(code))) { this.stopped = asText(message); return; }
+    if (blocked.has(asText(code))) { this.stopped = asText(message); return; }
     throw new ProviderError(`${company}: ${asText(message) || 'the answer broke off.'}`, { kind: failures[asText(code)] ?? 'overloaded' });
   }
   private begin(index: number, step: JsonObject) {

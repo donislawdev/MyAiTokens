@@ -23,7 +23,7 @@ import { openSettings } from './settings.ts';
 // --- Files ---
 const readUrl = (file: File) => new Promise<string>((resolve, reject) => {
   const reader = new FileReader();
-  reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error);
+  reader.onload = () => resolve(String(reader.result)); reader.onerror = () => reject(reader.error ?? new Error(file.name));
   reader.readAsDataURL(file);
 });
 async function read(file: File): Promise<Attachment | null> {

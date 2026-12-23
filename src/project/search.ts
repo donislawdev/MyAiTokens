@@ -26,7 +26,7 @@ export async function searchFiles(workspace: Workspace, query: unknown, options:
   if (typeof query !== 'string' || !query || query.length > 500) throw new Error('Search requires 1–500 characters.');
   const search: Search = {
     query, regex: options.regex === true,
-    filter: isText(options.path) ? options.path.toLowerCase().replace(/\\/g, '/').slice(0, 200) : '',
+    filter: isText(options.path) ? options.path.toLowerCase().replaceAll('\\', '/').slice(0, 200) : '',
     context: isInteger(options.context) ? Math.min(3, Math.max(0, options.context)) : 0,
     // mode "files" reports only which files match and how often: one line per file instead of one per match.
     filesOnly: options.mode === 'files',
@@ -47,7 +47,11 @@ async function readAll(workspace: Workspace, { filter }: Search, look: (file: st
     if (filter && !file.toLowerCase().includes(filter)) continue;
     let text: string;
     // The list already follows the Git ignore rules, so a per-file `git check-ignore` process would only add delay.
-    try { text = await workspace.read(file, false, maxSearchBytes); } catch (error) { if (/MB\./.test(errorMessage(error))) skippedLarge.push(file); continue; }
+    try { text = await workspace.read(file, false, maxSearchBytes); }
+    catch (error) {
+      if (/MB\./.test(errorMessage(error))) skippedLarge.push(file);
+      continue;
+    }
     filesSearched++; scanned += text.length;
     enough = look(file, text);
   }

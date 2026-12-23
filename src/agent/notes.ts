@@ -20,6 +20,6 @@ export function changeNotes(store: Store, repo: string, add: string[], remove: s
   for (const note of add) if (!lines.some(line => same(line, note))) lines.push(`- ${note}`);
   const text = lines.join('\n');
   if (text.length > maxNotes) throw new Error(`The notes for this project would exceed ${maxNotes.toLocaleString('en-US')} characters. Remove outdated notes first.`);
-  store.saveSettings({ ...settings, projectNotes: { ...(settings.projectNotes || {}), [repo]: text } });
+  store.saveSettings({ ...settings, projectNotes: { ...settings.projectNotes, [repo]: text } });
   return { total: lines.length, removed: removed.map(plain) };
 }

@@ -55,9 +55,9 @@ document.title = appName;
 windows.key = provider => openSettings('providers', provider);
 windows.project = () => openProjectDialog();
 startTooltips();
-window.addEventListener('popstate', followAddress);
+globalThis.addEventListener('popstate', followAddress);
 document.addEventListener('keydown', shortcuts);
 // An error in the page itself is said and not swallowed. It is also in the console, for a report.
-window.addEventListener('error', event => { if (event.error) toast(t('state.failed', { message: messageOf(event.error) }), { kind: 'bad' }); });
-window.addEventListener('unhandledrejection', event => toast(t('state.failed', { message: messageOf(event.reason) }), { kind: 'bad' }));
+globalThis.addEventListener('error', event => { if (event.error) toast(t('state.failed', { message: messageOf(event.error) }), { kind: 'bad' }); });
+globalThis.addEventListener('unhandledrejection', event => toast(t('state.failed', { message: messageOf(event.reason) }), { kind: 'bad' }));
 void start();

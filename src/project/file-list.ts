@@ -46,7 +46,10 @@ async function existing(root: string, candidates: string[]): Promise<string[]> {
 }
 // What stands in one folder of a project without Git. One unreadable folder must not hide the rest of the project.
 async function openFolder(root: string, folder: string): Promise<{ folders: string[]; files: string[] }> {
-  const entries = await fs.readdir(path.join(root, folder), { withFileTypes: true }).catch((error: unknown) => { if (!folder) throw error; return []; });
+  const entries = await fs.readdir(path.join(root, folder), { withFileTypes: true }).catch((error: unknown) => {
+    if (!folder) throw error;
+    return [];
+  });
   const inside = entries.map(entry => ({ entry, relative: folder ? `${folder}/${entry.name}` : entry.name })).filter(({ entry, relative }) => !entry.isSymbolicLink() && allowedPath(relative));
   return { folders: inside.filter(({ entry }) => entry.isDirectory()).map(({ relative }) => relative), files: inside.filter(({ entry }) => entry.isFile()).map(({ relative }) => relative) };
 }

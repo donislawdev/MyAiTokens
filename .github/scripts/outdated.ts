@@ -35,11 +35,15 @@ const week = 7 * 86400000;
 export function newestWithin(major: number, releases: Release[], now = Date.now()): string {
   const settled = releases.filter(({ tag_name: tag, prerelease, published_at: date }) => !prerelease && numbers(tag)[0] === major && now - Date.parse(date) > week).map(release => release.tag_name);
   if (!settled.length) throw new Error(`No release of version ${major} was found.`);
-  return settled.reduce((best, tag) => isNewer(tag, best) ? tag : best);
+  return settled.reduce((best, tag) => isNewer(tag, best) ? tag : best, settled[0]);
 }
 // The app counts with the prices that it has inside, and a limit is worth nothing with an old one.
-export const oldPrices = (now = Date.now(), list: { company: string; checked: string; pricingPage: string }[] = [...providers], days = 60): string[] => list.filter(({ checked }) => !(now - Date.parse(checked) <= days * 86400000))
-  .map(({ company, checked, pricingPage }) => `The models and prices of ${company} were compared with the official page on ${checked}, more than ${days} days ago: ${pricingPage}`);
+export function oldPrices(now = Date.now(), list: { company: string; checked: string; pricingPage: string }[] = [...providers], days = 60): string[] {
+  // A date that cannot be read is not a recent one.
+  const recent = (checked: string) => now - Date.parse(checked) <= days * 86400000;
+  return list.filter(({ checked }) => !recent(checked))
+    .map(({ company, checked, pricingPage }) => `The models and prices of ${company} were compared with the official page on ${checked}, more than ${days} days ago: ${pricingPage}`);
+}
 
 async function read<T>(url: string, headers: Record<string, string> = {}): Promise<T> {
   const answer = await fetch(url, { headers, signal: AbortSignal.timeout(30000) });
@@ -58,8 +62,8 @@ async function checkWix(): Promise<string[]> {
 }
 
 if (import.meta.main) {
-  const answers = await Promise.allSettled([checkNode(), checkWix(), oldPrices()]);
-  const problems = answers.flatMap(answer => answer.status === 'fulfilled' ? answer.value : [errorMessage(answer.reason)]);
+  const answers = await Promise.allSettled([checkNode(), checkWix()]);
+  const problems = [...answers.flatMap(answer => answer.status === 'fulfilled' ? answer.value : [errorMessage(answer.reason)]), ...oldPrices()];
   for (const problem of problems) console.log(problem);
   if (!problems.length) console.log('Everything that is written down by hand is up to date.');
   process.exitCode = problems.length ? 1 : 0;

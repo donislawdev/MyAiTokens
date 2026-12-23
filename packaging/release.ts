@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import manifest from '../package.json' with { type: 'json' };
+import { findProgram } from '../src/project/programs.ts';
 import { errorMessage } from '../src/values.ts';
 import { nameOf } from './files.ts';
 
@@ -24,7 +25,7 @@ export const releaseFiles = (version: string) => ({
 export const files = releaseFiles(manifest.version);
 export const packages = [files.msi, files.zip, files.macos, files.linux];
 
-export const gh = (...args: string[]) => execFileSync('gh', args, { encoding: 'utf8', env: { ...process.env, GH_REPO: repository }, stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 5e7 });
+export const gh = (...args: string[]) => execFileSync(findProgram('gh'), args, { encoding: 'utf8', env: { ...process.env, GH_REPO: repository }, stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 5e7 });
 export const digestOf = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex');
 export const refuse = (problems: string[]) => { if (problems.length) throw new Error(problems.join('\n')); };
 
@@ -162,7 +163,7 @@ const steps: Record<string, (folder: string, value: string) => unknown> = {
     checkStatements(folder, path.join(folder, files.statement));
     const commands = readmeCommands(readFileSync(path.join(root, 'README.md'), 'utf8'), manifest.version);
     if (!commands.length) throw new Error('The README has no command that checks a download.');
-    for (const command of commands) execFileSync('gh', command, { cwd: folder, stdio: 'inherit' });
+    for (const command of commands) execFileSync(findProgram('gh'), command, { cwd: folder, stdio: 'inherit' });
   }
 };
 

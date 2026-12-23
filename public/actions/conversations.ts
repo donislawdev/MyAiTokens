@@ -18,7 +18,7 @@ import { loadConversation, refreshApp, started, startTicker } from './tasks.ts';
 
 // --- Which one is open. The address of the page names it, so a reload, a bookmark, and the Back button lead to it. ---
 const addressOf = (id: string | null) => id ? `#/${id}` : '#/';
-export const idInAddress = () => location.hash.match(/^#\/([a-f0-9-]{8,})$/)?.[1] ?? null;
+export const idInAddress = () => /^#\/([a-f0-9-]{8,})$/.exec(location.hash)?.[1] ?? null;
 const go = (id: string | null) => { if (location.hash !== addressOf(id)) history.pushState(null, '', addressOf(id)); };
 
 export async function openConversation(id: string) {

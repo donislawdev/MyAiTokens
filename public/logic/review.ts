@@ -2,7 +2,7 @@
 // the token use low.
 import { t } from '../texts/index.ts';
 
-const refPattern = /^[A-Za-z0-9_][A-Za-z0-9._\/@~^{}-]{0,199}$/;
+const refPattern = /^\w[\w./@~^{}-]{0,199}$/;
 
 type ReviewTarget = { kind: 'changes' } | { kind: 'pr'; number: number; url: string } | { kind: 'branch'; name: string };
 
@@ -11,7 +11,7 @@ type ReviewTarget = { kind: 'changes' } | { kind: 'pr'; number: number; url: str
 export function parseReviewTarget(input: unknown): ReviewTarget {
   const text = String(input ?? '').trim();
   if (!text) return { kind: 'changes' };
-  const pull = text.match(/^https?:\/\/[^\s/]+\/([^\s/]+)\/([^\s/]+)\/pull\/(\d{1,9})(?:[/?#]\S*)?$/i);
+  const pull = /^https?:\/\/[^\s/]+\/([^\s/]+)\/([^\s/]+)\/pull\/(\d{1,9})(?:[/?#]\S*)?$/i.exec(text);
   if (pull) return { kind: 'pr', number: Number(pull[3]), url: `https://${text.replace(/^https?:\/\//i, '').split('/').slice(0, 5).join('/')}` };
   if (/^https?:\/\//i.test(text)) throw new Error(t('review.badLink'));
   if (!refPattern.test(text) || text.includes('..')) throw new Error(t('review.badName'));

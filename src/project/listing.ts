@@ -4,7 +4,7 @@ import type { SearchResult } from './search.ts';
 
 // Compact listing: one path per line, and a directory overview when there are too many files to list at once.
 export function formatListing(files: string[], directory: unknown = '', contains: unknown = '', capped = false): string {
-  const prefix = typeof directory === 'string' && directory ? `${withoutEnd(directory.replace(/\\/g, '/').replace(/^\/+/, ''), '/')}/` : '';
+  const prefix = typeof directory === 'string' && directory ? `${withoutEnd(directory.replaceAll('\\', '/').replace(/^\/+/, ''), '/')}/` : '';
   const needle = typeof contains === 'string' ? contains.toLowerCase() : '';
   const inside = files.filter(file => (!prefix || file.startsWith(prefix)) && (!needle || file.toLowerCase().includes(needle)));
   const where = `${prefix ? ` under ${prefix}` : ''}${needle ? ` containing "${contains}"` : ''}`;

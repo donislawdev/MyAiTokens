@@ -31,11 +31,11 @@ function symbolEnd(name: string, lines: string[], start: number): number {
   return /\.(pyi?)$/i.test(name) ? indentedEnd(lines, start) : bracesEnd(lines, start, /\.rb$/i.test(name));
 }
 function sectionEnd(lines: string[], start: number): number {
-  const level = (line: string) => line.match(/^#{1,6}(?=\s)/)?.[0].length ?? Infinity, own = level(lines[start - 1]);
+  const level = (line: string) => /^#{1,6}(?=\s)/.exec(line)?.[0].length ?? Infinity, own = level(lines[start - 1]);
   const next = lines.findIndex((line, index) => index >= start && level(line) <= own);
   return next < 0 ? lines.length : next;
 }
-const indentOf = (line: string) => (line.match(/^\s*/)?.[0] ?? '').replace(/\t/g, '    ').length;
+const indentOf = (line: string) => (/^\s*/.exec(line)?.[0] ?? '').replaceAll('\t', '    ').length;
 function indentedEnd(lines: string[], start: number): number {
   const own = indentOf(lines[start - 1]);
   let last = start;
@@ -79,11 +79,11 @@ export function projectMap(files: string[], limit = 6000): { text: string; cut: 
       node.dirs.set(part, next);
       node = next; node.total++;
     }
-    node.files.push(parts[parts.length - 1]);
+    node.files.push(parts.at(-1)!);
   }
   const kinds = (names: string[]) => {
     const counts = new Map<string, number>();
-    for (const name of names) { const ext = (name.match(/\.[^.]+$/) || ['(none)'])[0]; counts.set(ext, (counts.get(ext) || 0) + 1); }
+    for (const name of names) { const ext = /\.[^.]+$/.exec(name)?.[0] ?? '(none)'; counts.set(ext, (counts.get(ext) || 0) + 1); }
     return [...counts].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([ext, count]) => `${ext} ×${count}`).join(', ');
   };
   let out: string[] = [], size = 0, cut = false;
@@ -135,8 +135,8 @@ export async function readSymbol(workspace: Workspace, relative: string, name: u
   const result = outlineText(relative, text);
   if (!result) throw new Error('read_symbol works on the same kinds of files as file_outline. Use read_file with a line range instead.');
   const lines = text.split(/\r?\n/), wanted = name.trim();
-  const escaped = wanted.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const word = new RegExp(`(^|[^\\w$])${escaped}([^\\w$]|$)`, markdownFile.test(relative) ? 'i' : '');
+  const escaped = RegExp.escape(wanted);
+  const word = new RegExp(String.raw`(^|[^\w$])${escaped}([^\w$]|$)`, markdownFile.test(relative) ? 'i' : '');
   const found = result.rows.map(row => Number(row.split('\t')[0])).filter(line => word.test(lines[line - 1]));
   if (!found.length) throw new Error(`No function, class, or heading named "${wanted}" in ${workspace.prefix}${relative}. Use file_outline to see what it contains.`);
   const start = found[0], end = symbolEnd(relative, lines, start);

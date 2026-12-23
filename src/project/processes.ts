@@ -55,7 +55,7 @@ export class Processes {
   }
   own(sessionId: string, id: unknown) {
     const item = this.items.get(String(id));
-    if (!item || item.sessionId !== sessionId) throw new Error(`There is no background process "${id}" in this conversation.`);
+    if (item?.sessionId !== sessionId) throw new Error(`There is no background process "${id}" in this conversation.`);
     return item;
   }
   // The output since the model last read it, at most `limit` characters (the newest). With waitMs, waits for new output or the end.

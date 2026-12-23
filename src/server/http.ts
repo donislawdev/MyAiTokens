@@ -45,7 +45,7 @@ export function sendFile(response: ServerResponse, data: string | Uint8Array, ty
 // Runs the route for a request. Returns false when no route matches.
 export async function dispatch(routes: Route[], request: IncomingMessage, response: ServerResponse, url: URL): Promise<boolean> {
   for (const { method, path, handle } of routes) {
-    const match = request.method === method ? url.pathname.match(path) : null;
+    const match = request.method === method ? path.exec(url.pathname) : null;
     if (!match) continue;
     const send = (data: unknown, status = 200) => sendJson(response, data, status);
     const result = await handle({ request, response, url, params: match.slice(1), send, body: (limit = 1e6) => jsonBody(request, limit) });

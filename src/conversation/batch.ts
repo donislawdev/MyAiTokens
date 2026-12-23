@@ -84,7 +84,7 @@ function chooseFiles(basket: Basket, files: string[], { mode, filter }: BatchSco
     if (left) basket.skip(`${left} file${left === 1 ? '' : 's'}`, 'lock files, minified or generated bundles, images, archives, and binaries are not reviewed');
     return wanted;
   }
-  const needle = isText(filter) ? filter.trim().toLowerCase().replace(/\\/g, '/') : '';
+  const needle = isText(filter) ? filter.trim().toLowerCase().replaceAll('\\', '/') : '';
   if (needle.length < 2 || needle.length > 200) throw new Error('Enter at least two characters of the path to review, for example src/ or .ts.');
   return files.filter(file => file.toLowerCase().includes(needle));
 }

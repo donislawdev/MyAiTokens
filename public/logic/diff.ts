@@ -51,7 +51,7 @@ function middle(a: string[], b: string[]): DiffLine[] {
     if (x === from) out.push(fresh(b[--y])); else out.push(gone(a[--x]));
   }
   while (x > 0) out.push(same(a[--x]));
-  return removedFirst(out.reverse());
+  return removedFirst(out.toReversed());
 }
 // Within one block of changes, what was removed stands above what was added.
 function removedFirst(lines: DiffLine[]): DiffLine[] {

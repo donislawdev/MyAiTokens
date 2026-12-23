@@ -17,7 +17,7 @@ import { startTooltips } from '../../public/parts/tooltip.ts';
 
 const long = 'A text that is much longer than anybody planned for, because a name, a path, or another language needs the room';
 const word = 'Donaudampfschifffahrtsgesellschaft'.repeat(4);
-const nothing = () => {}, wait = (ms: number) => new Promise<void>(resolve => { window.setTimeout(resolve, ms); });
+const nothing = () => {}, wait = (ms: number) => new Promise<void>(resolve => { setTimeout(resolve, ms); });
 
 const group = (name: string, ...cases: Node[]) => h('section', { class: 'stack' }, h('h2', null, name), cases);
 const sample = (name: string, ...nodes: (Node | null)[]) => h('div', { class: 'case' }, h('p', { class: 'fine' }, name), h('div', { class: 'stack' }, nodes));

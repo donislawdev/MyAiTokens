@@ -10,11 +10,11 @@ import type { AppState } from '../state.ts';
 
 // Every request reads these choices once, when it starts, so they can change while other conversations run.
 // Limits, prices, and timeouts cannot: a request that is already running would not see them.
-const safeWhileRunning = ['sessionId', 'thinkingLevel', 'webAccess', 'autoApprove', 'templates', 'model', 'systemPrompt', 'openAtStart'];
+const safeWhileRunning = new Set(['sessionId', 'thinkingLevel', 'webAccess', 'autoApprove', 'templates', 'model', 'systemPrompt', 'openAtStart']);
 
 async function saveSettings(state: AppState, { body }: Call) {
   const { store, connections } = state, input = await body();
-  if (Object.keys(input).some(name => !safeWhileRunning.includes(name))) state.requireNoRuns();
+  if (Object.keys(input).some(name => !safeWhileRunning.has(name))) state.requireNoRuns();
   const target = isText(input.sessionId) ? input.sessionId : null;
   if (target && input.thinkingLevel !== undefined) state.requireIdle(target);
   return store.saveSettings(validateSettings(input, store.settings(), model => connections.describe(model), target ? store.session(target)?.model : ''));
@@ -59,7 +59,7 @@ async function setCheck({ store }: AppState, { body }: Call) {
   // Words such as push or install, inline code, and paths outside the project never run without a person reading them.
   const reason = commandReviewReason({ ...action.payload, executable: executable === 'npx' ? 'npm' : executable });
   if (reason) throw fail(`This command cannot run automatically: ${reason}`);
-  return store.saveSettings({ ...settings, checkCommands: { ...(settings.checkCommands || {}), [owner.repo]: { executable, args: [...args] } } }).checkCommands;
+  return store.saveSettings({ ...settings, checkCommands: { ...settings.checkCommands, [owner.repo]: { executable, args: [...args] } } }).checkCommands;
 }
 
 async function forgetCommand({ store }: AppState, { body }: Call) {
@@ -89,7 +89,7 @@ export const settingsRoutes = (state: AppState): Route[] => [
   route('GET', '/api/usage/comparison', () => state.compare(recent(state.store.usageRows()))),
   route('GET', '/api/usage/stats', () => usageStats(state.store.usageRows(), state.store.settings().priceOverrides)),
   // The byte-order mark lets spreadsheet programs read non-ASCII conversation titles correctly.
-  route('GET', '/api/usage/export.csv', ({ response }) => sendFile(response, `${String.fromCharCode(0xfeff)}${usageCsv(state.store.usageRowsWithTitle())}`, 'text/csv; charset=utf-8', { 'content-disposition': 'attachment; filename="usage.csv"' })),
+  route('GET', '/api/usage/export.csv', ({ response }) => sendFile(response, `${String.fromCodePoint(0xfeff)}${usageCsv(state.store.usageRowsWithTitle())}`, 'text/csv; charset=utf-8', { 'content-disposition': 'attachment; filename="usage.csv"' })),
   route('POST', '/api/usage/:id', call => correctCost(state, call)),
   route('GET', '/api/storage', () => state.storage()),
   route('POST', '/api/storage/shrink', () => { state.requireNoRuns(); state.store.shrinkDatabase(); return state.storage(); })

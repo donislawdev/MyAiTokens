@@ -20,7 +20,7 @@ export const previewHeaders = {
 
 // A page in a tab of its own could send that whole tab to another address. So the tab gets this page, with the project's one in a frame.
 export const frameHeaders = { 'content-security-policy': "default-src 'none'; frame-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'", 'cache-control': 'no-store' };
-export const framed = (address: string) => `<!doctype html><meta charset="utf-8"><title>Preview</title><style>html,body,iframe{margin:0;width:100%;height:100%;border:0;display:block}</style><iframe title="Preview" sandbox="allow-scripts" src="${address.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}"></iframe>`;
+export const framed = (address: string) => `<!doctype html><meta charset="utf-8"><title>Preview</title><style>html,body,iframe{margin:0;width:100%;height:100%;border:0;display:block}</style><iframe title="Preview" sandbox="allow-scripts" src="${address.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')}"></iframe>`;
 
 export const previewable = (file: unknown) => /\.(html?|svg|png|jpe?g|gif|webp)$/i.test(String(file));
 

@@ -12,7 +12,8 @@ import { openId, page, summaryOf, titleOf } from '../core/page.ts';
 
 // Events of a conversation that is being loaded wait here. Its snapshot says which of them it already contains.
 const queued = new Map<string, RunEvent[]>(), included = new Map<string, number>();
-let source: EventSource | null = null, retry = 0, lastSeq = 0, wasConnected = false, catchingUp = false, ticker = 0;
+let source: EventSource | null = null, lastSeq = 0, wasConnected = false, catchingUp = false;
+let retry: ReturnType<typeof setTimeout> | undefined, ticker: ReturnType<typeof setInterval> | undefined;
 
 const applyMoney = (totals: Partial<Money>) => {
   for (const name of ['spent', 'inFlight', 'spentToday', 'spentMonth'] as const) { const amount = totals[name]; if (typeof amount === 'number') page.app[name] = amount; }
@@ -22,7 +23,7 @@ export async function refreshApp() { page.app = await get<AppSummary>('/api/stat
 // Once a second, so that the time and the estimated cost move even when nothing arrives.
 export function startTicker() {
   if (ticker) return;
-  ticker = window.setInterval(() => { if (page.runs.size) changed('run'); else { clearInterval(ticker); ticker = 0; } }, 1000);
+  ticker = setInterval(() => { if (page.runs.size) changed('run'); else { clearInterval(ticker); ticker = undefined; } }, 1000);
 }
 
 // --- Opening a conversation ---
@@ -168,7 +169,7 @@ export function connect() {
   stream.onerror = () => {
     setConnected(false);
     // A restarted server does not know this page any more, and the browser stops trying.
-    if (stream.readyState === EventSource.CLOSED) retry = window.setTimeout(startAgain, 2000);
+    if (stream.readyState === EventSource.CLOSED) retry = setTimeout(startAgain, 2000);
   };
 }
 export async function begin() {
@@ -177,7 +178,7 @@ export async function begin() {
 }
 async function startAgain() {
   try { await begin(); included.clear(); lastSeq = 0; changed('app'); connect(); }
-  catch { retry = window.setTimeout(startAgain, 3000); }
+  catch { retry = setTimeout(startAgain, 3000); }
 }
 // The browser can also say that it is online, or that the page is visible, before the page has started. The server does not know it yet then.
 const wake = (missed: boolean) => {
@@ -192,5 +193,5 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); return; }
   wake(Date.now() - hiddenAt > 3000);
 });
-window.addEventListener('online', () => wake(true));
-window.addEventListener('pageshow', event => { if (event.persisted) { connect(); void catchUp(); } });
+globalThis.addEventListener('online', () => wake(true));
+globalThis.addEventListener('pageshow', event => { if (event.persisted) { connect(); void catchUp(); } });

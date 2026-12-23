@@ -3,7 +3,7 @@ import { refreshApp } from '../actions/tasks.ts';
 import { get, post, download } from '../core/api.ts';
 import { h, height } from '../core/dom.ts';
 import { page } from '../core/page.ts';
-import { modelInfo } from '../logic/models.ts';
+import { budgetUse, modelInfo } from '../logic/models.ts';
 import { readNumber } from '../logic/settings-form.ts';
 import { budgetTime, rowKind } from '../logic/usage.ts';
 import { fold, loaded, meter } from '../parts/bits.ts';
@@ -12,7 +12,6 @@ import { askText, openDialog } from '../parts/dialog.ts';
 import { table, type Cell } from '../parts/table.ts';
 import { toast } from '../parts/toast.ts';
 import { compact, dateTime, day, money, percent, plainNumber, t, wholeMoney } from '../texts/index.ts';
-import { budgetUse } from '../logic/models.ts';
 import type { UsageDay, UsageStats, UsageTotals } from '../../src/page-data.ts';
 import type { UsageRow } from '../../src/types.ts';
 import { comparison } from './comparison.ts';
@@ -66,7 +65,7 @@ function days(list: UsageDay[]): HTMLElement {
   const busiest = t('usage.busiest', { cost: money(most) }), mark = (extra: string, text: string) => h('span', null, h('span', { class: `legend-mark ${extra}` }), text);
   return h('section', { class: 'stack' }, h('header', { class: 'row wrap' }, h('h3', { class: 'grow' }, t('usage.days')), h('span', { class: 'fine' }, busiest)),
     h('div', { class: 'stack near' }, h('div', { class: 'days', role: 'img', 'aria-label': `${t('usage.days')}. ${busiest}` }, list.map(bar)),
-      h('div', { class: 'legend fine' }, h('span', null, day(list[0].date)), unsure ? h('span', { class: 'row wrap' }, mark('', t('usage.settled')), mark('open-cost', t('usage.open'))) : null, h('span', null, day(list[list.length - 1].date)))),
+      h('div', { class: 'legend fine' }, h('span', null, day(list[0].date)), unsure ? h('span', { class: 'row wrap' }, mark('', t('usage.settled')), mark('open-cost', t('usage.open'))) : null, h('span', null, day(list.at(-1)!.date)))),
     fold('usage-days', [t('usage.table')], () => table([{ name: t('usage.column.date') }, { name: t('usage.column.requests'), right: true }, { name: t('usage.settled'), right: true }, { name: t('usage.open'), right: true }],
       list.filter(whole).reverse().map(entry => [day(entry.date), plainNumber(entry.requests), money(entry.cost), money(entry.estimated)]))));
 }

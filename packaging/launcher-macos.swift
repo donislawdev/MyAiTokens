@@ -11,9 +11,11 @@ func onMain(_ work: @escaping () -> Void) {
 
 final class Launcher: NSObject, NSApplicationDelegate {
     private let app = Process()
-    private var said = Data(), page: URL?, isQuitting = false
+    private var said = Data()
+    private var page: URL?
+    private var isQuitting = false
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
+    func applicationDidFinishLaunching(_: Notification) {
         guard let files = Bundle.main.resourceURL else { return end(because: "The files of the app are missing.") }
         let output = Pipe()
         app.executableURL = files.appendingPathComponent("runtime/node")
@@ -63,7 +65,7 @@ final class Launcher: NSObject, NSApplicationDelegate {
     }
 
     // The app saves its work first. It gets ten seconds, which is far more than it needs.
-    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
         guard app.isRunning else { return .terminateNow }
         isQuitting = true
         app.terminate()
@@ -73,8 +75,8 @@ final class Launcher: NSObject, NSApplicationDelegate {
 
     func quit() { if !isQuitting { NSApp.terminate(nil) } }
 
-    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool { openPage(); return false }
-    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+    func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool { openPage(); return false }
+    func applicationDockMenu(_: NSApplication) -> NSMenu? {
         let menu = NSMenu()
         menu.addItem(withTitle: "Open the page", action: #selector(openPage), keyEquivalent: "").target = self
         return menu
@@ -82,11 +84,14 @@ final class Launcher: NSObject, NSApplicationDelegate {
     @objc func openPage() { if let page { NSWorkspace.shared.open(page) } }
 }
 
-let application = NSApplication.shared, launcher = Launcher()
+let application = NSApplication.shared
+let launcher = Launcher()
 application.delegate = launcher
 application.setActivationPolicy(.regular)
 
-let bar = NSMenu(), menu = NSMenu(), name = "My AI Tokens"
+let bar = NSMenu()
+let menu = NSMenu()
+let name = "My AI Tokens"
 menu.addItem(withTitle: "About \(name)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
 menu.addItem(.separator())
 menu.addItem(withTitle: "Open the page", action: #selector(Launcher.openPage), keyEquivalent: "o").target = launcher

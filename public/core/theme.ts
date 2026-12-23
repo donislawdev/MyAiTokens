@@ -4,7 +4,7 @@ import { readPreference, savePreference } from './preferences.ts';
 // The first one is used until the user chooses.
 export const themes = ['dark', 'light', 'dusk'] as const;
 type Theme = typeof themes[number];
-const isTheme = (value: unknown): value is Theme => themes.some(theme => theme === value);
+const isTheme = (value: unknown): value is Theme => (themes as readonly unknown[]).includes(value);
 
 export const currentTheme = (): Theme => readPreference('theme', themes[0], isTheme);
 export function useTheme(theme: Theme) {

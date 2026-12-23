@@ -55,7 +55,7 @@ interface Look { theme: string; width: number }
 export async function checkScreens(looks: Look[]) {
   // Screens that start a task have a demo of their own and take turns. Every open page hears about a task of another one: its message would
   // lie over what is about to be clicked, and its new conversation would move the list under the pointer.
-  const [browser, demo, busy] = await Promise.all([openBrowser(), startDemo(), startDemo()]), running = ['decision', 'question', 'longWord'];
+  const [browser, demo, busy] = await Promise.all([openBrowser(), startDemo(), startDemo()]), running = new Set(['decision', 'question', 'longWord']);
   after(async () => { await Promise.all([browser.close(), demo.stop(), busy.stop()]); });
   const person = async ({ theme = 'dark', width = 1440 }: Partial<Look> = {}, address = demo.address): Promise<Page> => {
     const page = await browser.page(width, 900);
@@ -68,7 +68,7 @@ export async function checkScreens(looks: Look[]) {
   const concurrency = Math.min(6, Math.max(2, Math.floor(os.availableParallelism() / 2)));
   test(`every screen in ${names}: nothing is cut, covered, unnamed, too faint, or wider than the window`, { concurrency }, async context => {
     const check = (name: string, look: Look) => context.test(`${name}, ${look.theme}, ${look.width} px`, async () => {
-      const page = await person(look, (running.includes(name) ? busy : demo).address);
+      const page = await person(look, (running.has(name) ? busy : demo).address);
       await screens[name](page);
       assert.deepEqual([...await page.run(faults), ...page.errors], []);
       // A task that waits for a decision keeps money set aside, and the demo has a limit for a day.
@@ -77,7 +77,7 @@ export async function checkScreens(looks: Look[]) {
       await page.close();
     });
     const inTurn = async () => { for (const look of looks) for (const name of running) await check(name, look); };
-    await Promise.all([inTurn(), ...looks.flatMap(look => Object.keys(screens).filter(name => !running.includes(name)).map(name => check(name, look)))]);
+    await Promise.all([inTurn(), ...looks.flatMap(look => Object.keys(screens).filter(name => !running.has(name)).map(name => check(name, look)))]);
   });
   return person;
 }

@@ -138,7 +138,7 @@ export async function applyChange(workspace: Workspace, proposal: FilePayload): 
 // and written back with CRLF, so it keeps one consistent line-ending style.
 export function replaceOnce(before: string, oldText: string, newText: string, name = 'the file'): string {
   const crlf = before.includes('\r\n') && !/(^|[^\r])\n/.test(before);
-  const normalize = (text: string) => crlf ? text.replace(/\r\n/g, '\n') : text;
+  const normalize = (text: string) => crlf ? text.replaceAll('\r\n', '\n') : text;
   const source = normalize(before), find = normalize(oldText), replacement = normalize(newText);
   const positions: number[] = [];
   // Places that overlap count too: "aa" fits "aaa" in two ways, and only one of them is meant.
@@ -146,5 +146,5 @@ export function replaceOnce(before: string, oldText: string, newText: string, na
   if (!positions.length) throw new Error(`old_text was not found in ${name}. It must match exactly once, character for character, including indentation. Read the file again and copy the text; do not include the line numbers shown by read_file.`);
   if (positions.length > 1) throw new Error(`old_text matches more than one place in ${name} (lines ${positions.slice(0, 5).map(at => source.slice(0, at).split('\n').length).join(', ')}). It must match exactly once. Include more surrounding context.`);
   const result = source.slice(0, positions[0]) + replacement + source.slice(positions[0] + find.length);
-  return crlf ? result.replace(/\n/g, '\r\n') : result;
+  return crlf ? result.replaceAll('\n', '\r\n') : result;
 }

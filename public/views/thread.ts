@@ -1,5 +1,5 @@
 // The conversation: what was said, what was done, and what is happening right now.
-import { edit, fork, newConversation, resume, retry, stop } from '../actions/conversations.ts';
+import { edit, focusPrompt, fork, newConversation, resume, retry, stop } from '../actions/conversations.ts';
 import { undo } from '../actions/project.ts';
 import { drawOn } from '../core/changes.ts';
 import { addText, composer, write } from '../core/composer.ts';
@@ -17,10 +17,10 @@ import { openDialog } from '../parts/dialog.ts';
 import { segments } from '../parts/field.ts';
 import { outside, prose, writeMarkdown } from '../parts/markdown-view.ts';
 import { duration, money, plainNumber, rich, t, type TextKey } from '../texts/index.ts';
+import type { Notice } from '../../src/page-data.ts';
 import type { StoredMessage } from '../../src/types.ts';
 import { nameOf, showDetails } from './action-details.ts';
 import { decisions, writeOutputs } from './approval.ts';
-import { focusPrompt } from '../actions/conversations.ts';
 import { priceText } from './model-choice.ts';
 import { openProjectDialog } from './project-dialog.ts';
 import { openSettings } from './settings.ts';
@@ -165,8 +165,9 @@ function entries(): Entry[] {
 // What went wrong or has to be known. The buttons belong to the last problem, and only while there is something that can be sent again.
 function noticeEntries(unanswered: boolean): Entry[] {
   const notices = live()?.notices ?? page.open?.lastRun?.notices ?? [], offer = unanswered ? notices.findLastIndex(notice => notice.error) : -1;
+  const plain = (notice: Notice) => note(notice.error ? 'bad' : '', notice.text);
   const list = [...notices, ...page.problems].map((notice, index): Entry => ({
-    key: `notice-${index}`, stamp: JSON.stringify([notice, index === offer]), draw: () => index === offer ? stoppedNote(notice) : note(notice.error ? 'bad' : '', notice.text)
+    key: `notice-${index}`, stamp: JSON.stringify([notice, index === offer]), draw: () => index === offer ? stoppedNote(notice) : plain(notice)
   }));
   if (unanswered && offer < 0) list.push({ key: 'unanswered', draw: () => stoppedNote({ text: t('message.unanswered'), error: false }) });
   return list;

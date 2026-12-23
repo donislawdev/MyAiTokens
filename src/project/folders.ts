@@ -12,8 +12,8 @@ const maxFolders = 10;
 export function folderName(root: string, taken: string[] = []): string {
   const base = (path.basename(root) || root.replace(/[:\\/]+/g, '')).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 40) || 'folder';
   const used = new Set(taken.map(name => name.toLowerCase()));
-  let name = base;
-  for (let number = 2; used.has(name.toLowerCase()); number++) name = `${base}-${number}`;
+  let name = base, number = 1;
+  while (used.has(name.toLowerCase())) name = `${base}-${++number}`;
   return name;
 }
 // Checks a list of folders and gives each one a short name. The project itself, and folders inside it, are not added.
@@ -49,7 +49,7 @@ export class FolderSet {
   locate(input: unknown): Located<unknown>;
   locate(input: unknown): Located<unknown> {
     if (typeof input !== 'string') return { workspace: this.main, path: input, folder: null };
-    const named = input.match(/^@([^\\/]+)(.*)$/s);
+    const named = /^@([^\\/]+)(.*)$/s.exec(input);
     if (named) {
       const folder = this.extras.find(item => item.name.toLowerCase() === named[1].toLowerCase());
       if (!folder) throw new Error(`There is no added folder called @${named[1]}. ${this.describe()}`);

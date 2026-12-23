@@ -79,7 +79,7 @@ async function diffWith({ git }: Comparing, entry: ChangedFile | null): Promise<
 
 // Read-only Git view for the model: a diff, a summary (--stat), or a commit list, between refs, for staged changes, or for the working tree.
 // This is how a branch or a fetched pull request is reviewed without reading every file. Files that look like secrets are left out of the diff.
-const refPattern = /^[A-Za-z0-9_][A-Za-z0-9._\/@~^{}-]{0,199}$/;
+const refPattern = /^\w[\w./@~^{}-]{0,199}$/;
 const reviewPageSize = 60000;
 interface GitReviewInput { view?: unknown; base?: unknown; head?: unknown; path?: unknown; offset?: unknown; staged?: unknown }
 function refOf(value: unknown, name: string): string {
@@ -104,7 +104,7 @@ export async function gitReview(root: string, input: GitReviewInput = {}): Promi
   const { log, diff, title } = reviewRange(input);
   if (input.path !== undefined && (typeof input.path !== 'string' || !allowedPath(input.path))) throw new Error('This path is outside the workspace or is excluded from model access.');
   if (input.view === 'log') {
-    const label = `git log · ${log.length ? `commits in ${log[0]}` : 'recent commits'}`;
+    const label = `git log · ${log.length ? 'commits in ' + log[0] : 'recent commits'}`;
     const text = await reviewOutput(() => readGit(['log', '--no-color', '--no-decorate', '--oneline', '-n', '100', ...log], root));
     return text.trim() ? `[${label}]\n${text.slice(0, reviewPageSize)}` : `[${label}] No differences.`;
   }

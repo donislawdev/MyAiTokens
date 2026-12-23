@@ -109,7 +109,7 @@ async function numberedLines(filename: string, first: number, last: number): Pro
   for await (const lines of streamedLines(filename)) for (const line of lines) {
     total++;
     if (total < first || total > last || full) continue;
-    const row = `${total}\t${line.length > 2000 ? `${line.slice(0, 2000)}… [line truncated]` : line}`;
+    const text = line.length > 2000 ? `${line.slice(0, 2000)}… [line truncated]` : line, row = `${total}\t${text}`;
     if (rows.length && size + row.length > 80000) { full = true; continue; }
     rows.push(row); size += row.length + 1; shown = total;
   }

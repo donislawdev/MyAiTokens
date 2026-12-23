@@ -15,7 +15,7 @@ export function pathIn(output: string): string | undefined {
 export async function terminalPath(shell = process.env.SHELL || userInfo().shell || '/bin/zsh', patience = 5000): Promise<string | undefined> {
   const { USER, LOGNAME } = process.env;
   try {
-    const { output, timedOut } = await capture(shell, ['-i', '-l', '-c', '/usr/bin/env'], homedir(), patience, 200000, undefined, undefined, { errorsApart: true, env: { SHELL: shell, TERM: 'dumb', USER, LOGNAME } });
+    const { output, timedOut } = await capture(shell, ['-i', '-l', '-c', '/usr/bin/env'], homedir(), { timeout: patience, maxBytes: 200000, errorsApart: true, env: { SHELL: shell, TERM: 'dumb', USER, LOGNAME } });
     return timedOut ? undefined : pathIn(output);
   } catch { return undefined; }
 }

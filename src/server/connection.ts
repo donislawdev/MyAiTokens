@@ -70,7 +70,8 @@ export class Connections implements ModelAccess {
       // A saved key with another workspace is not the saved one any more, until `remember` saves it.
       if (input.key || link.source === 'safe' && workspace !== link.auth.workspace) link.source = 'memory';
       link.auth = auth;
-      return link.models = models;
+      link.models = models;
+      return models;
     } };
   }
   disconnect(provider?: unknown) { Object.assign(this.find(provider), { auth: { key: '', workspace: '' }, source: null, models: [] }); }

@@ -25,7 +25,7 @@ export function t<K extends TextKey>(key: K, ...[values]: Values<K, string | num
 export function rich<K extends TextKey>(key: K, ...[values]: Values<K, string | number | Node>): (string | Node)[] {
   const given: Record<string, unknown> = values ?? {};
   return sentence(key, given).split(/(\{\w+\})/).filter(Boolean).map(part => {
-    const name = part.match(/^\{(\w+)\}$/)?.[1], value = name === undefined ? part : given[name];
+    const name = /^\{(\w+)\}$/.exec(part)?.[1], value = name === undefined ? part : given[name];
     return value instanceof Node ? value : shown(value);
   });
 }

@@ -3,7 +3,7 @@ import { h } from '../core/dom.ts';
 import { place, topLayer } from './layer.ts';
 
 const tip = h('div', { class: 'tooltip', popover: 'manual', role: 'tooltip', id: 'tooltip' });
-let timer = 0, current: Element | null = null;
+let timer: ReturnType<typeof setTimeout> | undefined, current: Element | null = null;
 
 // A button that is drawn again or goes away takes its hint along, although no pointer left it.
 const gone = new MutationObserver(() => { if (current && !current.isConnected) hide(); });
@@ -16,8 +16,8 @@ function hide() {
 function showFor(target: Element, delay: number) {
   if (target === current) return;
   hide(); current = target; gone.observe(document.body, { childList: true, subtree: true });
-  timer = window.setTimeout(() => {
-    const text = target.getAttribute('data-tip');
+  timer = setTimeout(() => {
+    const text = (target as HTMLElement).dataset.tip;
     // Not while its own menu is open, because the hint would cover it.
     if (!text || !target.isConnected || target.getAttribute('aria-expanded') === 'true') return;
     tip.textContent = text; topLayer(target).append(tip);

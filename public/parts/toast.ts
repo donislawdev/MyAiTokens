@@ -24,8 +24,8 @@ export function toast(text: string, { kind = '', icon: name = icons[kind], actio
   list.showPopover();
   // Long enough to read it, and longer when it went wrong or when there is something to click.
   const time = (kind === 'bad' || action ? 9000 : 5000) + text.length * 40;
-  let timer = window.setTimeout(close, time);
-  const hold = () => clearTimeout(timer), release = () => { hold(); timer = window.setTimeout(close, 3000); };
+  let timer = setTimeout(close, time);
+  const hold = () => clearTimeout(timer), release = () => { hold(); timer = setTimeout(close, 3000); };
   item.addEventListener('pointerenter', hold); item.addEventListener('pointerleave', release);
   item.addEventListener('focusin', hold); item.addEventListener('focusout', release);
 }

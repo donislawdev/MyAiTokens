@@ -26,6 +26,7 @@ import { anthropic } from '../src/providers/anthropic/index.ts';
 import type { ModelRequest, ProviderClient, ProviderDefinition } from '../src/providers/contract.ts';
 import { ProviderError } from '../src/providers/errors.ts';
 import { providers } from '../src/providers/registry.ts';
+import { findProgram } from '../src/project/programs.ts';
 import type { StopReason } from '../src/types.ts';
 import { addSamples } from './demo-samples.ts';
 
@@ -46,7 +47,7 @@ const files = {
 for (const [name, text] of Object.entries(files)) await fs.writeFile(path.join(project, name), text);
 
 // With Git on this computer the project has one commit, so its tab has something to show.
-const git = (...args: string[]) => spawnSync('git', ['-C', project, '-c', 'user.name=Demo', '-c', 'user.email=demo@example.com', '-c', 'commit.gpgsign=false', ...args], { stdio: 'ignore', windowsHide: true });
+const git = (...args: string[]) => spawnSync(findProgram('git'), ['-C', project, '-c', 'user.name=Demo', '-c', 'user.email=demo@example.com', '-c', 'commit.gpgsign=false', ...args], { stdio: 'ignore', windowsHide: true });
 if (git('init', '--initial-branch=main').status === 0) { git('add', '.'); git('commit', '--message=First version'); }
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));

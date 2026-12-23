@@ -24,7 +24,7 @@ export class Changes {
 
   // Network settings and install-script settings for one command. Commands nobody read run with the network made hard to reach.
   private environment(payload: CommandPayload, decision: Decision) {
-    return { ...(payload.scriptEnv || {}), ...(decision === 'auto' && this.context.settings.offlineAuto !== false ? offlineEnvironment : {}) };
+    return { ...payload.scriptEnv, ...(decision === 'auto' && this.context.settings.offlineAuto !== false ? offlineEnvironment : {}) };
   }
   private run(payload: CommandPayload, root: string, decision: Decision, actionId: string) {
     const { signal, settings, emit } = this.context;

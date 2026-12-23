@@ -2,6 +2,7 @@
 // a git.exe that somebody put there would be started instead of Git. So the folders of PATH are searched here, and nothing else.
 import { accessSync, constants, lstatSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { windowsFolder } from '../values.ts';
 
 export interface Computer { platform: NodeJS.Platform; searched: string | undefined; exists: (file: string) => boolean }
 // Windows does not care how the name of a variable is written, and a copy of the environment does.
@@ -33,7 +34,7 @@ export function findProgram(name: string, computer?: Computer): string {
 
 // The PowerShell that is a part of Windows. By itself it looks for every command in all modules of the computer, first in those that the user
 // installed: another one with the right name would get the saved keys, and where there are many the search alone can take half a minute.
-export const windowsPowerShell = (script: string, windows = process.env.SystemRoot || 'C:\\Windows'): [program: string, args: string[]] => [
+export const windowsPowerShell = (script: string, windows = windowsFolder()): [program: string, args: string[]] => [
   path.join(windows, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
-  ['-NoProfile', '-NonInteractive', '-Command', `$ErrorActionPreference = 'Stop'; $env:PSModulePath = "$PSHOME\\Modules"; ${script}`]
+  ['-NoProfile', '-NonInteractive', '-Command', String.raw`$ErrorActionPreference = 'Stop'; $env:PSModulePath = "$PSHOME\Modules"; ${script}`]
 ];

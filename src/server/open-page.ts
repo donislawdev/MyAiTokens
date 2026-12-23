@@ -5,13 +5,14 @@ import { appName } from '../../public/core/brand.ts';
 import { desktopEnvironment } from '../project/commands.ts';
 import { findProgram } from '../project/programs.ts';
 import type { Command } from '../types.ts';
+import { windowsFolder } from '../values.ts';
 
 type Environment = Record<string, string | undefined>;
 
 // Null where nobody would see it: on a computer without a screen, or one that somebody uses over SSH.
 export function openerOf(address: string, platform: string = process.platform, environment: Environment = process.env): Command | null {
   if (environment.SSH_CONNECTION) return null;
-  if (platform === 'win32') return { executable: path.win32.join(environment.SystemRoot || 'C:\\Windows', 'System32', 'rundll32.exe'), args: ['url.dll,FileProtocolHandler', address] };
+  if (platform === 'win32') return { executable: path.win32.join(windowsFolder(environment), 'System32', 'rundll32.exe'), args: ['url.dll,FileProtocolHandler', address] };
   if (platform === 'darwin') return { executable: '/usr/bin/open', args: [address] };
   return environment.DISPLAY || environment.WAYLAND_DISPLAY ? { executable: 'xdg-open', args: [address] } : null;
 }

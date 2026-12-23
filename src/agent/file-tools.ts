@@ -33,7 +33,7 @@ export class FileReader {
   private async readText(input: ToolInput): Promise<string> {
     const where = this.file(input), shown = where.workspace.prefix + where.path;
     const text = await where.workspace.readLines(where.path, input.start_line, input.end_line);
-    const key = `${shown}\0${input.start_line ?? ''}\0${input.end_line ?? ''}`, hash = createHash('sha1').update(text).digest('hex');
+    const key = `${shown}\0${input.start_line ?? ''}\0${input.end_line ?? ''}`, hash = createHash('sha256').update(text).digest('hex');
     if (this.seen.get(key) === hash) return `[${shown} has not changed since you read it earlier in this turn (same lines). The earlier result above is still current.]`;
     this.seen.set(key, hash);
     return text;

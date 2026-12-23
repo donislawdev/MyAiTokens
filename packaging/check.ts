@@ -14,6 +14,7 @@ import test, { after, describe } from 'node:test';
 import { promisify } from 'node:util';
 import manifest from '../package.json' with { type: 'json' };
 import { runningVersion } from '../src/server/open-page.ts';
+import { windowsFolder } from '../src/values.ts';
 import { packageFile, run, tar } from './files.ts';
 import { program as linuxProgram } from './linux.ts';
 import { bundle, program as macProgram } from './macos.ts';
@@ -21,7 +22,7 @@ import { macProblems, packageProblems, powershell, signatureOf } from './signatu
 import { files, makeInstaller, program as windowsProgram } from './windows.ts';
 
 const { platform } = process, onWindows = platform === 'win32';
-const work = mkdtempSync(path.join(tmpdir(), 'my-ai-tokens-package-')), windows = process.env.SystemRoot || 'C:\\Windows', system = path.join(windows, 'System32');
+const work = mkdtempSync(path.join(tmpdir(), 'my-ai-tokens-package-')), windows = windowsFolder(), system = path.join(windows, 'System32');
 const execute = promisify(execFile), pause = (time: number) => new Promise(resolve => setTimeout(resolve, time));
 const started = new Set<number>();
 async function stop(pid: number) {

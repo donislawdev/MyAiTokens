@@ -60,7 +60,7 @@ export function parseInline(text: string): Inline[] {
 }
 
 const TAB = 4;
-const tidy = (line: string) => line.replace(/^[ \t]+/, space => space.replace(/\t/g, ' '.repeat(TAB))).trimEnd();
+const tidy = (line: string) => line.replace(/^[ \t]+/, space => space.replaceAll('\t', ' '.repeat(TAB))).trimEnd();
 const indentOf = (line: string) => line.search(/[^ ]|$/);
 // Takes up to `columns` of spaces and tabs off the start of a line, and leaves the rest of the line exactly as it is.
 function unindent(line: string, columns: number): string {
@@ -70,7 +70,7 @@ function unindent(line: string, columns: number): string {
 }
 interface Fence { indent: number; mark: string; lang: string }
 function fenceStart(line: string): Fence | null {
-  const match = line.match(fencePattern);
+  const match = fencePattern.exec(line);
   return match ? { indent: indentOf(line), mark: match[1] ?? match[3], lang: (match[2] ?? match[4]).trim() } : null;
 }
 // The line where the code ends: the same mark again, at least as long, and nothing else. A fence that is still open runs to the last line.
@@ -84,14 +84,14 @@ function fenceEnd(lines: string[], from: number, { mark }: Fence): number {
   return index;
 }
 const paragraph = (lines: string[]): Block => ({ type: 'paragraph', lines: lines.map(line => parseInline(line.trim())) });
-const splitRow = (line: string) => line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/).map(cell => cell.trim().replace(/\\\|/g, '|'));
+const splitRow = (line: string) => line.trim().replace(/^\|/, '').replace(/(?<!\\)\|$/, '').split(/(?<!\\)\|/).map(cell => cell.trim().replaceAll(String.raw`\|`, '|'));
 
 interface ListStart { ordered: boolean; indent: number; start?: number; text: string }
 function listStart(line: string): ListStart | null {
   if (rulePattern.test(line)) return null;
-  let match = line.match(bulletPattern);
+  let match = bulletPattern.exec(line);
   if (match) return { ordered: false, indent: match[1].length, text: match[2] ?? '' };
-  match = line.match(orderedPattern);
+  match = orderedPattern.exec(line);
   return match ? { ordered: true, indent: match[1].length, start: Number(match[2]), text: match[3] } : null;
 }
 
@@ -115,6 +115,11 @@ function pastBlank(lines: string[], from: number): number {
   while (index < lines.length && !lines[index].trim()) index++;
   return index;
 }
+// The line after this one. Code is taken whole: its own lines may start further left than the list that it is in.
+function pastCode(lines: string[], index: number): number {
+  const fence = fenceStart(lines[index]);
+  return Math.min(lines.length, (fence ? fenceEnd(lines, index, fence) : index) + 1);
+}
 // What belongs to one item of a list: the other lines of its text, everything more indented below it, and the line after it.
 function itemLines(raw: string[], lines: string[], from: number, inner: number): { own: string[]; nested: string[]; next: number } {
   const own: string[] = [], nested: string[] = [];
@@ -127,9 +132,9 @@ function itemLines(raw: string[], lines: string[], from: number, inner: number):
       if (next === lines.length || indentOf(lines[next]) < inner) break;
       nested.push(''); index = next;
     } else if (indentOf(line) >= inner) {
-      // Code is taken whole: its own lines may start further left than the list.
-      const fence = fenceStart(line), end = fence ? fenceEnd(lines, index, fence) : index;
-      while (index <= end && index < lines.length) nested.push(unindent(raw[index++], inner));
+      const next = pastCode(lines, index);
+      for (const text of raw.slice(index, next)) nested.push(unindent(text, inner));
+      index = next;
     } else if (listStart(line) || startsBlock(lines, index)) break;
     else { own.push(line.trim()); index++; }
   }
@@ -164,7 +169,7 @@ const readCode: Reader = ({ raw, lines, index }) => {
   return [{ type: 'code', lang: fence.lang, code: end < lines.length && end > index + 1 ? `${code}\n` : code }, end + 1];
 };
 const readHeading: Reader = ({ lines, index }) => {
-  const heading = lines[index].match(headingPattern);
+  const heading = headingPattern.exec(lines[index]);
   return heading && [{ type: 'heading', level: heading[1].length, children: parseInline(heading[2]) }, index + 1];
 };
 const readRule: Reader = ({ lines, index }) => rulePattern.test(lines[index]) ? [{ type: 'rule' }, index + 1] : null;

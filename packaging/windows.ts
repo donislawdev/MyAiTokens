@@ -3,9 +3,10 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { windowsFolder } from '../src/values.ts';
 import { dist, fill, fresh, packageFile, run, tar, version } from './files.ts';
 
-const icon = path.join(import.meta.dirname, 'app.ico'), windows = process.env.SystemRoot || 'C:\\Windows';
+const icon = path.join(import.meta.dirname, 'app.ico'), windows = windowsFolder();
 // The folder that is in the ZIP, and that the installer copies.
 export const files = path.join(dist, 'My AI Tokens'), program = 'MyAiTokens.exe';
 

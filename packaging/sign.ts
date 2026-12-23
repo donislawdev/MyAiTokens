@@ -11,6 +11,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeF
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import manifest from '../package.json' with { type: 'json' };
+import { findProgram } from '../src/project/programs.ts';
 import { errorMessage } from '../src/values.ts';
 import pin from './codesign.json' with { type: 'json' };
 import { describeContents } from './contents.ts';
@@ -20,7 +21,7 @@ import { digestOf, files, gh, packages, pageProblems, readPage, refuse, reposito
 import { daysLeft, findCertificate, findSigntool, packageProblems, sign } from './signature.ts';
 import { extract, files as folder, findWix, makeFiles, makeInstaller, makeZip, program } from './windows.ts';
 
-const git = (...args: string[]) => execFileSync('git', args, { cwd: path.join(dist, '..'), encoding: 'utf8' }).trim();
+const git = (...args: string[]) => execFileSync(findProgram('git'), args, { cwd: path.join(dist, '..'), encoding: 'utf8' }).trim();
 const placeOf = (name: string) => path.join(dist, name);
 
 // --- What was typed ---
@@ -31,12 +32,12 @@ export function readArguments(typed: string[]): { step: typeof stepNames[number]
   if (!rest.length && step !== 'release') return { step };
   const [option, mac = ''] = rest;
   // It goes to ssh, which would take a name that starts with a hyphen for one of its options.
-  if (rest.length !== 2 || option !== '--mac' || !/^\w[\w.-]*(@[\w][\w.-]*)?$/.test(mac)) throw new Error(`Say which Mac signs: npm run sign -- ${step} --mac you@the-mac`);
+  if (rest.length !== 2 || option !== '--mac' || !/^\w[\w.-]*(@\w[\w.-]*)?$/.test(mac)) throw new Error(`Say which Mac signs: npm run sign -- ${step} --mac you@the-mac`);
   return { step, mac };
 }
 
 // --- macOS ---
-const ssh = (mac: string, command: string) => execFileSync('ssh', [mac, command], { encoding: 'utf8', stdio: ['inherit', 'pipe', 'inherit'] }).trim();
+const ssh = (mac: string, command: string) => execFileSync(findProgram('ssh'), [mac, command], { encoding: 'utf8', stdio: ['inherit', 'pipe', 'inherit'] }).trim();
 function macIsReady(mac: string) {
   const known = ssh(mac, "security find-certificate -a -c 'Developer ID Application' -Z; xcrun --find notarytool");
   refuse([
@@ -61,7 +62,7 @@ async function signMac(mac: string, unsigned: string, output: string) {
   try {
     await run('scp', ['-q', path.join(import.meta.dirname, 'sign-macos.sh'), `${mac}:${there}/sign.sh`]);
     await run('scp', ['-q', unsigned, `${mac}:${there}/app.tar.gz`]);
-    execFileSync('ssh', ['-t', mac, `bash ${there}/sign.sh ${there} ${pin.macos.certificate} ${pin.macos.profile}`], { stdio: 'inherit' });
+    execFileSync(findProgram('ssh'), ['-t', mac, `bash ${there}/sign.sh ${there} ${pin.macos.certificate} ${pin.macos.profile}`], { stdio: 'inherit' });
     await run('scp', ['-q', `${mac}:${there}/signed.tar.gz`, signed]);
     const [before, after] = ['before', 'after'].map(name => path.join(here, name));
     for (const [archive, place] of [[unsigned, before], [signed, after]]) { mkdirSync(place); await run(tar, ['-xzf', archive, '-C', place]); }

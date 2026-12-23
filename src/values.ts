@@ -30,3 +30,5 @@ export const errorCode = (error: unknown): string | undefined => {
   const code = (error as { code?: unknown } | null)?.code;
   return isText(code) ? code : undefined;
 };
+// The folder of Windows. The variable is missing only in a very bare environment.
+export const windowsFolder = (environment: Record<string, string | undefined> = process.env): string => environment.SystemRoot || environment.windir || String.raw`C:\Windows`;

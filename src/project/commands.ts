@@ -6,7 +6,7 @@ import { validateCommand } from './approval.ts';
 import { verifyRoot } from './paths.ts';
 import { findProgram } from './programs.ts';
 import { nodeCommand } from './runtime.ts';
-import { errorCode } from '../values.ts';
+import { errorCode, windowsFolder } from '../values.ts';
 import type { Command } from '../types.ts';
 
 // Commands get only the variables they need to run, never the API key or other secrets of this app.
@@ -30,7 +30,7 @@ export const launch = (executable: string, args: string[], options: SpawnOptions
 export function killTree(child: ChildProcess) {
   if (!child.pid) return;
   if (windows) {
-    const tool = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe');
+    const tool = path.join(windowsFolder(), 'System32', 'taskkill.exe');
     spawn(tool, ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => child.kill()).on('exit', code => { if (code) child.kill(); });
     return;
   }
@@ -48,16 +48,20 @@ export const cutNote = '\n[Output truncated]';
 // options.tail also keeps the last that many characters once maxBytes is reached (the end of a long test run is where the
 // failures are); the result then has `rest` and `total`. options.live limits how much is streamed to onOutput. options.errorsApart puts what the
 // program writes to its error stream into `errors` instead of `output`. options.input is what the program can read; without it there is nothing.
-interface CaptureOptions { tail?: number; live?: number; env?: Record<string, string | undefined>; errorsApart?: boolean; input?: string }
+interface CaptureOptions {
+  timeout?: number; maxBytes?: number; signal?: AbortSignal; onOutput?: (text: string) => void;
+  tail?: number; live?: number; env?: Record<string, string | undefined>; errorsApart?: boolean; input?: string;
+}
 // `left`: the program has ended, and something that it started is still running.
 interface CaptureResult { code: number | null; output: string; errors: string; cut: boolean; timedOut: boolean; cancelled: boolean; left: boolean; rest: string; total: number }
 // Milliseconds without output after a program has ended or was stopped, until nobody waits any longer for what it left behind.
 const quiet = 3000;
-export function capture(executable: string, args: string[], cwd: string, timeout = 60000, maxBytes = 64000, signal?: AbortSignal, onOutput?: (text: string) => void, options: CaptureOptions = {}): Promise<CaptureResult> {
+export function capture(executable: string, args: string[], cwd: string, options: CaptureOptions = {}): Promise<CaptureResult> {
+  const { timeout = 60000, maxBytes = 64000, signal, onOutput } = options;
   return new Promise((resolve, reject) => {
     let output = '', errors = '', truncated = false, timedOut = false, rest = '', total = 0, live = 0, code: number | null = null, over = false, left = false, patience: NodeJS.Timeout | undefined;
     const tail = options.tail || 0, liveLimit = options.live ?? maxBytes;
-    const child = launch(executable, args, { cwd, env: { ...safeEnvironment(), ...(options.env || {}) }, stdio: ['pipe', 'pipe', 'pipe'] }), { stdin, stdout, stderr } = child;
+    const child = launch(executable, args, { cwd, env: { ...safeEnvironment(), ...options.env }, stdio: ['pipe', 'pipe', 'pipe'] }), { stdin, stdout, stderr } = child;
     if (!stdin || !stdout || !stderr) throw new Error('The program has no output.'); // TypeScript cannot know that the three pipes above are there.
     stdin.on('error', () => {}); // The program may end without reading it.
     stdin.end(options.input);
@@ -111,7 +115,7 @@ export async function runCommand(input: Command, root: string, signal?: AbortSig
   const { executable, args } = await commandLine(input, root);
   const timeout = Math.min(1800000, Math.max(5000, Number(options.timeout) || 60000));
   let result: CaptureResult;
-  try { result = await capture(executable, args, root, timeout, 1e6, signal, options.onOutput, { tail: 1e6, live: 200000, env: options.env }); }
+  try { result = await capture(executable, args, root, { timeout, maxBytes: 1e6, signal, onOutput: options.onOutput, tail: 1e6, live: 200000, env: options.env }); }
   catch (error) { throw notFound(error, input.executable); }
   const lost = result.total - result.output.length - result.rest.length;
   const full = result.rest ? `${result.output}${lost > 0 ? `\n[… ${lost.toLocaleString('en-US')} characters in the middle were not kept …]\n` : ''}${result.rest}` : result.output;
