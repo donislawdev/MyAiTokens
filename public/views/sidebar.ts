@@ -15,7 +15,7 @@ import { get, messageOf } from '../core/api.ts';
 import { h, icon, show, showOne, type Entry } from '../core/dom.ts';
 import { openId, page } from '../core/page.ts';
 import { isTexts, readPreference, savePreference } from '../core/preferences.ts';
-import { groupsOf, allTags, type Group } from '../logic/groups.ts';
+import { groupsOf, allTags, inShownOrder, type Group } from '../logic/groups.ts';
 import { budgetUse } from '../logic/models.ts';
 import { baseName } from '../logic/paths.ts';
 import { meter } from '../parts/bits.ts';
@@ -32,6 +32,9 @@ import { budgetTexts, openSpending } from './spending.ts';
 
 const folded = new Set(readPreference('foldedGroups', [], isTexts));
 let hits: SearchHit[] | null = null;
+// What the list showed last: its order, and the groups that were open only because of a conversation in them.
+let shownOrder: SessionSummary[] = [];
+let openedByWork = new Set<string>();
 let tag = '';
 
 export function conversationMenu(id: string, title: string, pinned: boolean): { items: MenuItem[] }[] {
@@ -146,8 +149,10 @@ function head(group: Group, closed: boolean): Entry {
       )
   };
 }
-function entries(): Entry[] {
-  const { sessions } = page.app;
+// `held`: somebody is pointing at the list, so nothing moves.
+function entries(held: boolean): Entry[] {
+  const sessions = held ? inShownOrder(page.app.sessions, shownOrder) : page.app.sessions;
+  shownOrder = sessions;
   const tagged = (session: SessionSummary) => !tag || session.tags.includes(tag);
   if (hits) {
     return hits.flatMap(hit => {
@@ -155,9 +160,14 @@ function entries(): Entry[] {
       return session && tagged(session) ? [row(session, hit.snippet)] : [];
     });
   }
+  const opened = openedByWork;
+  openedByWork = new Set();
   return groupsOf(sessions.filter(tagged)).flatMap(group => {
+    const { key } = group;
     // A group never hides the open conversation or one that is working.
-    const closed = folded.has(group.key) && !group.sessions.some(({ id }) => id === openId() || page.runs.has(id));
+    const inUse = group.sessions.some(({ id }) => id === openId() || page.runs.has(id)) || (held && opened.has(key));
+    if (folded.has(key) && inUse) openedByWork.add(key);
+    const closed = folded.has(key) && !inUse;
     return [head(group, closed), ...(closed ? [] : group.sessions.map(session => row(session)))];
   });
 }
@@ -210,6 +220,9 @@ function budget(): HTMLElement {
 export function sidebar(): HTMLElement {
   const tags = h('div', { class: 'tag-row' });
   const list = h('nav', { class: 'conversations', 'aria-label': t('sidebar.label') });
+  // A click also leaves the focus on a row. Only somebody who came with the keyboard is still there.
+  const inHand = () => list.matches(':hover') || !!list.querySelector(':focus-visible');
+  for (const leaving of ['pointerleave', 'focusout']) list.addEventListener(leaving, () => changed('app'));
   const money_ = h('div');
   const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true });
   const importer = button({ label: t('sidebar.import'), icon: 'upload', only: 'icon', kind: 'plain', onclick: () => file.click() });
@@ -254,7 +267,7 @@ export function sidebar(): HTMLElement {
           )
         : null
     );
-    const shown = entries();
+    const shown = entries(inHand());
     show(
       list,
       shown.length

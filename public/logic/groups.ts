@@ -22,6 +22,14 @@ export function groupsOf(sessions: SessionSummary[]): Group[] {
   }
   return [...groups.values()];
 }
+// What is true now in the order that is on the screen, for as long as somebody points at the list. A row that moves away would make them
+// open another conversation. New ones stand first, and the pinned ones above them. A changed pin was their own choice, so it counts at once.
+export function inShownOrder(sessions: SessionSummary[], shown: SessionSummary[]): SessionSummary[] {
+  const places = new Map(shown.map(({ id, pinned }, index) => [id, { index, pinned }]));
+  if (sessions.some(({ id, pinned }) => !!(places.get(id)?.pinned ?? pinned) !== !!pinned)) return sessions;
+  const place = ({ id }: SessionSummary) => places.get(id)?.index ?? -1;
+  return sessions.toSorted((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || place(a) - place(b));
+}
 export const allTags = (sessions: SessionSummary[]) =>
   [...new Set(sessions.flatMap(session => session.tags))].sort((a, b) => a.localeCompare(b));
 export const recentProjects = (sessions: SessionSummary[], hidden: string[], limit = 6) =>

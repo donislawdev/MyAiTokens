@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { attachmentKind, attachmentLimits, attachmentProblem, messageLimit, readText } from '../public/logic/attachments.ts';
-import { allTags, groupsOf, recentProjects } from '../public/logic/groups.ts';
+import { allTags, groupsOf, inShownOrder, recentProjects } from '../public/logic/groups.ts';
 import * as models from '../public/logic/models.ts';
 import { baseName, pathParts } from '../public/logic/paths.ts';
 import { checkNumber, Edits, numberRules, readNumber, textLimits, type NumberSetting } from '../public/logic/settings-form.ts';
@@ -14,7 +14,7 @@ import { allowedPath } from '../src/project/paths.ts';
 import { describeModel, providers } from '../src/providers/registry.ts';
 import * as message from '../src/server/message.ts';
 import { validateSettings } from '../src/server/settings.ts';
-import type { Settings } from '../src/types.ts';
+import type { SessionSummary, Settings } from '../src/types.ts';
 import { loosely } from './support/app.ts';
 import { fuzz } from './support/random.ts';
 
@@ -328,6 +328,27 @@ test('conversations are grouped by the pin, the project, and the chat', () => {
       ['/x/one', '/x/two']
     ]
   );
+});
+
+test('while somebody points at the list, only what is new, gone or pinned changes it', () => {
+  // A capital letter is a pinned conversation.
+  const list = (ids: string) => [...ids].map(id => ({ id: id.toLowerCase(), pinned: Number(id !== id.toLowerCase()) }) as SessionSummary);
+  const order = (now: string, shown: string) =>
+    inShownOrder(list(now), list(shown))
+      .map(({ id }) => id)
+      .join('');
+  for (const [now, shown, expected] of [
+    ['cab', 'abc', 'abc'],
+    ['dcab', 'abc', 'dabc'],
+    ['ca', 'abc', 'ac'],
+    ['BAdc', 'ABcd', 'abcd'],
+    ['ACeb', 'ACb', 'aceb'],
+    ['Bca', 'abc', 'bca'],
+    ['cab', 'Cab', 'cab'],
+    ['ba', '', 'ba']
+  ]) {
+    assert.equal(order(now, shown), expected, `${now} after ${shown}`);
+  }
 });
 
 test('the page and the downloaded table say the same about what a request cost', () => {

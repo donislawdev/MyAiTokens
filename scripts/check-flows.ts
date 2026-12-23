@@ -400,3 +400,19 @@ test('the keyboard is enough: a new conversation, a dialog that gives the focus 
   assert.equal(await page.run(() => document.documentElement.dataset.theme), 'dusk');
   assert.deepEqual(page.errors, []);
 });
+
+test('the list of conversations does not move under the pointer, and shows the new order when the pointer has left', async () => {
+  const page = await person();
+  const titles = () => page.run(() => [...document.querySelectorAll('.conversation-title')].map(node => node.textContent));
+  const last = (await titles()).at(-1) ?? '';
+  await openConversation(page, last);
+  const before = await titles();
+  await send(page, 'And one more thing');
+  await page.hover(`css:.conversation:not(.open) .conversation-open`);
+  await page.waitGone('Stop', 12000);
+  await until('the answer to be paid for', async () => (await page.run(() => document.querySelectorAll('.live-dot').length)) === 0);
+  assert.deepEqual(await titles(), before);
+  await page.hover('css:#prompt');
+  await until('the new order', async () => JSON.stringify(await titles()) !== JSON.stringify(before));
+  assert.deepEqual(page.errors, []);
+});

@@ -36,7 +36,7 @@ const windows = process.platform === 'win32';
 export const launch = (executable: string, args: string[], options: SpawnOptions): ChildProcess =>
   spawn(findProgram(executable), args, { ...options, shell: false, windowsHide: true, detached: !windows });
 // Stops a command together with everything it started, such as the server behind `npm run dev`.
-export function killTree(child: ChildProcess) {
+function killTree(child: ChildProcess) {
   if (!child.pid) return;
   if (windows) {
     const tool = path.join(windowsFolder(), 'System32', 'taskkill.exe');
