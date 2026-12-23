@@ -8,6 +8,7 @@ import { startingHistory } from '../conversation/replay.ts';
 import { checkThinking, declinedContext, dropMismatchedThinking, outputLimit, reasoningContext, sessionSettings } from '../conversation/thinking.ts';
 import { PaidRequests } from '../costs/paid-request.ts';
 import { getPrice, reserveFor } from '../costs/pricing.ts';
+import { waysOut } from '../costs/ways-out.ts';
 import { Outputs } from '../project/checks.ts';
 import { FolderSet } from '../project/folders.ts';
 import { gitReview } from '../project/git.ts';
@@ -36,6 +37,8 @@ import { Web } from './web.ts';
 export interface AgentInput {
   store: Store; session: Session; models: ModelAccess; emit: Emit; signal: AbortSignal; approve: Approve;
   screenshot?: TakeScreenshot | null; processes?: Processes | null; outputs?: Outputs;
+  // A shorter answer than the one in the settings, for this turn only.
+  maxTokens?: number;
 }
 // The full output of long commands, for read_command_output.
 const sharedOutputs = new Outputs();
@@ -125,7 +128,7 @@ class Turn {
     const { store, session, history, emit, provider: { assistant } } = this.context, outcome = readOutcome(result, assistant), { calls, dropped, problem, advice } = outcome;
     // What was already on the screen gives way to a message that says what happened. A notice would be gone after a reload.
     if (outcome.state === 'discarded') {
-      emit('message', store.addMessage(session.id, 'assistant', [{ type: 'text', text: `[${problem} ${advice}${result.cost === 0 ? ' This request was not charged.' : ''}]` }], undefined, declinedContext(writtenFor)));
+      emit('message', store.addMessage(session.id, 'assistant', [{ type: 'text', text: `[${problem} ${advice}${result.cost === 0 ? ' This request was not charged.' : ''}]` }], undefined, declinedContext(writtenFor, !outcome.switchHelps)));
       return false;
     }
     const content = noteDropped(outcome.content, dropped, assistant);
@@ -162,7 +165,7 @@ class Turn {
       signal.throwIfAborted();
       // Read for every request: some prices depend on the hour, and a turn can take long.
       const inputTokens = counted.tokens, price = priceOf(settings), reserve = reserveFor(request, counted, price, this.web.allowance(price, inputTokens));
-      requests.guard(reserve);
+      requests.guard(reserve, room => waysOut({ request, counted, settings, models, allowance: (rate, tokens) => this.web.allowance(rate, tokens) }, room));
       emit('estimate', { inputTokens, reserve, round, ...(counted.estimated ? { approximate: true } : {}) });
       emit('status', { text: `Request sent. Waiting for ${assistant} to start…` });
       const progress = new RequestProgress(emit, { round, inputTokens, price, assistant });
@@ -244,7 +247,7 @@ function priceOf({ model, priceOverrides }: Settings): Price {
 
 export async function runAgent(input: AgentInput): Promise<void> {
   const { store, session, models, emit, signal, approve, screenshot = null, processes = null, outputs = sharedOutputs } = input;
-  const settings = sessionSettings(store, session, models), model = models.describe(settings.model), { provider } = providerOf(settings.model);
+  const chosen = sessionSettings(store, session, models), settings = { ...chosen, maxTokens: Math.min(chosen.maxTokens, input.maxTokens ?? Infinity) }, model = models.describe(settings.model), { provider } = providerOf(settings.model);
   priceOf(settings);
   // The project, plus the other folders the user added to this conversation.
   const folders = session.mode === 'code' ? new FolderSet(session.repo, session.folders || []) : null;

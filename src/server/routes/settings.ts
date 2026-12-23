@@ -1,4 +1,5 @@
 // Settings, the connections to the providers, spending, and storage.
+import { recent } from '../../costs/comparison.ts';
 import { usageCsv, usageStats } from '../../costs/stats.ts';
 import { defaults } from '../../data/default-settings.ts';
 import { commandReviewReason, removeRule } from '../../project/approval.ts';
@@ -9,7 +10,7 @@ import type { AppState } from '../state.ts';
 
 // Every request reads these choices once, when it starts, so they can change while other conversations run.
 // Limits, prices, and timeouts cannot: a request that is already running would not see them.
-const safeWhileRunning = ['sessionId', 'thinkingLevel', 'webAccess', 'autoApprove', 'templates', 'model', 'systemPrompt'];
+const safeWhileRunning = ['sessionId', 'thinkingLevel', 'webAccess', 'autoApprove', 'templates', 'model', 'systemPrompt', 'openAtStart'];
 
 async function saveSettings(state: AppState, { body }: Call) {
   const { store, connections } = state, input = await body();
@@ -28,7 +29,19 @@ async function connect(state: AppState, { body }: Call) {
   // Whoever never chose a model gets one that works with the key. A choice stays, also while its provider has no key.
   const usable = model !== defaults.model || connections.connected(model) ? model : connections.startingModel(input.provider);
   store.saveSettings(validateSettings({ model: usable }, store.settings(), model => connections.describe(model)));
-  return { models };
+  // The key works either way, so a computer that could not save it is a part of the answer and not an error.
+  return { models, saved: typeof input.remember === 'boolean' ? await connections.remember(input.provider, input.remember) : null };
+}
+async function remember({ connections }: AppState, { body }: Call) {
+  const { provider, remember: wanted } = await body();
+  if (typeof wanted !== 'boolean') throw fail('Choose whether to remember the key.');
+  return { saved: await connections.remember(provider, wanted) };
+}
+async function disconnect(state: AppState, { body }: Call) {
+  const { provider } = await body();
+  state.requireNoRuns();
+  state.connections.disconnect(provider);
+  return { saved: await state.connections.remember(provider, false) };
 }
 
 // The project check: a command that ran in a project becomes the check run after the model's changes there.
@@ -68,10 +81,12 @@ export const settingsRoutes = (state: AppState): Route[] => [
   route('GET', '/api/state', () => state.summary()),
   route('POST', '/api/settings', call => saveSettings(state, call)),
   route('POST', '/api/connection', call => connect(state, call)),
-  route('POST', '/api/disconnect', async ({ body }) => { state.requireNoRuns(); state.connections.disconnect((await body()).provider); return { ok: true }; }),
+  route('POST', '/api/connection/remember', call => remember(state, call)),
+  route('POST', '/api/disconnect', call => disconnect(state, call)),
   route('POST', '/api/checks', call => setCheck(state, call)),
   route('POST', '/api/rules/remove', call => forgetCommand(state, call)),
   route('GET', '/api/usage', () => state.store.ledger()),
+  route('GET', '/api/usage/comparison', () => state.compare(recent(state.store.usageRows()))),
   route('GET', '/api/usage/stats', () => usageStats(state.store.usageRows(), state.store.settings().priceOverrides)),
   // The byte-order mark lets spreadsheet programs read non-ASCII conversation titles correctly.
   route('GET', '/api/usage/export.csv', ({ response }) => sendFile(response, `${String.fromCharCode(0xfeff)}${usageCsv(state.store.usageRowsWithTitle())}`, 'text/csv; charset=utf-8', { 'content-disposition': 'attachment; filename="usage.csv"' })),

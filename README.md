@@ -31,8 +31,8 @@ or endorsed by Anthropic, OpenAI, Google, DeepSeek or xAI.
 
 **What it can do**
 
-- **Keep spending within your limits** - a total budget, and limits for a day, a conversation and a
-  single message. Before each request the app sets aside the most it could cost. If that does not fit,
+- **Keep spending within your limits** - a total budget, and limits for a day, a month, a conversation
+  and a single message. Before each request the app sets aside the most it could cost. If that does not fit,
   nothing is sent.
 - **Show where the money went** - by day, by model and by request, with what the cache saved you. All
   of it can be downloaded as CSV.
@@ -67,19 +67,52 @@ npm run demo
 Open http://127.0.0.1:3310. The demo has example conversations and a small example project. The answers
 are made up on your computer, so it needs no key, costs nothing and sends nothing anywhere.
 
+## Install it on Windows
+
+Get one of the two files from the [releases page](https://github.com/donislawdev/MyAiTokens/releases).
+Both have everything in them, so there is no Node.js to install.
+
+- **The installer**, `.msi` - adds the app to the Start menu, for every account of the computer. A newer
+  installer updates it.
+- **The ZIP** - extract all of it, then start `MyAiTokens.exe` from the new folder.
+
+The app opens a window that says where its page is, and then the page in your browser. It runs as long as
+that window is open.
+
+On macOS and Linux, and on Windows if you prefer, the app runs from its source. It needs
+[Node.js](https://nodejs.org/) 24.12 or newer and nothing else:
+
+```
+git clone https://github.com/donislawdev/MyAiTokens.git
+cd MyAiTokens
+npm start
+```
+
 ## Start with your own key
 
-1. In the folder of the app, run `npm start`. On Windows you can also double-click `start.cmd`.
-2. Open http://127.0.0.1:3210.
+1. Start the app: from the Start menu, with `MyAiTokens.exe`, or with `npm start` in its folder.
+2. The page opens in your browser. If it does not, open the address from the window yourself, usually
+   http://127.0.0.1:3210.
 3. Open **Settings**, then **Providers**, and paste the key of at least one provider.
 4. Open **Spending limits** and set a total budget you are comfortable with. A new installation starts
    with 20 USD, and 8 USD for a single message.
 
-A key you paste is kept only until the app is closed. To keep it, copy `.env.example` to `.env`, write
-the key there and start the app again. `.env` is an ordinary text file, so protect it like a password.
+With **Remember this key on this computer** switched on, the key is still there after the next start. The
+app gives it to the part of your system that keeps passwords: on Windows it is encrypted for your account,
+on macOS it goes into the Keychain, and on Linux into the keyring of your desktop. With the switch off, or
+on a computer without a keyring, the key lasts until you close the app.
 
-To stop the app, press Ctrl+C in its window. If something else already uses the port, write another
-number after `PORT=` in `.env`.
+On Linux this needs the program `secret-tool`, which is in the package `libsecret-tools` (Debian and Ubuntu)
+or `libsecret` (Fedora and Arch).
+
+You can also write the key into a file with the name `.env`, in the folder of the app or next to
+`MyAiTokens.exe`. [.env.example](.env.example) shows what it looks like. It is an ordinary text file, so
+protect it like a password. A key in `.env` is used before a remembered one.
+
+To stop the app, close its window or press Ctrl+C there. Closing the page does not stop it. If something
+else uses the usual port, the app takes the next free one. To always have the same port, write it after
+`PORT=` in `.env`. **Settings - Look and data** turns off the opening of the page, and the option `--no-open`
+does it once: `MyAiTokens.exe --no-open` or `npm start -- --no-open`.
 
 ## Providers
 
@@ -151,7 +184,8 @@ Read it first, and keep your project in Git.
   documentation and is tested against simulated servers. With a real key, only the connection to Claude
   and its list of models have been checked. If something does not work with yours, please
   [open an issue](https://github.com/donislawdev/MyAiTokens/issues/new/choose).
-- There is no installer. You need Node.js.
+- Ready packages are made for Windows only, for computers with an Intel or AMD processor. Elsewhere you need
+  Node.js.
 - The interface is in English only. You can write to the models in any language they know.
 - It is made for one person on one computer. It has no accounts, so do not make it reachable from a
   network.
@@ -187,8 +221,9 @@ compare.
 **Can I use a model that is not on the list?** Yes. Enter its ID and its price in **Settings - Models**.
 It has to come from one of the five providers.
 
-**Where did my key go after a restart?** A key entered in the app lasts until you close it. Write it to
-`.env` to keep it.
+**Where did my key go after a restart?** It was entered with **Remember this key on this computer** switched off, or
+the computer has no keyring to save it in. **Settings - Providers** says which. Enter the key again and
+switch it on, or write the key to `.env`.
 
 **Can I move my conversations to another computer?** Copy the whole folder from the table above, or export
 single conversations as JSON and import them there. Images and PDFs are not part of an export.

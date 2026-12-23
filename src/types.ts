@@ -58,9 +58,12 @@ export interface MessageResult { content: ContentBlock[]; usage: Usage; stop_rea
 // `known`: false when nobody has said yet how this model can think. `default`: what 'auto' means for it. `minimumOutput`: its older
 // way of thinking takes a share of the output limit, so the limit has to be larger than this.
 export interface ThinkingSupport { known: boolean; levels: ThinkingLevel[]; default?: Exclude<ThinkingLevel, 'auto'>; minimumOutput?: number }
+// `afterRefusal`: the models that its provider names to answer what this one declined, the best one first. Absent when it names none.
 // `imageTypes`: the only kinds of images the model accepts, when it does not take all that this app can attach.
-export interface ModelInfo { id: string; name: string; maxInput?: number; maxOutput?: number; images?: boolean; imageTypes?: readonly string[]; pdf?: boolean; thinking: ThinkingSupport }
+export interface ModelInfo { id: string; name: string; maxInput?: number; maxOutput?: number; images?: boolean; imageTypes?: readonly string[]; pdf?: boolean; thinking: ThinkingSupport; afterRefusal?: readonly string[] }
 export interface Auth { key: string; workspace: string }
+// The place of the system where saved keys are: the account protection of Windows, the Keychain, or the keyring of a Linux desktop.
+export type SafeKind = 'windows' | 'macos' | 'linux';
 // What a provider does with what the app sends, by its own published terms. The page shows it next to the key.
 // `training`: whether it may use the content to train or improve its models. 'free-tier': only without a paid plan.
 // `keptDays`: how long it keeps requests and answers to look into abuse. `keptModels`: when that goes for these models only.
@@ -82,11 +85,11 @@ export interface Settings {
   budget: number; externalSpend: number; turnLimit: number; maxTokens: number; maxRounds: number;
   model: string; thinkingLevel: ThinkingLevel; priceOverrides: Record<string, Rate>;
   autoApprove: ApprovalMode; webAccess: WebAccess; webMaxUses: number;
-  budgetAlert: number; dailyLimit: number; sessionLimit: number; approvalTimeout: number;
+  budgetAlert: number; dailyLimit: number; monthlyLimit: number; sessionLimit: number; approvalTimeout: number;
   cacheMode: CacheMode; compactAt: number; compactKeep: number; summaryModel: string;
   commandTimeout: number; projectInstructions: boolean; pruneResults: boolean;
   commandRules: Record<string, Command[]>; templates: Template[]; projectNotes: Record<string, string>; checkCommands: Record<string, Command>;
-  exploreModel: string; trimTurnAt: number; projectMap: boolean; blockInstallScripts: boolean; offlineAuto: boolean;
+  exploreModel: string; trimTurnAt: number; projectMap: boolean; blockInstallScripts: boolean; offlineAuto: boolean; openAtStart: boolean;
   webCareful: 'commands' | 'all' | 'off'; systemPrompt: string;
 }
 
@@ -142,9 +145,11 @@ export interface BatchEntry { path: string; ok?: boolean; severity: string; summ
 export interface Progress { round: number; phase: string; startedAt: number; silentMs: number; quietMs: number; outputTokens: number; inputTokens: number; cost: number }
 // `approximate`: the provider cannot count tokens before a request is sent.
 export interface Estimate { inputTokens: number; reserve: number; round: number; approximate?: boolean }
+// What would let a request through that a limit stopped, and the most it could then cost. Without a model or a length, it is the same request in a new turn.
+export interface WayOut { model?: string; maxTokens?: number; cost: number }
 export interface RunEvents {
   start: { kind: string; startedAt: number };
-  text: { text: string }; thinking: { text: string }; message: StoredMessage; status: { text: string }; notice: { text: string }; error: { message: string };
+  text: { text: string }; thinking: { text: string }; message: StoredMessage; status: { text: string }; notice: { text: string }; error: { message: string; ways?: WayOut[] };
   estimate: Estimate; progress: Progress; usage: { cost: number; tokens?: Usage; estimated: boolean };
   output: { id: string; text: string }; action: Action & { canRemember?: boolean }; tool: { name: string; input: unknown };
   reserve: { id: string; amount: number }; settle: { id: string };

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import type { Server } from 'node:http';
 import test from 'node:test';
-import { listenAnywhere, readPort, refusedByBrowsers } from '../src/server/port.ts';
+import { listenAnywhere, portsToTry, readPort, refusedByBrowsers } from '../src/server/port.ts';
 import { fuzz } from './support/random.ts';
 
 const usual = 3210;
@@ -39,4 +39,12 @@ test('a free port that a browser does not open is given back, and another one is
   });
   assert.equal(await listenAnywhere(server as unknown as Server), 50123);
   assert.deepEqual(closed, [2049, 6000]);
+});
+
+test('a port that somebody chose is the only one, and without a choice there are more than one', () => {
+  assert.deepEqual(portsToTry('8080', 3210), [8080]);
+  const usual = portsToTry(' ', 3210);
+  assert.deepEqual([usual[0], usual.length], [3210, 10]);
+  assert.ok(usual.every(port => !refusedByBrowsers.has(port)));
+  assert.throws(() => portsToTry('6000', 3210), /Browsers do not open pages/);
 });

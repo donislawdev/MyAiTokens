@@ -42,3 +42,25 @@ jobs:
         run: npm test
       - name: every screen in a real browser
         run: npm run check:page
+
+  # The installer changes the computer, so this machine, which nobody uses again, is the place to try it.
+  packages:
+    name: the packages for Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      # The version that packaging/build.ts asks for.
+      - run: dotnet tool install --global wix --version 5.0.2
+      - name: make the ZIP and the installer
+        run: npm run package
+      - name: extract, install, update, and remove
+        run: npm run check:package
+        env:
+          CHECK_INSTALLER: '1'

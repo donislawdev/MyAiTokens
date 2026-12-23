@@ -20,8 +20,11 @@ const hidden = new Set(['update_plan']); // Shown as the plan itself.
 
 export const isQuestion = (message: StoredMessage) => message.role === 'user' && !message.content.some(block => block.type === 'tool_result');
 export const lastQuestion = (messages: StoredMessage[]) => messages.findLastIndex(message => isQuestion(message) && message.content.some(block => block.type === 'text'));
-// `ctx` is "model|tools" with "|declined" behind it for an answer that was refused, or "model|stale".
+// `ctx` is "model|tools" with "|declined" behind it for an answer that was refused, "|stay|declined" when another model would not do
+// better, or "model|stale".
 export const writtenBy = (message: { ctx?: string }) => message.ctx?.split('|')[0] ?? '';
+export const isDeclined = (message?: { ctx?: string }) => !!message?.ctx?.endsWith('|declined');
+export const switchHelps = (message: { ctx?: string }) => isDeclined(message) && !message.ctx?.endsWith('|stay|declined');
 
 function webAddress(value: unknown): string {
   try { const url = new URL(String(value)); return ['http:', 'https:'].includes(url.protocol) ? url.href : ''; } catch { return ''; }

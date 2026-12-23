@@ -10,9 +10,9 @@ import { askInProject, isNarrow, openConversation, screens } from './screens.ts'
 
 const [browser, demo] = await Promise.all([openBrowser(), startDemo()]);
 after(async () => { await Promise.all([browser.close(), demo.stop()]); });
-async function person(): Promise<Page> {
+async function person({ address } = demo): Promise<Page> {
   const page = await browser.page();
-  await page.open(demo.address);
+  await page.open(address);
   return page;
 }
 
@@ -81,12 +81,47 @@ test('a wrong key is refused with a reason, a good one brings its models, and a 
   await page.click(field); await page.type('wrong-key-for-the-check'); await page.key('Enter');
   await page.waitFor('The API key is not valid');
   await page.click(field, 3); await page.type('good-key-for-the-check'); await page.key('Enter');
-  await until('four providers to be connected', () => page.run(() => [...document.querySelectorAll('.provider .label.good')].length === 4));
+  const connected = (count: number) => until(`${count} providers to be connected`, () => page.run(() => [...document.querySelectorAll('.provider .label.good')].length).then(found => found === count));
+  await connected(4);
+  // The switch was on, so the key is saved. Turning it off keeps the key only until the app is closed.
+  const saved = () => page.run(() => fetch('/api/state').then(answer => answer.json()).then(state => state.providers.filter(provider => provider.keySource === 'safe').length));
+  await until('the key to be saved', async () => await saved() === 1);
+  await page.click('css:.provider:has(.label.good) .provider-saved .switch'); await until('the key to be forgotten', async () => await saved() === 0);
+  await page.click('css:.provider:has(.label.good) .provider-saved .switch'); await until('the key to be saved again', async () => await saved() === 1);
+  await page.click('css:.provider:has(.provider-saved input:checked):has(.label.good) .button.plain'); await page.waitFor('Remove the saved key of');
+  await page.click('css:dialog:last-of-type .button.danger'); await connected(3); assert.equal(await saved(), 0);
   await page.click('Spending limits'); await page.waitFor('Total budget');
   await page.click('css:.unit input', 3); await page.type('12,5');
   await page.click('Save changes'); await page.waitFor('of your $12.50 budget');
   // The refused key is an answer with an error status, which the browser writes down. Nothing else may be there.
   assert.deepEqual(page.errors.filter(error => !/api\/connection/.test(error)), []);
+});
+
+test('when a limit stops a message, one click sends it in a way that fits', async context => {
+  // A demo of its own, because a limit counts for every conversation.
+  const own = await startDemo();
+  context.after(() => own.stop());
+  const page = await person(own);
+  await page.run(async () => { const { csrf } = await fetch('/api/bootstrap').then(answer => answer.json()); await fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json', 'x-csrf-token': csrf }, body: JSON.stringify({ turnLimit: 0.3 }) }); });
+  await send(page, 'What is a regular expression?');
+  await page.waitFor('Not sent: this request could cost up to'); await page.waitFor('Claude Haiku 5.5, up to');
+  await page.click('Shorter answer, up to');
+  await page.waitGone('Not sent:'); await until('the answer', () => page.run(() => !!document.querySelector('.message:not(.mine) .prose') && !document.querySelector('.live')), 12000);
+  assert.equal(await page.run(() => document.querySelectorAll('.message.mine').length), 1, 'the message is there once');
+  assert.deepEqual(page.errors, []);
+});
+
+test('after a refusal, one click asks another model and keeps everything', async () => {
+  const page = await person();
+  await send(page, 'Please refuse late this time');
+  await page.waitFor('declined this request');
+  await page.click('Ask Claude Sonnet 5.5');
+  await page.waitFor('Here is a short answer', 12000);
+  assert.equal(await page.run(() => document.querySelectorAll('.message.mine').length), 1, 'the message is there once');
+  // The refusal stays where it was, without its buttons, and the conversation goes on with the model that answered.
+  assert.ok(await page.sees('declined this request')); assert.ok(!await page.sees('Ask Claude'));
+  assert.ok(await page.run(() => !!document.querySelector('.composer-options')?.textContent?.includes('Claude Sonnet 5.5')));
+  assert.deepEqual(page.errors, []);
 });
 
 test('a conversation opens at its end, whatever the size of the window', async () => {

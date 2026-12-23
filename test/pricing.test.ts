@@ -4,6 +4,7 @@ import test from 'node:test';
 import * as pricingModule from '../src/costs/pricing.ts';
 import * as statsModule from '../src/costs/stats.ts';
 import { loosely } from './support/app.ts';
+import { fuzz } from './support/random.ts';
 
 const { bundledPrices, calculateCost, getPrice, reserveCost } = loosely(pricingModule);
 const prices = bundledPrices();
@@ -59,3 +60,26 @@ test('usage statistics add a 30-day chart that keeps allowances apart from settl
   assert.equal(stats.days.at(-2).cost, 0.25);
   assert.equal(stats.days.reduce((sum, day) => sum + day.cost + day.estimated, 0), 0.85);
 });
+
+test('the pace of the last two weeks says what the month will have cost, but not in the first three days', () => {
+  const now = new Date(2026, 1, 18, 12).getTime(), row = (daysAgo: number, cost: number, more = {}) => ({ created: new Date(now - daysAgo * 864e5).toISOString(), cost, estimated: 0, model: 'claude-sonnet-5-5', tokens: { input_tokens: 10 }, note: '', ...more });
+  const read = (...rows: object[]) => { const { pace, monthEnd, month } = usageStats(rows, {}, now); return [pace, monthEnd, month.cost]; };
+  assert.deepEqual(read(), [null, null, 0]);
+  assert.deepEqual(read(row(2.9, 5)), [null, null, 5], 'one busy afternoon is not a habit yet');
+  // 14 in 14 days is 1 a day. The month ends in 10.5 days, and the 7 of January are not part of it.
+  assert.deepEqual(read(row(30, 7), row(13, 6), row(1, 8)), [1, 24.5, 14]);
+  assert.deepEqual(read(row(4, 8)), [2, 29, 8], 'four days of use are divided by four');
+  assert.deepEqual(read(row(40, 9)), [0, 0, 0]);
+  // A cut-off answer has a real cost, a request that was lost in a crash only the most it could have cost.
+  assert.equal(read(row(20, 0), row(1, 14, { estimated: 1, note: 'Interrupted: estimated from the tokens received' }), row(1, 99, { estimated: 1, note: 'Reserved allowance' }))[0], 1);
+});
+
+test('a forecast is never less than what the month has cost already', () => fuzz(random => {
+  const now = new Date(random.between(2025, 2030), random.between(0, 11), random.between(1, 31), random.between(0, 23), random.between(0, 59)).getTime();
+  const rows = Array.from({ length: random.between(0, 30) }, () => ({ created: new Date(now - random.next() * random.pick([1, 10, 60]) * 864e5).toISOString(), cost: random.next() * 5, estimated: 0, model: 'claude-sonnet-5-5', tokens: { input_tokens: 1 }, note: '' }));
+  const { pace, monthEnd, month, days } = usageStats(rows, {}, now), thisMonth = days.filter(({ date }: { date: string }) => Number(date.slice(5, 7)) === new Date(now).getMonth() + 1);
+  assert.equal(pace === null, monthEnd === null);
+  if (pace !== null) assert.ok(pace >= 0 && monthEnd >= month.cost && monthEnd <= month.cost + pace * 31.1);
+  // The chart covers 30 days, so on the 31st it does not have the whole month.
+  if (new Date(now).getDate() <= 30) assert.ok(Math.abs(thisMonth.reduce((sum: number, day: { cost: number }) => sum + day.cost, 0) - month.cost) < 1e-9);
+}, 300));

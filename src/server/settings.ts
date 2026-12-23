@@ -32,7 +32,7 @@ const optionalModel = (message: string) => (value: unknown): string => {
 };
 
 const checks: Checks = {
-  budget: number(0.01, 1e6), externalSpend: number(0, 1e6), turnLimit: number(0.001, 10000), dailyLimit: number(0, 1e6), sessionLimit: number(0, 1e6), budgetAlert: whole(0, 100),
+  budget: number(0.01, 1e6), externalSpend: number(0, 1e6), turnLimit: number(0.001, 10000), dailyLimit: number(0, 1e6), monthlyLimit: number(0, 1e6), sessionLimit: number(0, 1e6), budgetAlert: whole(0, 100),
   maxTokens: whole(128, 1280000), maxRounds: whole(1, 200), webMaxUses: whole(1, 10), compactAt: whole(0, 2000000), compactKeep: whole(1, 10), trimTurnAt: whole(0, 2000000),
   approvalTimeout: whole(1, 1440), commandTimeout: whole(5, 1800),
   model: value => { if (!isModelName(value)) throw fail('Invalid model ID.'); return value; },
@@ -44,7 +44,7 @@ const checks: Checks = {
   webAccess: oneOf(['off', 'ask', 'on'], 'Invalid web access mode.'),
   webCareful: oneOf(['commands', 'all', 'off'], 'Invalid setting for careful mode after web search.'),
   projectInstructions: flag('Invalid project instructions setting.'), pruneResults: flag('Invalid setting for shortening old tool results.'),
-  projectMap: flag(), blockInstallScripts: flag(), offlineAuto: flag(),
+  projectMap: flag(), blockInstallScripts: flag(), offlineAuto: flag(), openAtStart: flag(),
   // Notes are edited per project; an empty text removes the project's notes.
   projectNotes: value => {
     if (!isObject(value) || Object.keys(value).length > 100) throw fail('Invalid project notes.');

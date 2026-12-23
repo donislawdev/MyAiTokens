@@ -63,7 +63,7 @@ function modelsPage(form: Form): Node[] {
 
 // --- The pages that are only rows ---
 const spendingPage = (form: Form): Node[] => [
-  section(t('spending.limits'), t('spending.limitsText'), rowsOf(...(['budget', 'externalSpend', 'budgetAlert', 'dailyLimit', 'sessionLimit'] as const).map(key => numberRow(form, key)))),
+  section(t('spending.limits'), t('spending.limitsText'), rowsOf(...(['budget', 'externalSpend', 'budgetAlert', 'dailyLimit', 'monthlyLimit', 'sessionLimit'] as const).map(key => numberRow(form, key)))),
   section(t('spending.turn'), t('spending.turnText'), rowsOf(...(['turnLimit', 'maxRounds', 'maxTokens', 'webMaxUses'] as const).map(key => numberRow(form, key))))
 ];
 const cacheModes: CacheMode[] = ['5m', '1h', 'off'];
@@ -85,12 +85,12 @@ export type SettingsPage = 'providers' | 'model' | 'spending' | 'context' | 'cod
 const pages: Record<SettingsPage, { icon: IconName; draw: (form: Form) => Node[]; settings: (keyof Settings)[] }> = {
   providers: { icon: 'key', draw: providersPage, settings: [] },
   model: { icon: 'model', draw: modelsPage, settings: ['systemPrompt', 'priceOverrides'] },
-  spending: { icon: 'coins', draw: spendingPage, settings: ['budget', 'externalSpend', 'budgetAlert', 'dailyLimit', 'sessionLimit', 'turnLimit', 'maxRounds', 'maxTokens', 'webMaxUses'] },
+  spending: { icon: 'coins', draw: spendingPage, settings: ['budget', 'externalSpend', 'budgetAlert', 'dailyLimit', 'monthlyLimit', 'sessionLimit', 'turnLimit', 'maxRounds', 'maxTokens', 'webMaxUses'] },
   context: { icon: 'summary', draw: contextPage, settings: ['compactAt', 'compactKeep', 'trimTurnAt'] },
   code: { icon: 'code', draw: codePage, settings: ['commandTimeout', 'approvalTimeout', 'projectNotes'] },
   safety: { icon: 'shield', draw: safetyPage, settings: [] },
   prompts: { icon: 'template', draw: promptsPage, settings: ['templates'] },
-  app: { icon: 'theme', draw: appPage, settings: [] }
+  app: { icon: 'theme', draw: appPage, settings: ['openAtStart'] }
 };
 const names = Object.keys(pages) as SettingsPage[];
 

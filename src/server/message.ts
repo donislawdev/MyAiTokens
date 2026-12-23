@@ -4,6 +4,7 @@ import { allowedPath } from '../project/paths.ts';
 import { FolderSet } from '../project/folders.ts';
 import { cutOffMessage, isCutOff, mediaLimits, mediaProblem, sniffMedia } from '../media.ts';
 import { locate, turnStarts } from '../conversation/context.ts';
+import { isDeclined } from '../conversation/thinking.ts';
 import type { Store } from '../data/store.ts';
 import type { AttachmentBlock, ContentBlock, ModelInfo, Session, StoredMessage, TextBlock } from '../types.ts';
 import { isObject, isText, type JsonObject } from '../values.ts';
@@ -14,7 +15,8 @@ export const messageLimit = 400000;
 interface MediaFile { name: string; type: string; bytes: Buffer; pdf: boolean }
 interface Message { text: string; content: TextBlock[]; kept: AttachmentBlock[]; media: MediaFile[] }
 // `retry` runs the turn that starts at `from` again; `edit` replaces the message `from` and everything after it.
-export type NextMessage = { kind: 'retry'; from: string } | { kind: 'edit'; from: string; message: Message } | { kind: 'new'; message: Message };
+// `resume` sends what is already there: the last request was stopped by a limit, failed, or was declined, so it has no answer yet.
+export type NextMessage = { kind: 'resume' } | { kind: 'retry'; from: string } | { kind: 'edit'; from: string; message: Message } | { kind: 'new'; message: Message };
 
 function mediaFile(name: string, data: string, model: ModelInfo): MediaFile {
   if (data.length > 14e6) throw fail(`${name} is too large.`);
@@ -61,8 +63,12 @@ function notesSince(store: Store, session: Session, since: string): TextBlock[] 
 export function readMessage(store: Store, session: Session, input: JsonObject, model: ModelInfo): NextMessage {
   const history = store.messages(session.id), starts = turnStarts(history);
   const editFrom = isText(input.editFrom) && input.editFrom ? input.editFrom : null;
+  if ([input.retry === true, input.resume === true, !!editFrom].filter(Boolean).length > 1) throw fail('Choose one of retry, resume, and edit.');
+  if (input.resume === true) {
+    if (history.findLast(message => !isDeclined(message))?.role !== 'user') throw fail('Every message already has an answer.', 409);
+    return { kind: 'resume' };
+  }
   if (input.retry === true) {
-    if (editFrom) throw fail('Choose retry or edit, not both.');
     const start = starts.at(-1);
     if (start === undefined) throw fail('There is nothing to retry yet.', 404);
     return { kind: 'retry', from: history[start].id };
@@ -85,6 +91,7 @@ export function readMessage(store: Store, session: Session, input: JsonObject, m
 }
 
 export function saveMessage(store: Store, session: Session, next: NextMessage) {
+  if (next.kind === 'resume') return;
   if (next.kind === 'retry') { store.truncate(session.id, next.from); return; }
   const { content, kept, media, text } = next.message;
   // Binary data lives in its own table; the message keeps a small placeholder that is expanded when a request is built.

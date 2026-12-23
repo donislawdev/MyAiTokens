@@ -81,8 +81,8 @@ export const writtenBy = ({ ctx = '' }: Pick<HistoryMessage, 'ctx'>) => ctx.spli
 export const reasoningContext = (model: string, tools: Pick<ClientTool, 'name'>[], web = false) => `${model}|${[...tools.map(tool => tool.name), ...(web ? ['web_search', 'web_fetch'] : [])].join(',')}`;
 
 // A request the model declined leaves a message that tells the user so. It says nothing to a model: another one might only take it as
-// a reason to decline as well. So it is marked here and never sent.
-export const declinedContext = (context: string) => `${context}|declined`;
+// a reason to decline as well. So it is marked here and never sent. `stay`: another model would not help, so the page does not offer one.
+export const declinedContext = (context: string, stay = false) => `${context}${stay ? '|stay' : ''}|declined`;
 export const isDeclined = ({ ctx = '' }: Pick<HistoryMessage, 'ctx'>) => ctx.endsWith('|declined');
 
 // The API refused the reasoning of this message once, so it is not sent again (see Store.markReasoningStale).

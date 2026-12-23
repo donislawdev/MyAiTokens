@@ -6,6 +6,7 @@
 //
 // What you type decides what the simulated model does:
 //   "refuse"  a safety refusal before any output        "refuse late"  a refusal in the middle of an answer with a tool call
+//             (from the first model that is asked, so any other one answers)
 //   "file"    proposes a new file (Code)                "command"      proposes a command (Code)
 //   "ask"     asks you a question (Code)                "slow"         thinks for about twenty seconds
 //   "unsafe"  writes HTML that must stay text
@@ -16,6 +17,7 @@ import { promises as fs, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
+import type { KeySafe } from '../src/data/key-safe.ts';
 import { createApp } from '../src/server/app.ts';
 import { listenAnywhere, readPort } from '../src/server/port.ts';
 import { AnthropicClient } from '../src/providers/anthropic/client.ts';
@@ -51,13 +53,17 @@ const models = anthropic.modelIds.map(id => ({ id, display_name: anthropic.descr
   ...(/-5-6$|fable-5/.test(id) ? { capabilities: { thinking: { supported: true, types: { adaptive: { supported: true }, enabled: { supported: false }, disabled: { supported: false } } }, effort: { supported: true, ...levels } } } : {}) }));
 
 // The parts of one simulated answer, as the API would stream them.
+const declinedBy = new Map<string, string>();
 function script(body): { think: number; note?: string; blocks: any[]; stop: StopReason } {
-  const last = body.messages.at(-1).content;
+  const { model } = body, last = body.messages.at(-1).content;
   const asked = last.filter(block => block.type === 'text').map(block => block.text).join(' ').toLowerCase();
   const tool = (name, input) => ({ type: 'tool_use', id: `toolu_${Date.now()}`, name, input });
   if (last.some(block => block.type === 'tool_result')) return { think: 180, blocks: [{ type: 'text', text: 'Done. The result is above.\n\n- The change is **small** and easy to undo.\n- Nothing else was touched.' }], stop: 'end_turn' };
-  if (/refuse late/.test(asked)) return { think: 60, blocks: [{ type: 'text', text: 'Let me start with the first step.' }, tool('create_file', { path: 'never-written.txt', content: 'x' })], stop: 'refusal' };
-  if (/refuse/.test(asked)) return { think: 0, blocks: [], stop: 'refusal' };
+  // The first model that is asked declines, and any other one answers.
+  if (/refuse/.test(asked) && !declinedBy.has(asked)) declinedBy.set(asked, model);
+  const declines = declinedBy.get(asked) === model;
+  if (declines && /refuse late/.test(asked)) return { think: 60, blocks: [{ type: 'text', text: 'Let me start with the first step.' }, tool('create_file', { path: 'never-written.txt', content: 'x' })], stop: 'refusal' };
+  if (declines) return { think: 0, blocks: [], stop: 'refusal' };
   if (/\bfile\b/.test(asked)) return { think: 240, note: 'I will add a small helper next to the forecast module.', blocks: [tool('create_file', { path: 'src/units.js', content: 'export const toFahrenheit = celsius => celsius * 9 / 5 + 32;\n' })], stop: 'tool_use' };
   if (/\bcommand\b/.test(asked)) return { think: 120, blocks: [tool('run_command', { executable: 'node', args: ['--test'], reason: 'Run the tests of the project.' })], stop: 'tool_use' };
   if (/\bask\b/.test(asked)) return { think: 120, blocks: [tool('ask_user', { question: 'Which unit should be the default?', options: ['Celsius', 'Fahrenheit', 'Decide by locale'] })], stop: 'tool_use' };
@@ -127,10 +133,14 @@ const simulated = (provider: ProviderDefinition): ProviderClient => ({
 const clients = Object.fromEntries(providers.map(provider => [provider.id, provider === anthropic ? new AnthropicClient(fetchImpl) : simulated(provider)]));
 const withKey = providers.filter(({ id }) => ['anthropic', 'openai', 'gemini'].includes(id));
 const catalogue = '/scripts/catalogue';
-const app = createApp({ dataDir: path.join(root, 'data'), environment: Object.fromEntries(withKey.map(({ environment }) => [environment.key, 'demo-key-never-sent'])), clients,
+// Keys are saved in the memory of the demo only, so it never touches the ones that this computer keeps for the real app.
+let savedKeys: string | null = null;
+const safe = (): KeySafe => ({ kind: 'windows', read: async () => savedKeys, write: async text => { await pause(200); savedKeys = text || null; } });
+const app = createApp({ dataDir: path.join(root, 'data'), safe, environment: Object.fromEntries(withKey.map(({ environment }) => [environment.key, 'demo-key-never-sent'])), clients,
   // Both keep their place in the repository, so the catalogue finds the components of the app where the type check finds them.
   extraPages: { '/public': path.join(import.meta.dirname, '..', 'public'), [catalogue]: path.join(import.meta.dirname, 'catalogue') } });
 const { store } = app;
+await app.openSavedKeys();
 const text = (value: string): ContentBlock[] => [{ type: 'text', text: value }];
 const daysAgo = (days, minutes = 0) => new Date(Date.now() - days * 86400000 - minutes * 60000).toISOString();
 function spend(session, model, days, tokens, estimated = false) {
@@ -166,7 +176,7 @@ for (const [index, days] of [0, 0, 1, 1, 2, 3, 5, 6, 8, 11, 12, 15, 19, 21, 26].
   spend(target.id, ['claude-opus-5-6', 'openai:gpt-6.2-sol', 'gemini:gemini-helium'][index % 3], days,
     { input_tokens: 9000 + index * 1700, cache_creation_input_tokens: 12000, cache_read_input_tokens: 90000 + index * 4000, output_tokens: 14000 + index * 2100 }, index === 7);
 }
-store.saveSettings({ ...store.settings(), budget: 40, dailyLimit: 5, templates: [{ name: 'Changelog entry', text: 'Write a changelog entry for this change.' }] });
+store.saveSettings({ ...store.settings(), budget: 40, dailyLimit: 5, monthlyLimit: 25, templates: [{ name: 'Changelog entry', text: 'Write a changelog entry for this change.' }] });
 
 await app.loadModels();
 // PORT=0 takes any free port, for the checks that start a demo of their own.

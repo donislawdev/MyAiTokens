@@ -171,6 +171,7 @@ export const conversationRoutes = (state: AppState): Route[] => [
   route('PATCH', '/api/sessions/:id', call => change(state, call)),
   route('DELETE', '/api/sessions/:id', call => remove(state, call)),
   route('POST', '/api/sessions/:id/fork', call => fork(state, call)),
+  route('GET', '/api/sessions/:id/comparison', ({ params: [id] }) => { state.conversation(id); return state.compare(state.store.ledger(id)); }),
   route('GET', '/api/sessions/:id/export', call => exportConversation(state, call)),
   route('POST', '/api/sessions/:id/compact', call => compact(state, call)),
   route('POST', '/api/sessions/:id/estimate', call => estimate(state, call)),

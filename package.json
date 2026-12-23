@@ -17,11 +17,13 @@
     "prestart": "node scripts/node-version.cjs",
     "start": "node --disable-warning=ExperimentalWarning --env-file-if-exists=.env server.ts",
     "predev": "node scripts/node-version.cjs",
-    "dev": "node --watch --disable-warning=ExperimentalWarning --env-file-if-exists=.env server.ts",
+    "dev": "node --watch --disable-warning=ExperimentalWarning --env-file-if-exists=.env server.ts --no-open",
     "predemo": "node scripts/node-version.cjs",
     "demo": "node --disable-warning=ExperimentalWarning scripts/demo-server.ts",
     "check": "tsc --noEmit && tsc --noEmit -p test && tsc --noEmit -p public",
     "check:page": "node --disable-warning=ExperimentalWarning --test \"scripts/check-*.ts\"",
+    "package": "node --disable-warning=ExperimentalWarning packaging/build.ts",
+    "check:package": "node --disable-warning=ExperimentalWarning --test packaging/check.ts",
     "test": "node --disable-warning=ExperimentalWarning --test \"test/*.test.ts\""
   },
   "devDependencies": {

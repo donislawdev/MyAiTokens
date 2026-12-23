@@ -6,12 +6,16 @@ import os from 'node:os';
 import path from 'node:path';
 import { findBrowser } from '../src/project/screenshot.ts';
 
+// Waiting longer takes time only when something is really missing. A computer that also does other work needs it, and the machines of the CI
+// have a fraction of its speed.
+const patience = process.env.CI ? 4 : 2;
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 export async function until<T>(what: string, check: () => Promise<T> | T, ms = 8000): Promise<NonNullable<T>> {
+  const most = ms * patience;
   for (const start = Date.now(); ;) {
     const found = await check();
     if (found) return found;
-    if (Date.now() - start > ms) throw new Error(`Waited ${ms / 1000} s for: ${what}`);
+    if (Date.now() - start > most) throw new Error(`Waited ${most / 1000} s for: ${what}`);
     await pause(40);
   }
 }
@@ -79,8 +83,16 @@ export class Page {
   // Before the page's own scripts, for example to choose a theme.
   before(source: string) { return this.send('Page.addScriptToEvaluateOnNewDocument', { source }); }
   async open(url: string) {
-    await this.send('Page.navigate', { url });
-    await until(`${url} to be drawn`, () => this.run(() => !!document.querySelector('.shell')).catch(() => false));
+    const load = async () => { const { errorText } = await this.send('Page.navigate', { url }); if (errorText) this.errors.push(`${errorText} ${url}`); };
+    const drawn = () => this.run(() => !!document.querySelector('.shell')).catch(() => false);
+    // A browser drops what it is loading when the network of the computer changes, and a machine of the CI has only just got its network.
+    const dropped = () => this.errors.some(error => error.includes('ERR_NETWORK_CHANGED'));
+    await load();
+    try { await until(`${url} to be drawn`, async () => { if (dropped()) { this.errors.length = 0; await load(); } return drawn(); }); }
+    catch (error) {
+      const shown = await this.run(() => `${document.readyState}, ${document.documentElement.outerHTML.slice(0, 600)}`).catch(String);
+      throw new Error(`${error instanceof Error ? error.message : error}\nThe browser says: ${this.errors.join(' | ') || 'nothing'}\nThe page: ${shown}`);
+    }
   }
   async run<Result, Values extends unknown[]>(work: (...values: Values) => Result, ...values: Values): Promise<Awaited<Result>> {
     const { result, exceptionDetails } = await this.send('Runtime.evaluate', { expression: `(${work})(...${JSON.stringify(values)})`, awaitPromise: true, returnByValue: true });

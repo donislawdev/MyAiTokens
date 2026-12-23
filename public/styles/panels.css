@@ -19,6 +19,7 @@
 .provider > header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
 .provider-key { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .provider-key > .input { flex: 1; min-width: min(var(--labels), 100%); }
+.provider-saved { display: grid; gap: var(--s1); }
 .bullets { display: grid; gap: var(--s1); padding-inline-start: var(--s4); list-style: disc; color: var(--soft); }
 
 .themes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(calc(var(--labels) * .8), 100%), 1fr)); gap: var(--s3); }
@@ -34,7 +35,7 @@
 
 /* Spending */
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(calc(var(--labels) * .8), 100%), 1fr)); gap: var(--s3); }
-.tile { display: grid; gap: var(--s0); }
+.tile { display: grid; align-content: start; gap: var(--s0); }
 .tile > strong { font-size: var(--text-xl); font-variant-numeric: tabular-nums; }
 .days { display: flex; align-items: flex-end; gap: var(--s0); height: var(--chart); border-bottom: var(--hair) solid var(--edge); }
 .day { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; min-width: 0; border-radius: var(--s0) var(--s0) 0 0; }

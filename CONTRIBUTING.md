@@ -30,6 +30,13 @@ npm run check:page   # opens every screen in a real browser
 The same checks run on Windows, Linux and macOS for every pull request. None of them needs a key, and please
 do not add one that does.
 
+### The packages for Windows
+
+`npm run package` makes the ZIP and the installer in `dist/`, on Windows only. It downloads the Node.js that
+`packaging/runtime.json` names, checks it, and puts it beside the app. The installer needs WiX:
+`dotnet tool install --global wix --version 5.0.2`. `npm run check:package` then starts what is in the ZIP.
+Installing, updating and removing is tried on GitHub, because it changes the computer.
+
 ## How the code is written
 
 - Everything in the repository is in English.

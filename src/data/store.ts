@@ -16,7 +16,9 @@ export interface BlobRow { id: string; session_id: string; name: string; media_t
 // these numbers in their last byte.
 const failedWith = (error: unknown, ...codes: number[]) => codes.includes(Number((error as { errcode?: unknown } | null)?.errcode) & 0xff);
 const damaged = (file: string) => new Error(`The file with your conversations and settings is damaged: ${file}\nThe app has not changed it. Put back a copy of it, or move it to another folder to start with an empty one.`);
-const inUse = (file: string) => new Error(`This app is already running with the same conversations. Use the window that is open, or stop that one first.\nIf it is not running, another program is using this file: ${file}`);
+export class DataInUse extends Error {
+  constructor(file: string) { super(`This app is already running with the same conversations. Use the window that is open, or stop that one first.\nIf it is not running, another program is using this file: ${file}`); }
+}
 
 export class Store {
   db: DatabaseSync;
@@ -31,7 +33,7 @@ export class Store {
     catch (error) {
       this.db.close();
       // Settings that cannot be read are not replaced by the defaults: that would quietly change the user's spending limits.
-      if (failedWith(error, 5)) throw inUse(file);
+      if (failedWith(error, 5)) throw new DataInUse(file);
       throw failedWith(error, 11, 26) || error instanceof SyntaxError ? damaged(file) : error;
     }
   }

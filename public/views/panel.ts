@@ -14,6 +14,7 @@ import { dateTime, money, plainNumber, t } from '../texts/index.ts';
 import type { ActionView, ProcessOutput, ProcessView } from '../../src/page-data.ts';
 import type { ActionStatus } from '../../src/types.ts';
 import { isCheck, nameOf, showDetails } from './action-details.ts';
+import { comparison } from './comparison.ts';
 import { gitPanel } from './git-panel.ts';
 import { isPage, isPicture, openPage } from './page-preview.ts';
 import { togglePanel } from './topbar.ts';
@@ -22,7 +23,7 @@ const shown = (tab: PanelTab) => () => page.panelOpen && page.panelTab === tab;
 
 // --- Overview ---
 function overview(): HTMLElement {
-  const facts = h('div'), rules = h('div'), box = h('div', { class: 'stack far' }, facts, rules);
+  const facts = h('div'), others = h('div'), rules = h('div'), box = h('div', { class: 'stack far' }, facts, others, rules);
   drawOn(['open', 'app', 'layout', 'run'], () => {
     if (!shown('overview')()) return;
     const { open } = page, id = openId(), cost = id ? summaryOf(id)?.cost ?? 0 : 0, answers = open?.messages.filter(message => message.role === 'assistant').length ?? 0;
@@ -33,6 +34,9 @@ function overview(): HTMLElement {
       [t('overview.model'), modelName(model())], ...(open ? [[t('overview.started'), dateTime(open.session.created)]] as [string, string][] : [])
     ];
     showOne(facts, JSON.stringify(list), () => h('dl', { class: 'facts' }, list.flatMap(([name, value]) => [h('dt', null, name), h('dd', null, value)])));
+    // The cost is part of it, so an open comparison is read again after the next answer.
+    others.hidden = !cost;
+    showOne(others, JSON.stringify([id, cost]), () => cost ? comparison(`/api/sessions/${id}/comparison`, 'compare.conversation') : h('div'));
     showOne(rules, JSON.stringify([id, open?.session.instructions]), () => {
       if (open) return h('div', { class: 'stack near' }, h('h3', { class: 'panel-title' }, t('overview.instructions')), h('p', { class: 'fine' }, t('overview.instructionsFixed')), open.session.instructions ? codeBox(open.session.instructions, { wrap: true }) : null);
       const text = h('textarea', { class: 'input area', rows: 5, maxLength: 16000, value: page.next.instructions, placeholder: t('overview.instructionsPlaceholder'), 'aria-label': t('overview.instructions') });

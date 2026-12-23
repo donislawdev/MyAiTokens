@@ -2,9 +2,9 @@
 // settlement with the real cost. A conversation turn, the explorer, and a summary differ only in what they ask.
 import type { ModelAccess, ModelRequest, StreamHandlers } from '../providers/contract.ts';
 import type { Store } from '../data/store.ts';
-import type { Emit, MessageResult, Price, Session, Settings, Usage } from '../types.ts';
+import type { Emit, MessageResult, Price, Session, Settings, Usage, WayOut } from '../types.ts';
 import { errorStatus } from '../values.ts';
-import { guardMessage } from './budget.ts';
+import { guardMessage, LimitError, roomForTurn } from './budget.ts';
 import { OutputMeter } from './output-meter.ts';
 import { calculateCost, interruptedCost, interruptedUsage } from './pricing.ts';
 
@@ -22,11 +22,11 @@ export class PaidRequests {
   private context: { store: Store; session: Session; settings: Settings; models: Pick<ModelAccess, 'message'>; signal?: AbortSignal; emit: Emit };
   constructor(context: PaidRequests['context'], turnCost = 0) { this.context = context; this.turnCost = turnCost; }
 
-  // Throws with the reason when a request that may cost this much is not allowed by the user's limits.
-  guard(reserve: number) {
+  // Throws with the reason when a request that may cost this much is not allowed by the user's limits. `ways` finds what fits into the money for a turn.
+  guard(reserve: number, ways: (room: number) => WayOut[] = () => []) {
     const { store, settings, session } = this.context;
     const blocked = guardMessage(store, settings, reserve, this.turnCost, undefined, session.id);
-    if (blocked) throw new Error(blocked);
+    if (blocked) throw new LimitError(blocked, ways(roomForTurn(store, settings, undefined, session.id)));
   }
 
   async send({ request, price, inputTokens, reserve, note = '', interruptedNote }: PaidRequest, handlers: StreamHandlers = {}): Promise<PaidResult> {

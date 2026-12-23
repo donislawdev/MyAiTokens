@@ -3,6 +3,7 @@
 import { h, icon, loadIcons, type IconName } from '../../public/core/dom.ts';
 import { currentTheme, themes, useTheme } from '../../public/core/theme.ts';
 import { empty, fold, label, loaded, loading, meter, note, pathText, tabs } from '../../public/parts/bits.ts';
+import { stoppedNote } from '../../public/views/stopped-note.ts';
 import { button, type ButtonOptions } from '../../public/parts/button.ts';
 import { codeBox } from '../../public/parts/code.ts';
 import { askConfirm, askText, openDialog } from '../../public/parts/dialog.ts';
@@ -10,6 +11,7 @@ import { diffView, gitView } from '../../public/parts/diff-view.ts';
 import { pictures, searchField, segments, setting, toggle } from '../../public/parts/field.ts';
 import { prose } from '../../public/parts/markdown-view.ts';
 import { chooser, menuButton } from '../../public/parts/menu.ts';
+import { table } from '../../public/parts/table.ts';
 import { toast } from '../../public/parts/toast.ts';
 import { startTooltips } from '../../public/parts/tooltip.ts';
 
@@ -39,10 +41,12 @@ function bits(): HTMLElement[] {
   return [
     group('Label', sample('levels', inRow(label('Plain'), label('Connected', 'good', 'done'), label('Waiting', 'warn'), label('Refused', 'bad'), label('Link', 'link')))),
     group('Meter', ...([[0, ''], [.4, ''], [.8, 'warn'], [1.3, 'bad']] as const).map(([share, level]) => sample(`${share * 100}% ${level}`, meter(share, level, 'Budget')))),
-    group('Note', sample('levels', note('', 'Something to know.'), note('good', 'It worked.'), note('warn', 'Look at this first.'), note('bad', 'It did not work, and this is what to do.')), sample('with a button, too long', note('warn', `${long}. ${long}.`, button({ label: 'Undo', small: true, onclick: nothing })))),
+    group('Note', sample('levels', note('', 'Something to know.'), note('good', 'It worked.'), note('warn', 'Look at this first.'), note('bad', 'It did not work, and this is what to do.')), sample('with a button, too long', note('warn', `${long}. ${long}.`, button({ label: 'Undo', small: true, onclick: nothing }))),
+      sample('a task that stopped', stoppedNote({ text: 'The connection was lost.', error: true }), stoppedNote({ text: 'Not sent: this request could cost up to $1.31, and only $0.42 is left of the money for one turn.', error: true, ways: [{ maxTokens: 18000, cost: .41 }, { cost: .42 }] }))),
     group('Empty, loading, failed', sample('empty', empty('Nothing here yet.', 'folder')), sample('loading', loading()), sample('failed, with another try', loaded(async () => { await wait(300); throw new Error('The folder could not be read.'); }, () => h('p')))),
     group('Fold', sample('closed, open, too long', fold('catalogue-1', ['Details'], () => h('p', null, 'The content.')), fold('catalogue-2', ['Details'], () => h('p', null, 'The content.'), { open: true }), fold('catalogue-3', [h('span', { class: 'cut' }, long)], () => h('p', null, long)))),
     group('Tabs', sample('usual', tabsFor('one'))),
+    group('Table', sample('usual, too long', table([{ name: 'Model' }, { name: 'Cost', right: true }], [['Claude Opus 5.6', '$1.20'], [long, '$0.0123'], [inRow(h('span', null, 'With a label'), label('Used', 'good')), '$0.00']]))),
     group('Path', sample('short, and cut at its beginning', pathText('src/index.js'), pathText(`src/${'components/'.repeat(12)}button.ts`)))
   ];
 }

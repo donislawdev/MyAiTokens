@@ -36,9 +36,13 @@ const cents = usd(2), fine = usd(4);
 // A request often costs less than a cent, so small amounts get more digits. Zero is just zero.
 export const money = (amount: number) => (amount !== 0 && Math.abs(amount) < 1 ? fine : cents).format(amount);
 export const wholeMoney = (amount: number) => cents.format(amount);
+// The most that something can cost, rounded up so that it is never more than what the text says.
+export const mostMoney = (amount: number) => cents.format(Math.ceil(Number((amount * 100).toFixed(6))) / 100);
 const short = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 });
 export const compact = (count: number) => short.format(count);
 export const percent = (share: number) => new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(share);
+// "+40%", "-75%", and "0%" for no difference.
+export const difference = (share: number) => new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0, signDisplay: 'exceptZero' }).format(share);
 export const plainNumber = (value: number) => number.format(value);
 export const dateTime = (value: string) => new Date(value).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
 export const day = (value: string) => new Date(`${value}T12:00:00`).toLocaleDateString(locale, { day: 'numeric', month: 'short' });

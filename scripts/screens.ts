@@ -36,6 +36,7 @@ export const screens: Record<string, (page: Page) => Promise<unknown>> = {
   conversation: page => openConversation(page, project),
   table: page => openConversation(page, 'Name ideas for a certificate tool'),
   overview: page => openTab(page, 'Overview', '.facts'),
+  comparison: async page => { await openTab(page, 'Overview', '.facts'); await page.click('The same work with other models'); await page.waitFor('Would have cost'); },
   activity: page => openTab(page, 'Activity', '.panel .list-row'),
   files: page => openTab(page, 'Files', '.panel .path'),
   git: async page => { await openTab(page, 'Git', '.panel .check'); await page.click('Review'); await page.click('Batch review'); },
@@ -47,6 +48,7 @@ export const screens: Record<string, (page: Page) => Promise<unknown>> = {
   // One word that never ends, as a title and as a message.
   longWord: async page => { const word = 'Donaudampfschifffahrt'.repeat(12); await page.click('css:#prompt'); await page.type(word); await page.key('Enter'); await page.waitFor('Continue in a copy', 12000); },
   spending: async page => { if (await isNarrow(page)) await page.click('Show conversations'); await page.click('css:.budget'); await page.waitFor('By model'); },
+  spendingCompared: async page => { await screens.spending(page); await page.click('The same work with other models'); await page.waitFor('Would have cost'); },
   project: async page => { await page.click('Code'); await page.click('css:.note .button'); await page.waitForPart('.folders [data-path]'); await wait(100); },
   providers: page => openSettings(page, 'Providers', 'What Anthropic does with your data'),
   modelSettings: page => openSettings(page, 'Models', 'Default model'),

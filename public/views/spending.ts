@@ -5,29 +5,38 @@ import { page } from '../core/page.ts';
 import { refreshApp } from '../core/tasks.ts';
 import { modelInfo } from '../logic/models.ts';
 import { readNumber } from '../logic/settings-form.ts';
-import { rowKind } from '../logic/usage.ts';
+import { budgetTime, rowKind } from '../logic/usage.ts';
 import { fold, loaded, meter } from '../parts/bits.ts';
 import { button } from '../parts/button.ts';
 import { askText, openDialog } from '../parts/dialog.ts';
+import { table, type Cell } from '../parts/table.ts';
 import { toast } from '../parts/toast.ts';
 import { compact, dateTime, day, money, percent, plainNumber, t, wholeMoney } from '../texts/index.ts';
 import { budgetUse } from '../logic/models.ts';
 import type { UsageDay, UsageStats, UsageTotals } from '../../src/page-data.ts';
 import type { UsageRow } from '../../src/types.ts';
+import { comparison } from './comparison.ts';
 
-type Cell = Node | string;
-const table = (columns: { name: string; right?: boolean }[], rows: Cell[][]) => h('div', { class: 'table-box', tabIndex: 0 }, h('table', { class: 'table' },
-  h('thead', null, h('tr', null, columns.map(({ name, right }) => h('th', { scope: 'col', class: right ? 'right' : '' }, name)))),
-  h('tbody', null, rows.map(cells => h('tr', null, cells.map((cell, at) => h('td', { class: columns[at].right ? 'right' : '' }, cell)))))));
 const tile = (value: string, name: string, more = '') => h('div', { class: 'card tile' }, h('span', { class: 'quiet' }, name), h('strong', null, value), more ? h('span', { class: 'fine' }, more) : null);
 const requests = (count: number) => t('usage.requests', { count });
 
-function tiles({ total, week, compaction, pending }: UsageStats): HTMLElement {
-  const { spent, total: budget, share, level } = budgetUse(page.app), used = t('budget.of', { spent: wholeMoney(spent), total: wholeMoney(budget) });
+function paceText(left: number, stats: UsageStats): string {
+  const pace = stats.pace ?? 0, time = budgetTime(left, stats), amount = pace < .01 ? money(pace) : wholeMoney(pace);
+  if (time.kind === 'empty') return '';
+  if (time.kind === 'early' || time.kind === 'idle') return t(`usage.pace.${time.kind}`);
+  return time.kind === 'days' ? t('usage.pace.days', { amount, count: time.days }) : t(`usage.pace.${time.kind}`, { amount });
+}
+function monthText({ month, monthEnd }: UsageStats): string {
+  const { monthlyLimit } = page.app.settings;
+  if (monthEnd === null) return requests(month.requests);
+  return monthlyLimit > 0 && monthEnd > monthlyLimit ? t('usage.monthOver', { cost: wholeMoney(monthEnd), limit: wholeMoney(monthlyLimit) }) : t('usage.monthEnd', { cost: wholeMoney(monthEnd) });
+}
+function tiles(stats: UsageStats): HTMLElement {
+  const { total, week, month, compaction, pending } = stats, { spent, left, total: budget, share, level } = budgetUse(page.app), used = t('budget.of', { spent: wholeMoney(spent), total: wholeMoney(budget) }), pace = paceText(left, stats);
   return h('div', { class: 'stack' },
-    h('div', { class: 'card stack near' }, h('span', { class: `budget-left ${level}` }, t('budget.left', { amount: wholeMoney(budgetUse(page.app).left) })), meter(share, level, used), h('span', { class: 'fine' }, used)),
+    h('div', { class: 'card stack near' }, h('span', { class: `budget-left ${level}` }, t('budget.left', { amount: wholeMoney(left) })), meter(share, level, used), h('span', { class: 'fine' }, used), pace ? h('span', { class: 'fine' }, pace) : null),
     h('div', { class: 'tiles' },
-      tile(money(total.cost), t('usage.total'), requests(total.requests)), tile(money(week.cost), t('usage.week'), requests(week.requests)),
+      tile(money(total.cost), t('usage.total'), requests(total.requests)), tile(money(month.cost), t('usage.month'), monthText(stats)), tile(money(week.cost), t('usage.week'), requests(week.requests)),
       total.saved ? tile(money(total.saved), t('usage.saved'), t('usage.savedHint', { share: percent(total.inputTokens ? total.cacheRead / total.inputTokens : 0) })) : null,
       total.thinkingTokens ? tile(compact(total.thinkingTokens), t('usage.thinking'), t('usage.thinkingHint')) : null,
       compaction.requests ? tile(money(compaction.cost), t('usage.summaries'), requests(compaction.requests)) : null,
@@ -81,7 +90,7 @@ function ledger(rows: UsageRow[], redraw: () => void): HTMLElement {
 export function openSpending() {
   const box = h('div');
   const load = () => Promise.all([get<UsageStats>('/api/usage/stats'), get<UsageRow[]>('/api/usage')]);
-  const redraw = () => box.replaceChildren(loaded(load, ([stats, rows]) => h('div', { class: 'stack far' }, tiles(stats), days(stats.days), Object.keys(stats.byModel).length ? models(stats.byModel) : null, ledger(rows, redraw))));
+  const redraw = () => box.replaceChildren(loaded(load, ([stats, rows]) => h('div', { class: 'stack far' }, tiles(stats), days(stats.days), Object.keys(stats.byModel).length ? models(stats.byModel) : null, comparison('/api/usage/comparison', 'compare.recent'), ledger(rows, redraw))));
   redraw();
   openDialog({ title: t('usage.title'), size: 'wide tall', body: box, foot: [button({ label: t('usage.export'), icon: 'download', onclick: () => download('/api/usage/export.csv') })] });
 }

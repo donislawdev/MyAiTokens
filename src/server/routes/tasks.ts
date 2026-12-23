@@ -1,8 +1,9 @@
 // Running the model: sending a message, following the running tasks, stopping them, and answering what they ask.
 import { runAgent } from '../../agent/turn.ts';
 import { checkThinking, sessionSettings } from '../../conversation/thinking.ts';
+import { LimitError } from '../../costs/budget.ts';
 import { getPrice } from '../../costs/pricing.ts';
-import { errorMessage } from '../../values.ts';
+import { errorMessage, isInteger } from '../../values.ts';
 import { fail, openStream, route, type Call, type Route } from '../http.ts';
 import { readMessage, saveMessage } from '../message.ts';
 import type { AppState } from '../state.ts';
@@ -16,7 +17,9 @@ async function sendMessage(state: AppState, { params: [id], body, send, response
   const session = state.conversation(id), settings = sessionSettings(store, session, connections), model = connections.describe(settings.model);
   connections.require(settings.model);
   if (!getPrice(settings.model, settings.priceOverrides)) throw fail('Configure pricing for this model in Settings.');
-  checkThinking(settings, model); // Says now, not in the middle of the task, when the settings do not fit together.
+  const { maxTokens } = input;
+  if (maxTokens !== undefined && !(isInteger(maxTokens) && maxTokens >= 128 && maxTokens <= settings.maxTokens)) throw fail('An answer can be shorter than the length in Settings, but not longer.');
+  checkThinking({ ...settings, maxTokens: maxTokens ?? settings.maxTokens }, model); // Says now, not in the middle of the task, when the settings do not fit together.
   const next = readMessage(store, session, input, model);
   const run = runs.start(id, 'run'), emit = state.emitFor(run);
   // The run belongs to the server and keeps going when the browser goes away (a sleeping tab, a reload, a lost connection).
@@ -34,8 +37,8 @@ async function sendMessage(state: AppState, { params: [id], body, send, response
   const work = async () => {
     try {
       saveMessage(store, session, next);
-      await runAgent({ store, session, models: connections, emit, signal: run.controller.signal, approve: approvals.forRun(emit), screenshot, processes });
-    } catch (error) { emit('error', { message: errorMessage(error) || 'The request was interrupted.' }); }
+      await runAgent({ store, session, models: connections, emit, signal: run.controller.signal, approve: approvals.forRun(emit), screenshot, processes, maxTokens });
+    } catch (error) { emit('error', { message: errorMessage(error) || 'The request was interrupted.', ways: error instanceof LimitError && error.ways.length ? error.ways : undefined }); }
     finally { state.finish(run); }
   };
   void work(); // The work does not wait for this request to end.

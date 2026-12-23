@@ -1,6 +1,7 @@
 // What the checks of the screens share: which faults they look for, and how they go through every screen.
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
+import os from 'node:os';
 import { openBrowser, type Page } from './browser.ts';
 import { startDemo } from './demo.ts';
 import { screens } from './screens.ts';
@@ -63,7 +64,9 @@ export async function checkScreens(looks: Look[]) {
     return page;
   };
   const names = looks.map(({ theme, width }) => `${theme} ${width} px`).join(', ');
-  test(`every screen in ${names}: nothing is cut, covered, unnamed, too faint, or wider than the window`, { concurrency: 8 }, async context => {
+  // Two files open pages at the same time. More pages than processors make each of them slow, and nothing is ready any sooner.
+  const concurrency = Math.min(6, Math.max(2, Math.floor(os.availableParallelism() / 2)));
+  test(`every screen in ${names}: nothing is cut, covered, unnamed, too faint, or wider than the window`, { concurrency }, async context => {
     await Promise.all(looks.flatMap(look => Object.entries(screens).map(([name, open]) => context.test(`${name}, ${look.theme}, ${look.width} px`, async () => {
       const page = await person(look, (running.includes(name) ? busy : demo).address);
       await open(page);

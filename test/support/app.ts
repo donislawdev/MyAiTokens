@@ -57,12 +57,15 @@ export interface AppFixtureOptions {
   check?: (request: any) => void;
   // More providers (by their id) that have a key here. The same script answers for them.
   also?: string[];
+  // Without it there is no key at all at first.
+  withKey?: boolean;
+  safe?: AppOptions['safe'];
 }
 export type TestApp = Awaited<ReturnType<typeof appFixture>>;
 // The app with a scripted model: a test pushes the answers it wants into `queue`, each one a response or a function that builds it from
 // the request (an empty queue answers "Answer."), or passes its own `message`. `bodies` holds every request, and `reserves` the allowance on the ledger when each one began.
 // The requests are the app's own (see src/providers/contract.ts), not those of an API: what a provider makes of them is tested in its own file.
-export async function appFixture(t: TestContext, { modelList = [listed(defaultModel, { maxInput: 200000 })], batches = {}, check, screenshot, also = [], count = async () => 100, message }: AppFixtureOptions = {}) {
+export async function appFixture(t: TestContext, { modelList = [listed(defaultModel, { maxInput: 200000 })], batches = {}, check, screenshot, also = [], count = async () => 100, message, withKey = true, safe }: AppFixtureOptions = {}) {
   const root = await fixture(t);
   const queue: any[] = [], bodies: any[] = [], reserves: (number | undefined)[] = [];
   const unused = async (): Promise<never> => { throw new Error('This test did not expect a batch.'); };
@@ -82,7 +85,7 @@ export async function appFixture(t: TestContext, { modelList = [listed(defaultMo
     }
   };
   const connected = providers.filter((provider, index) => !index || also.includes(provider.id));
-  const app = createApp({ dataDir: dataOf(root), environment: Object.fromEntries(connected.map(provider => [provider.environment.key, 'test-key-not-a-real-key'])),
+  const app = createApp({ dataDir: dataOf(root), safe, environment: Object.fromEntries((withKey ? connected : []).map(provider => [provider.environment.key, 'test-key-not-a-real-key'])),
     clients: Object.fromEntries(connected.map(provider => [provider.id, provider === providers[0] ? client : { ...client, models: async () => provider.modelIds.map(id => provider.describe(id)) }])), screenshot });
   const base = `http://127.0.0.1:${await listenAnywhere(app.server)}`;
   beforeCleanup(root, async () => { await app.stop(); app.server.closeAllConnections(); await new Promise(resolve => app.server.close(resolve)); app.store.close(); });
