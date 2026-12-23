@@ -36,8 +36,15 @@ test('a project page is previewed in a sandbox, with the project file rules and 
   assert.match(tab.headers.get('content-security-policy')!, /^default-src 'none'; frame-src 'self';/);
   // The address is the only credential, and the usual file rules apply.
   assert.equal((await get('0'.repeat(64), 'index.html')).status, 403);
-  assert.equal((await get(token, '.env')).status, 403);
-  assert.equal((await get(token, '..%2F..%2Fsecret.txt')).status, 403);
+  const refused = [
+    ['.env', '.ENV', '.env%20', '.env.', '.env::$DATA', 'site/%2E%2E%2F.env', '.git%2Fconfig'],
+    ['..%2F..%2Fsecret.txt', '..%5C..%5Csecret.txt', 'site%2F..%2F..%2Fsecret.txt', 'site%5C..%5C..%5Csecret.txt'],
+    ['%2Fetc%2Fpasswd', 'C:%5CWindows%5Cwin.ini', 'C:index.html', '%5C%5Cserver%5Cshare%5Cfile.txt', 'index.html%00.png']
+  ];
+  for (const name of refused.flat()) assert.equal((await get(token, name)).status, 403, name);
+  // Decoded once and not twice, so this is only a file with a strange name.
+  assert.equal((await get(token, '..%252Fsecret.txt')).status, 404);
+  assert.equal((await get(token, '%E0%A4%A')).status, 400);
   assert.equal((await get(token, 'missing.html')).status, 404);
   const chat = await app.create('chat');
   assert.equal((await fetch(`${app.base}/preview/${token}/${chat.id}/index.html`)).status, 404);

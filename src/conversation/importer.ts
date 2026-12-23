@@ -163,7 +163,7 @@ export function validateImport(data: unknown): ImportedConversation {
   const repo = mode === 'code' && typeof session.repo === 'string' ? session.repo : '';
   if (mode === 'code' && !repo) throw new Error('The export is a Code conversation without a project folder.');
   if (!data.messages.length || data.messages.length > 5000) throw new Error('The export must contain between 1 and 5,000 messages.');
-  const messages = data.messages.map(readMessage);
+  const messages = data.messages.map((message, index) => readMessage(message, index));
   checkToolPairs(messages);
   return {
     title: asText(session.title).trim().replace(/\s+/g, ' ').slice(0, 120) || 'Imported conversation',
