@@ -7,7 +7,11 @@ import { t } from '../texts/index.ts';
 import { isFlag, readPreference } from './preferences.ts';
 
 export type PanelTab = 'overview' | 'activity' | 'files' | 'git';
-interface TurnCost { cost: number; cached: number; estimated: boolean }
+interface TurnCost {
+  cost: number;
+  cached: number;
+  estimated: boolean;
+}
 
 // On a narrow window the panel lies over the conversation, so it is never there by itself. The same width is in styles/layout.css.
 export const panelFits = matchMedia('(width >= 75rem)');
@@ -43,7 +47,7 @@ export const openId = () => page.open?.session.id ?? null;
 export const mode = (): Mode => page.open?.session.mode ?? page.next.mode;
 export const project = () => page.open?.session.repo ?? page.next.project;
 export const model = () => page.open?.session.model || page.app.settings.model;
-export const live = () => page.open ? page.runs.get(page.open.session.id) ?? null : null;
+export const live = () => (page.open ? (page.runs.get(page.open.session.id) ?? null) : null);
 export const busy = () => page.sending || !!live();
 export const summaryOf = (id: string): SessionSummary | undefined => page.app.sessions.find(session => session.id === id);
 export const titleOf = (id: string) => summaryOf(id)?.title || t('conversation.untitled');
@@ -54,4 +58,4 @@ export const company = () => providerOf(page.app, model())?.company ?? t('messag
 export const modelName = (id: string) => modelInfo(page.app, id).name;
 export const keyMissing = () => providerOf(page.app, model())?.configured !== true;
 
-export const waitingActions = (): ActionView[] => live() ? page.open?.actions.filter(action => action.status === 'pending') ?? [] : [];
+export const waitingActions = (): ActionView[] => (live() ? (page.open?.actions.filter(action => action.status === 'pending') ?? []) : []);

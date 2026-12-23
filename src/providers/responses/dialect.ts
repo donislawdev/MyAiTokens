@@ -1,4 +1,4 @@
-// The Responses API was defined by OpenAI, and other providers offer it too. This is what differs between them; everything else about it is
+// The Responses API was defined by OpenAI, and other providers offer it too. This is what differs between them. Everything else about it is
 // in the two files next to this one.
 import type { ModelInfo } from '../../types.ts';
 import type { JsonObject } from '../../values.ts';

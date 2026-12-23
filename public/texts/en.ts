@@ -26,7 +26,8 @@ export const en = {
   'connection.badAnswer': 'The app answered with an error it did not explain ({status}).',
   'connection.models': 'The models of {company} could not be loaded: {message}',
   'connection.lost': 'The connection to the app was lost. Trying to connect again.',
-  'connection.lostRunning': 'The connection to the app was lost. Your tasks go on, and this page will catch up as soon as it is connected again.',
+  'connection.lostRunning':
+    'The connection to the app was lost. Your tasks go on, and this page will catch up as soon as it is connected again.',
 
   // --- The list of conversations ---
   'sidebar.label': 'Conversations',
@@ -80,7 +81,8 @@ export const en = {
   'conversation.exportMarkdownHint': 'For reading and sharing',
   'conversation.delete': 'Delete',
   'conversation.deleteTitle': 'Delete this conversation?',
-  'conversation.deleteText': '"{title}" and its attached files will be deleted. This cannot be undone.\nWhat it cost stays in your spending.',
+  'conversation.deleteText':
+    '"{title}" and its attached files will be deleted. This cannot be undone.\nWhat it cost stays in your spending.',
   'conversation.deleteBusy': 'Stop the task in this conversation before you delete it.',
   'conversation.more': 'More for {title}',
   'conversation.moreHere': 'More for this conversation',
@@ -89,7 +91,8 @@ export const en = {
     other: 'Summarized {count} messages for {cost}.'
   },
   'import.instructionsTitle': 'This conversation has its own instructions',
-  'import.instructionsText': 'They are part of the file, and the model follows them in every answer here. If they do not come from you, read them first. They cannot be changed, so delete the conversation if you do not want them.',
+  'import.instructionsText':
+    'They are part of the file, and the model follows them in every answer here. If they do not come from you, read them first. They cannot be changed, so delete the conversation if you do not want them.',
   'conversation.imported': 'Conversation imported. Images and PDFs are not part of an export, so they are missing.',
   'conversation.importTooLarge': 'This file is too large. A conversation can have up to 30 MB.',
   'conversation.importNotJson': 'This is not a conversation exported from this app. Choose a .json file made with "Export as JSON".',
@@ -103,7 +106,8 @@ export const en = {
   'context.labelSummary': 'Summarized',
   'context.title': 'Context: {tokens} of {limit} tokens',
   'context.titleAssumed': 'Context: {tokens} tokens, of about {limit}',
-  'context.hint': 'Everything that was sent to the model with the latest request: your messages, its answers, files, and results. It grows with the conversation, and every request pays for it. Summarize older messages to make it smaller.',
+  'context.hint':
+    'Everything that was sent to the model with the latest request: your messages, its answers, files, and results. It grows with the conversation, and every request pays for it. Summarize older messages to make it smaller.',
   'context.hintAssumed': 'The provider did not say how much this model can take, so {limit} is a typical value.',
   'context.hintSummary': 'Older messages were summarized. The new size is known after your next message.',
 
@@ -119,7 +123,8 @@ export const en = {
   'project.toReadWrite': 'Allow changes in {name}',
   'project.removeFolder': 'Remove {name} from this conversation',
   'project.allowTitle': 'Allow changes in this folder?',
-  'project.allowText': '{path}\n\n{assistant} can then propose changes to its files and commands that run in it. Each one waits for your approval, unless your approval mode says otherwise.',
+  'project.allowText':
+    '{path}\n\n{assistant} can then propose changes to its files and commands that run in it. Each one waits for your approval, unless your approval mode says otherwise.',
   'project.allow': 'Allow changes',
   'project.folderAdded': '{assistant} can now use @{name}. It is told with your next message.',
 
@@ -131,23 +136,28 @@ export const en = {
   'welcome.chat': 'Chat',
   'welcome.code': 'Code',
   'welcome.chatHint': 'Ask, think out loud, attach files. Nothing on your computer is read or changed.',
-  'welcome.codeHint': 'The model reads the files of one project, and proposes changes and commands. By default each of them waits for your approval.',
+  'welcome.codeHint':
+    'The model reads the files of one project, and proposes changes and commands. By default each of them waits for your approval.',
   'welcome.starters': 'Ideas for a first message',
   'welcome.connectTitle': 'Connect a provider to begin',
-  'welcome.connectText': 'The app sends your messages straight to the provider you choose, with your own API key. You pay the provider for what you use, and the app keeps count.',
+  'welcome.connectText':
+    'The app sends your messages straight to the provider you choose, with your own API key. You pay the provider for what you use, and the app keeps count.',
   'welcome.connect': 'Add an API key',
   'starter.code.explain.title': 'Understand this project',
   'starter.code.explain.hint': 'Structure, entry points, and how to run it',
-  'starter.code.explain.prompt': 'Explore this repository. Explain its structure, entry points, and how to run it. Read AGENTS.md if present.',
+  'starter.code.explain.prompt':
+    'Explore this repository. Explain its structure, entry points, and how to run it. Read AGENTS.md if present.',
   'starter.code.review.title': 'Find a bug worth fixing',
   'starter.code.review.hint': 'A review of the main files',
-  'starter.code.review.prompt': 'Review the main source files for concrete bugs. Explain your findings with file references before proposing changes.',
+  'starter.code.review.prompt':
+    'Review the main source files for concrete bugs. Explain your findings with file references before proposing changes.',
   'starter.code.build.title': 'Add a feature',
   'starter.code.build.hint': 'From an idea to a small change',
   'starter.code.build.prompt': 'I want to add a feature to this project. First inspect the structure, then ask what I want to build.',
   'starter.code.test.title': 'Cover a gap in the tests',
   'starter.code.test.hint': 'One important case nobody checks',
-  'starter.code.test.prompt': 'Inspect the existing tests and identify an important untested edge case. Propose a focused test, then ask to run it.',
+  'starter.code.test.prompt':
+    'Inspect the existing tests and identify an important untested edge case. Propose a focused test, then ask to run it.',
   'starter.chat.code.title': 'Talk through some code',
   'starter.chat.code.hint': 'Paste it or attach a file',
   'starter.chat.code.prompt': 'Help me understand a piece of code. I will paste it or attach a file.',
@@ -170,7 +180,8 @@ export const en = {
   'message.retry': 'Retry',
   'message.retryHint': 'Throw away the last answer and ask again. This is a new paid request.',
   'declined.ask': 'Ask {model}',
-  'declined.askHint': 'Sends the same messages to this model ({price} for a million tokens). Everything done so far stays, and the conversation uses this model from now on.',
+  'declined.askHint':
+    'Sends the same messages to this model ({price} for a million tokens). Everything done so far stays, and the conversation uses this model from now on.',
   'message.tryAgain': 'Try again',
   'message.tryAgainHint': 'Send your message again. Everything in this conversation stays. This is a new paid request.',
   'message.unanswered': 'This message has no answer yet, because the task ended too early.',
@@ -193,8 +204,14 @@ export const en = {
   'message.viewSummary': 'Show the summary',
   'message.summaryTitle': 'Summary of earlier messages',
   'message.discardTitle': 'Replace what came after?',
-  'message.discardMessages': { one: '{count} later message will be removed from this conversation. To keep it, use "Continue in a copy" first.', other: '{count} later messages will be removed from this conversation. To keep them, use "Continue in a copy" first.' },
-  'message.discardActions': { one: '{count} change or command from that part was already carried out and stays. You can undo changes in the Activity tab.', other: '{count} changes and commands from that part were already carried out and stay. You can undo changes in the Activity tab.' },
+  'message.discardMessages': {
+    one: '{count} later message will be removed from this conversation. To keep it, use "Continue in a copy" first.',
+    other: '{count} later messages will be removed from this conversation. To keep them, use "Continue in a copy" first.'
+  },
+  'message.discardActions': {
+    one: '{count} change or command from that part was already carried out and stays. You can undo changes in the Activity tab.',
+    other: '{count} changes and commands from that part were already carried out and stay. You can undo changes in the Activity tab.'
+  },
   'message.discard': 'Replace',
 
   // --- Opening a link ---
@@ -254,7 +271,10 @@ export const en = {
   'changes.undoHint': 'Works as long as the file has not changed since.',
   'changes.undoTitle': { one: 'Undo this change?', other: 'Undo these {count} changes?' },
   'changes.undoText': 'The newest is undone first. A file that has changed since then is left as it is, and undoing stops there.',
-  'changes.undoneNow': { one: 'The change was undone. The model is told with your next message.', other: '{count} changes were undone. The model is told with your next message.' },
+  'changes.undoneNow': {
+    one: 'The change was undone. The model is told with your next message.',
+    other: '{count} changes were undone. The model is told with your next message.'
+  },
   'changes.undoStopped': 'Undone: {done}. Then it stopped: {message}',
 
   // --- While the model works ---
@@ -267,9 +287,11 @@ export const en = {
   'live.output': 'about {tokens} tokens written',
   'live.cost': 'about {cost} so far',
   'live.turnCost': 'this turn {cost}',
-  'live.thinking': 'It is thinking and has not written anything yet, which is normal for a hard question. Thinking is paid for too, so the cost grows meanwhile.',
+  'live.thinking':
+    'It is thinking and has not written anything yet, which is normal for a hard question. Thinking is paid for too, so the cost grows meanwhile.',
   'live.slow': '{company} has not started to answer yet. With a long conversation this can take a while.',
-  'live.lost': 'Nothing has arrived from {company} for {time}. The connection may be gone. You can wait or press Stop. The request may be charged either way.',
+  'live.lost':
+    'Nothing has arrived from {company} for {time}. The connection may be gone. You can wait or press Stop. The request may be charged either way.',
   'live.output.waiting': 'No output yet',
 
   // --- Decisions ---
@@ -301,14 +323,18 @@ export const en = {
   'ask.reject': 'Reject',
   'ask.always': 'Run, and always allow here',
   'ask.alwaysTitle': 'Always allow this command?',
-  'ask.alwaysText': 'From now on it runs in this project without asking, also when the approval mode is "Ask every time". It runs with your permissions and can run code that the model wrote.\n\nOnly this exact command, with these arguments. You can remove it in Settings, under Code.',
+  'ask.alwaysText':
+    'From now on it runs in this project without asking, also when the approval mode is "Ask every time". It runs with your permissions and can run code that the model wrote.\n\nOnly this exact command, with these arguments. You can remove it in Settings, under Code.',
   'ask.alwaysYes': 'Always allow',
-  'ask.careful': 'The model read content from outside before it proposed this ({what}). Such content can contain instructions meant for it. Check that this is what you asked for.',
+  'ask.careful':
+    'The model read content from outside before it proposed this ({what}). Such content can contain instructions meant for it. Check that this is what you asked for.',
   'ask.review': 'This always needs you: {reason}',
   'ask.commandNote': 'Runs in {folder} with your permissions. It can change files and use the network.',
-  'ask.processNote': 'Runs in {folder} with your permissions until you or the model stop it, or the app closes. It can change files and use the network.',
+  'ask.processNote':
+    'Runs in {folder} with your permissions until you or the model stop it, or the app closes. It can change files and use the network.',
   'ask.webNote': '{company} searches and reads the pages. Each search costs extra. The permission ends with this turn.',
-  'ask.folderNote': 'For this conversation only. Files that look like secrets, files ignored by Git, and links stay out. You can take the permission back in the bar above the conversation.',
+  'ask.folderNote':
+    'For this conversation only. Files that look like secrets, files ignored by Git, and links stay out. You can take the permission back in the bar above the conversation.',
   'ask.folderWriteNote': 'Changes and commands there still wait for your approval, unless your approval mode says otherwise.',
   'ask.notesNote': 'Every new conversation in this project starts with them, so save only what is right.',
   'ask.answer': 'Your answer',
@@ -378,7 +404,8 @@ export const en = {
   'composer.estimateHint': 'Counts your message together with everything that is sent with it. Free, and the model does not answer it.',
   'composer.estimateNew': 'About {tokens} tokens: {cost} to send, plus {output} for every 1,000 tokens of the answer.',
   'composer.estimateMedia': 'Images and PDFs are not counted.',
-  'composer.estimateResult': 'About {tokens} tokens ({fresh} of them new): {cost} to send, plus {output} for every 1,000 tokens of the answer.',
+  'composer.estimateResult':
+    'About {tokens} tokens ({fresh} of them new): {cost} to send, plus {output} for every 1,000 tokens of the answer.',
   'composer.estimateCold': '{cost} if the provider no longer remembers the earlier part.',
   'composer.turnCost': 'Last turn {cost}',
   'composer.turnCostEstimated': 'Last turn about {cost}',
@@ -430,7 +457,8 @@ export const en = {
   'approvals.about.edits': 'Files are changed at once. Commands wait for you',
   'approvals.about.all': 'Changes and commands run at once. Risky ones, such as push or install, still wait for you',
   'approvals.allTitle': 'Let everything run without asking?',
-  'approvals.allText': 'The model will change files and run commands on its own. Commands run with your permissions and can run code that the model just wrote.\n\nCommands such as push, reset, and install still wait for you. This applies to every conversation until you change it.',
+  'approvals.allText':
+    'The model will change files and run commands on its own. Commands run with your permissions and can run code that the model just wrote.\n\nCommands such as push, reset, and install still wait for you. This applies to every conversation until you change it.',
   'approvals.allYes': 'Run without asking',
   'web.label': 'Web',
   'web.hint': 'Whether the model may search the web and open pages',
@@ -469,7 +497,8 @@ export const en = {
   'overview.model': 'Model',
   'overview.started': 'Started',
   'overview.instructions': 'Instructions',
-  'overview.instructionsNew': 'Used by the next conversation you start, instead of the usual instructions from Settings. They cannot be changed later.',
+  'overview.instructionsNew':
+    'Used by the next conversation you start, instead of the usual instructions from Settings. They cannot be changed later.',
   'overview.instructionsFixed': 'Used for every answer here. They cannot be changed any more.',
   'overview.instructionsNone': 'This conversation started with the usual instructions from Settings.',
   'overview.instructionsPlaceholder': 'For example: answer briefly and show code first',
@@ -480,12 +509,16 @@ export const en = {
   'activity.output': 'Output',
   'activity.outputOf': 'Output of {command}',
   'activity.outputNone': 'No output yet.',
-  'activity.outputDropped': { one: 'The first {count} character is no longer kept.', other: 'The first {count} characters are no longer kept.' },
+  'activity.outputDropped': {
+    one: 'The first {count} character is no longer kept.',
+    other: 'The first {count} characters are no longer kept.'
+  },
   'activity.command': 'Command',
   'activity.useAsCheck': 'Use as project check',
   'activity.isCheck': 'Project check',
   'activity.checkTitle': 'Run this after every change?',
-  'activity.checkText': 'When the model has changed files in this project and ends its turn, this command runs by itself. If it fails, the model gets the output and tries to fix the problem.\n\nIt runs with your permissions and can run code that the model wrote. You can remove it in Settings, under Code.',
+  'activity.checkText':
+    'When the model has changed files in this project and ends its turn, this command runs by itself. If it fails, the model gets the output and tries to fix the problem.\n\nIt runs with your permissions and can run code that the model wrote. You can remove it in Settings, under Code.',
   'activity.checkYes': 'Use as check',
   'activity.checkSaved': 'Saved. It runs after the model changes files here.',
   'activity.exit': 'Ended with code {code}',
@@ -533,7 +566,8 @@ export const en = {
   'git.clean': 'Nothing has changed since the last commit.',
   'git.changed': { one: '{count} changed file', other: '{count} changed files' },
   'git.cut': 'There are more. Only the first {count} are listed.',
-  'git.filters': 'This project has its own programs that change files on their way into Git ({names}). The app does not run them just to show this list, so a file can be listed here although nothing in it has changed. A commit runs them as usual.',
+  'git.filters':
+    'This project has its own programs that change files on their way into Git ({names}). The app does not run them just to show this list, so a file can be listed here although nothing in it has changed. A commit runs them as usual.',
   'git.status.new': 'new',
   'git.status.changed': 'changed',
   'git.status.deleted': 'deleted',
@@ -557,13 +591,15 @@ export const en = {
   'review.target': 'What to review',
   'review.placeholder': 'A pull request link or a branch',
   'review.targetHint': 'Leave it empty for your uncommitted changes.',
-  'review.badLink': 'This is not a link to a pull request. Use a link such as https://github.com/owner/repo/pull/123, the name of a branch, or leave the field empty.',
+  'review.badLink':
+    'This is not a link to a pull request. Use a link such as https://github.com/owner/repo/pull/123, the name of a branch, or leave the field empty.',
   'review.badName': 'Enter a link to a pull request, the name of a branch such as feature/login, or leave the field empty.',
   'review.prepare': 'Prepare the review',
   'review.ready': 'The request is in the message box. Press Enter to send it.',
   'batch.discount': '{share} cheaper',
   'batch.title': 'Batch review',
-  'batch.text': '{company} reviews every file on its own, at {rate} of the usual price. The results are added to this conversation, usually within an hour, at most within a day. The app has to be running then, this page does not.',
+  'batch.text':
+    '{company} reviews every file on its own, at {rate} of the usual price. The results are added to this conversation, usually within an hour, at most within a day. The app has to be running then, this page does not.',
   'batch.instruction': 'What to check',
   'batch.usual': 'Review this for bugs, security problems, and unclear code. List findings by severity with line references. Be concise.',
   'batch.scope': 'Which files',
@@ -580,7 +616,8 @@ export const en = {
   'batch.noInstruction': 'Write what to check.',
   'batch.noFiles': 'There are no such files.',
   'batch.confirmTitle': { one: 'Send {count} file for review?', other: 'Send {count} files for review?' },
-  'batch.confirmText': 'Model: {model}\nLikely cost: about {likely}\nSet aside until the results are here: {allowance}\n\nIt cannot be stopped from here once it is sent.',
+  'batch.confirmText':
+    'Model: {model}\nLikely cost: about {likely}\nSet aside until the results are here: {allowance}\n\nIt cannot be stopped from here once it is sent.',
   'batch.skipped': { one: 'Left out: {count} file, for example {examples}', other: 'Left out: {count} files, for example {examples}' },
   'batch.confirm': 'Send',
   'batch.sent': 'Sent. The report will appear in this conversation.',
@@ -652,27 +689,34 @@ export const en = {
 
   'providers.intro': 'The app works with your own API keys. Add at least one.',
   'providers.what': 'What is an API key?',
-  'providers.what.1': 'It is like a password that lets an app use a provider on your account. You create it on the website of the provider and paste it here.',
+  'providers.what.1':
+    'It is like a password that lets an app use a provider on your account. You create it on the website of the provider and paste it here.',
   'providers.what.2': 'You pay the provider for every request, usually from an amount that you add to your account there first.',
   'providers.what.3': 'A monthly subscription to the chat app of a provider is something else and usually does not pay for these requests.',
   'providers.private': 'Keys are never written to the database or to exports. This page only learns whether there is one.',
   'providers.connected': 'Connected',
   'providers.notConnected': 'No key',
   'providers.fromEnvironment': 'The key comes from the .env file or the environment.',
-  'providers.insteadOfEnvironment': 'The key was entered here and lasts until the app is closed. After that, the app starts with the one from the .env file or the environment again.',
+  'providers.insteadOfEnvironment':
+    'The key was entered here and lasts until the app is closed. After that, the app starts with the one from the .env file or the environment again.',
   'providers.remember': 'Remember this key on this computer',
   'providers.unsaved': 'The key lasts until the app is closed. Then you have to enter it again.',
   'providers.saved.windows': 'It stays after the app is closed. Windows encrypts it, and only your account on this computer can open it.',
   'providers.saved.macos': 'It stays after the app is closed, in the Keychain of your account.',
   'providers.saved.linux': 'It stays after the app is closed, in the keyring of your desktop.',
-  'providers.opening': 'The app is still waiting for your saved keys. If the system asks for a password, enter it there and then reload this page.',
-  'providers.unreadable': 'You have saved keys, but they cannot be read now. Start the app again to try once more, or enter the keys again. A new key replaces all keys that were saved.',
-  'providers.noSafe': 'A key you enter here lasts until the app is closed. To have it after every start, put it in the .env file next to the app.',
-  'providers.noKeyring': 'A key you enter here lasts until the app is closed. The app can save it in the keyring of your desktop, but there is no keyring here or the program secret-tool (part of libsecret) is not installed. You can also put the key in the .env file next to the app.',
+  'providers.opening':
+    'The app is still waiting for your saved keys. If the system asks for a password, enter it there and then reload this page.',
+  'providers.unreadable':
+    'You have saved keys, but they cannot be read now. Start the app again to try once more, or enter the keys again. A new key replaces all keys that were saved.',
+  'providers.noSafe':
+    'A key you enter here lasts until the app is closed. To have it after every start, put it in the .env file next to the app.',
+  'providers.noKeyring':
+    'A key you enter here lasts until the app is closed. The app can save it in the keyring of your desktop, but there is no keyring here or the program secret-tool (part of libsecret) is not installed. You can also put the key in the .env file next to the app.',
   'providers.notSaved': 'The key works, but it could not be saved on this computer. It lasts until the app is closed.',
   'providers.notForgotten': 'The saved key could not be removed from this computer. It comes back when the app starts again.',
   'providers.forgetTitle': 'Remove the saved key of {company}?',
-  'providers.forgetText': 'The app forgets the key, also the copy that is saved on this computer. To use this provider again you need the key itself. The key stays valid at the provider.',
+  'providers.forgetText':
+    'The app forgets the key, also the copy that is saved on this computer. To use this provider again you need the key itself. The key stays valid at the provider.',
   'providers.key': 'API key of {company}',
   'providers.keyPlaceholder': 'Paste the API key',
   'providers.keyReplace': 'Paste another key to replace this one',
@@ -692,7 +736,8 @@ export const en = {
   'providers.dataPage': 'Its own terms',
   'providers.dataChecked': 'The terms were read on {date}. They can change.',
   'data.training.never': 'Does not use your messages to train its models, unless you allow it.',
-  'data.training.free-tier': 'Without a paid plan, uses your messages to improve its products, and people may read them. In the European Economic Area, Switzerland, and the United Kingdom, and with a paid plan anywhere, it does not.',
+  'data.training.free-tier':
+    'Without a paid plan, uses your messages to improve its products, and people may read them. In the European Economic Area, Switzerland, and the United Kingdom, and with a paid plan anywhere, it does not.',
   'data.training.allowed': 'May use your messages to train and improve its models. You can ask it not to.',
   'data.kept': 'Keeps messages and answers for up to {days} days, to look into abuse.',
   'data.keptModels': 'Does not keep messages by default. {models} are an exception: with them, messages are kept for {days} days.',
@@ -703,13 +748,15 @@ export const en = {
   'models.prices': 'Your own prices',
   'models.pricesFor': 'Model',
   'models.pricesOwn': 'your price',
-  'models.pricesText': 'For a model without a known price, or when you pay something other than the public price. The app stops a request whose price it does not know.',
+  'models.pricesText':
+    'For a model without a known price, or when you pay something other than the public price. The app stops a request whose price it does not know.',
   'models.helpers': 'Models for simple work',
   'models.other': 'Another model',
   'models.otherHint': 'Enter its ID yourself',
   'models.otherId': 'Model ID',
   'models.use': 'Use this model',
-  'models.otherIdHint': 'As the provider writes it. In front of a model that is not from {company}, put the name of its provider and a colon, for example {example}.',
+  'models.otherIdHint':
+    'As the provider writes it. In front of a model that is not from {company}, put the name of its provider and a colon, for example {example}.',
   'models.same': 'The model of the conversation',
   'models.cheapest': 'Chosen automatically',
   'models.cheapestIs': 'The inexpensive model of the same provider',
@@ -718,7 +765,8 @@ export const en = {
   'setting.thinkingLevel.label': 'Thinking',
   'setting.thinkingLevel.hint': 'Applies to every conversation. A higher level gives better answers to hard questions and costs more.',
   'setting.systemPrompt.label': 'Usual instructions',
-  'setting.systemPrompt.hint': 'Sent at the beginning of every new conversation. The ones that already exist keep the instructions they started with.',
+  'setting.systemPrompt.hint':
+    'Sent at the beginning of every new conversation. The ones that already exist keep the instructions they started with.',
   'setting.priceInput.label': 'Price of a million input tokens',
   'setting.priceInput.hint': 'For {model}. The public price is {price}.',
   'setting.priceInput.hintUnknown': 'For {model}. No public price is known.',
@@ -727,12 +775,15 @@ export const en = {
   'setting.summaryModel.label': 'Summaries',
   'setting.summaryModel.hint': 'Writes the summary of older messages. An inexpensive model does this well.',
   'setting.exploreModel.label': 'Searching a project',
-  'setting.exploreModel.hint': 'In Code, broad questions such as "where is the login handled?" go to this model. It reads many files and returns a short report, so the conversation stays small.',
+  'setting.exploreModel.hint':
+    'In Code, broad questions such as "where is the login handled?" go to this model. It reads many files and returns a short report, so the conversation stays small.',
 
   'spending.limits': 'Limits',
-  'spending.limitsText': 'Before each request the app sets aside the most it could cost. If that would go over a limit, the request is not sent. When the answer is there, the real cost replaces it.',
+  'spending.limitsText':
+    'Before each request the app sets aside the most it could cost. If that would go over a limit, the request is not sent. When the answer is there, the real cost replaces it.',
   'spending.turn': 'Limits of one turn',
-  'spending.turnText': 'A turn is everything that happens after one message of yours, until the answer is complete. In Code it often takes many requests.',
+  'spending.turnText':
+    'A turn is everything that happens after one message of yours, until the answer is complete. In Code it often takes many requests.',
   'setting.budget.label': 'Total budget',
   'setting.budget.hint': 'All spending in this app, since the beginning. The app cannot see your balance at the provider.',
   'setting.externalSpend.label': 'Already spent elsewhere',
@@ -752,12 +803,14 @@ export const en = {
   'setting.maxRounds.label': 'Requests in a turn',
   'setting.maxRounds.hint': 'After this many the model stops, also when it has not finished.',
   'setting.maxTokens.label': 'Length of an answer',
-  'setting.maxTokens.hint': 'The most that the model may write in one request, with its thinking. A model that allows less uses its own limit.',
+  'setting.maxTokens.hint':
+    'The most that the model may write in one request, with its thinking. A model that allows less uses its own limit.',
   'setting.webMaxUses.label': 'Web searches in a request',
   'setting.webMaxUses.hint': 'The providers charge for each search, on top of the tokens.',
 
   'cache.title': 'Cache',
-  'cache.text': 'With every message the whole conversation is sent again. Providers remember the part that did not change and charge much less for it.',
+  'cache.text':
+    'With every message the whole conversation is sent again. Providers remember the part that did not change and charge much less for it.',
   'setting.cacheMode.label': 'Keep the conversation in the cache',
   'setting.cacheMode.hint': 'Only Claude lets you choose the time. OpenAI, Google, DeepSeek, and xAI decide it themselves.',
   'cacheMode.5m': 'For 5 minutes',
@@ -768,17 +821,21 @@ export const en = {
   'cacheMode.about.off': 'Every message pays the full price for the whole conversation',
   'context.section': 'Long conversations',
   'setting.compactAt.label': 'Summarize older messages above',
-  'setting.compactAt.hint': 'When a request is larger than this, the older part is summarized before the next one. This costs one more request. You still see the whole conversation. 0 means only when you ask for it.',
+  'setting.compactAt.hint':
+    'When a request is larger than this, the older part is summarized before the next one. This costs one more request. You still see the whole conversation. 0 means only when you ask for it.',
   'setting.compactKeep.label': 'Turns that stay as they are',
   'setting.compactKeep.hint': 'The newest turns are never summarized.',
   'setting.trimTurnAt.label': 'Clear old results above',
-  'setting.trimTurnAt.hint': 'In a long turn, the oldest results (files read, output of commands) are replaced by a note when a request is larger than this. The model reads a file again when it needs it. Only Claude supports this. 0 turns it off.',
+  'setting.trimTurnAt.hint':
+    'In a long turn, the oldest results (files read, output of commands) are replaced by a note when a request is larger than this. The model reads a file again when it needs it. Only Claude supports this. 0 turns it off.',
   'setting.pruneResults.label': 'Shorten results of finished turns',
-  'setting.pruneResults.hint': 'Files and results from earlier turns are sent as one line that says what they were. You still see them in full.',
+  'setting.pruneResults.hint':
+    'Files and results from earlier turns are sent as one line that says what they were. You still see them in full.',
 
   'code.section': 'Working in a project',
   'setting.projectInstructions.label': 'Use the instructions of the project',
-  'setting.projectInstructions.hint': 'A new conversation in Code starts with AGENTS.md or CLAUDE.md from the project. Turn it off for projects you do not trust.',
+  'setting.projectInstructions.hint':
+    'A new conversation in Code starts with AGENTS.md or CLAUDE.md from the project. Turn it off for projects you do not trust.',
   'setting.projectMap.label': 'Start with a map of the project',
   'setting.projectMap.hint': 'A list of the folders, up to about 1,500 tokens, sent once at the beginning. The model finds its way sooner.',
   'setting.commandTimeout.label': 'Stop a command after',
@@ -786,13 +843,15 @@ export const en = {
   'setting.approvalTimeout.label': 'Wait for your decision for',
   'setting.approvalTimeout.hint': 'After that, a change or a command counts as rejected and the model goes on without it.',
   'code.notes': 'Notes about projects',
-  'code.notesText': 'Short facts that every new conversation in a project starts with: how to test it, what to look out for. The model can propose them too. Do not write keys or passwords here.',
+  'code.notesText':
+    'Short facts that every new conversation in a project starts with: how to test it, what to look out for. The model can propose them too. Do not write keys or passwords here.',
   'code.notesProject': 'Project',
   'code.notesNone': 'Open a project in Code first.',
   'code.notesLabel': 'Notes',
   'code.notesPlaceholder': '- Run the tests with npm test.',
   'code.checks': 'Project checks',
-  'code.checksText': 'A command that runs by itself after the model changed files in a project, such as its tests. You choose it in the Activity tab, from the commands that already ran.',
+  'code.checksText':
+    'A command that runs by itself after the model changed files in a project, such as its tests. You choose it in the Activity tab, from the commands that already ran.',
   'code.checksNone': 'No project has a check.',
   'code.rules': 'Commands that are always allowed',
   'code.rulesText': 'They run without asking, only in their project and only with these exact arguments.',
@@ -800,7 +859,8 @@ export const en = {
 
   'safety.section': 'Protection',
   'setting.webCareful.label': 'After a web search',
-  'setting.webCareful.hint': 'A web page can contain instructions meant for the model. This applies until the end of the turn. When the app itself finds something suspicious, everything waits for you anyway.',
+  'setting.webCareful.hint':
+    'A web page can contain instructions meant for the model. This applies until the end of the turn. When the app itself finds something suspicious, everything waits for you anyway.',
   'webCareful.commands': 'Commands wait for me',
   'webCareful.all': 'Commands and changes wait for me',
   'webCareful.off': 'Nothing extra',
@@ -808,9 +868,11 @@ export const en = {
   'webCareful.about.all': 'The most careful choice',
   'webCareful.about.off': 'Your approval mode decides',
   'setting.offlineAuto.label': 'No internet for commands that run by themselves',
-  'setting.offlineAuto.hint': 'npm, pip, git, and most other tools cannot reach the internet when a command runs without your approval. A program can get around this, so it is not a complete protection.',
+  'setting.offlineAuto.hint':
+    'npm, pip, git, and most other tools cannot reach the internet when a command runs without your approval. A program can get around this, so it is not a complete protection.',
   'setting.blockInstallScripts.label': 'Install packages without their scripts',
-  'setting.blockInstallScripts.hint': 'Scripts that run during an installation are the most common way for a harmful package to do damage. A package with native code may then need "npm rebuild" afterwards.',
+  'setting.blockInstallScripts.hint':
+    'Scripts that run during an installation are the most common way for a harmful package to do damage. A package with native code may then need "npm rebuild" afterwards.',
   'safety.rules': 'Rules that are always sent',
   'safety.rulesText': 'They stand before your instructions in every request and cannot be changed.',
   'safety.rulesShow': 'Show the rules',
@@ -842,14 +904,16 @@ export const en = {
   'app.donate': 'Donate',
   'app.donateHint': 'The app is free. If it helps you, you can support its author on donislawdev.com. Opens in a new tab.',
   'app.storage': 'Stored on this computer',
-  'app.storageText': 'Conversations, settings, and spending are in one database file. Images and PDFs make it grow. For a backup, close the app and copy the file.',
+  'app.storageText':
+    'Conversations, settings, and spending are in one database file. Images and PDFs make it grow. For a backup, close the app and copy the file.',
   'app.storageFile': 'Where the file is',
   'app.storageSize': 'Database file',
   'app.storageFiles': { one: '{count} attached file', other: '{count} attached files' },
   'app.storageRow': { one: '{count} file, {size}', other: '{count} files, {size}' },
   'app.storageRemove': 'Remove the files',
   'app.storageRemoveTitle': { one: 'Remove the attached file?', other: 'Remove {count} attached files?' },
-  'app.storageRemoveText': 'The images and PDFs of "{title}" will be deleted. This cannot be undone. The text of the conversation stays, and the model is told that the files are gone.',
+  'app.storageRemoveText':
+    'The images and PDFs of "{title}" will be deleted. This cannot be undone. The text of the conversation stays, and the model is told that the files are gone.',
   'app.storageRemoved': 'The files were removed.',
   'app.storageShrink': 'Make the database file smaller',
   'app.storageShrinkHint': 'Gives back the space of what was deleted. Can take a moment.',
@@ -862,7 +926,10 @@ export const en = {
   'usage.month': 'This month',
   'usage.monthEnd': 'about {cost} by its end, if you go on like in the last two weeks',
   'usage.monthOver': 'about {cost} by its end, if you go on like in the last two weeks. That is over your limit of {limit}',
-  'usage.pace.days': { one: 'You spend about {amount} a day. If you go on like in the last two weeks, the budget lasts about {count} more day.', other: 'You spend about {amount} a day. If you go on like in the last two weeks, the budget lasts about {count} more days.' },
+  'usage.pace.days': {
+    one: 'You spend about {amount} a day. If you go on like in the last two weeks, the budget lasts about {count} more day.',
+    other: 'You spend about {amount} a day. If you go on like in the last two weeks, the budget lasts about {count} more days.'
+  },
   'usage.pace.today': 'You spend about {amount} a day. If you go on like in the last two weeks, the budget is used up today.',
   'usage.pace.long': 'You spend about {amount} a day. If you go on like in the last two weeks, the budget lasts for more than a year.',
   'usage.pace.idle': 'Nothing was spent in the last two weeks.',
@@ -873,7 +940,10 @@ export const en = {
   'usage.thinking': 'Thinking',
   'usage.thinkingHint': 'tokens, paid for like the answer',
   'usage.open': 'Not confirmed',
-  'usage.openPart': { one: '{count} request, already part of the other amounts', other: '{count} requests, already part of the other amounts' },
+  'usage.openPart': {
+    one: '{count} request, already part of the other amounts',
+    other: '{count} requests, already part of the other amounts'
+  },
   'usage.requests': { one: '{count} request', other: '{count} requests' },
   'usage.days': 'The last 30 days',
   'usage.dayOf': '{date}: {cost}, {requests}',
@@ -885,16 +955,28 @@ export const en = {
   'usage.models': 'By model',
   'usage.ledger': 'Requests',
   'compare.title': 'The same work with other models',
-  'compare.recent': { one: 'You paid {paid} for the {count} request of the last 30 days that can be compared. With one model for everything, at today\'s prices, it would have cost:', other: 'You paid {paid} for the {count} requests of the last 30 days that can be compared. With one model for everything, at today\'s prices, they would have cost:' },
-  'compare.conversation': { one: 'You paid {paid} for {count} request in this conversation. With another model, at today\'s prices, it would have cost:', other: 'You paid {paid} for {count} requests in this conversation. With another model, at today\'s prices, they would have cost:' },
+  'compare.recent': {
+    one: "You paid {paid} for the {count} request of the last 30 days that can be compared. With one model for everything, at today's prices, it would have cost:",
+    other:
+      "You paid {paid} for the {count} requests of the last 30 days that can be compared. With one model for everything, at today's prices, they would have cost:"
+  },
+  'compare.conversation': {
+    one: "You paid {paid} for {count} request in this conversation. With another model, at today's prices, it would have cost:",
+    other: "You paid {paid} for {count} requests in this conversation. With another model, at today's prices, they would have cost:"
+  },
   'compare.cost': 'Would have cost',
   'compare.change': 'Difference',
   'compare.used': 'Used',
   'compare.noKey': 'No key yet',
-  'compare.guide': 'Only a guide. It counts the tokens you really used, but another model may write more or less, and splits text into tokens in its own way.',
-  'compare.left': { one: '{count} request is left out: its cost is not confirmed, or it was a batch review.', other: '{count} requests are left out: their cost is not confirmed, or they were batch reviews.' },
+  'compare.guide':
+    'Only a guide. It counts the tokens you really used, but another model may write more or less, and splits text into tokens in its own way.',
+  'compare.left': {
+    one: '{count} request is left out: its cost is not confirmed, or it was a batch review.',
+    other: '{count} requests are left out: their cost is not confirmed, or they were batch reviews.'
+  },
   'compare.empty': 'Nothing to compare yet. This needs at least one request with a confirmed cost.',
-  'usage.ledgerText': 'The newest 500. Costs are calculated from the public prices, or from the ones you entered. An answer that was cut off is only estimated. If you know its real cost from the provider, you can enter it.',
+  'usage.ledgerText':
+    'The newest 500. Costs are calculated from the public prices, or from the ones you entered. An answer that was cut off is only estimated. If you know its real cost from the provider, you can enter it.',
   'usage.none': 'No request has been sent yet.',
   'usage.export': 'Download everything as CSV',
   'usage.limits': 'Change the limits',
@@ -924,7 +1006,7 @@ export const en = {
   'notify.finished': 'Finished',
   'notify.decisionIn': '"{title}" needs your decision.',
   'notify.finishedIn': '"{title}" is finished. It cost {cost}.',
-  'notify.open': 'Open',
+  'notify.open': 'Open'
 
   // --- Names of the ready-made prompts ---
 } as const satisfies Record<string, string | { one: string; other: string }>;

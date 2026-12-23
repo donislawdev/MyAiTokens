@@ -10,9 +10,14 @@ import type { ExtraFolder } from '../types.ts';
 // rules, and symbolic links stay excluded. A folder is read only unless the user allowed changes in it.
 const maxFolders = 10;
 export function folderName(root: string, taken: string[] = []): string {
-  const base = (path.basename(root) || root.replace(/[:\\/]+/g, '')).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 40) || 'folder';
+  const base =
+    (path.basename(root) || root.replace(/[:\\/]+/g, ''))
+      .replace(/[^A-Za-z0-9._-]+/g, '-')
+      .replace(/^[-.]+|[-.]+$/g, '')
+      .slice(0, 40) || 'folder';
   const used = new Set(taken.map(name => name.toLowerCase()));
-  let name = base, number = 1;
+  let name = base;
+  let number = 1;
   while (used.has(name.toLowerCase())) name = `${base}-${++number}`;
   return name;
 }
@@ -23,27 +28,52 @@ export async function cleanFolders(input: unknown, project: string): Promise<Ext
   for (const item of input) {
     if (!item || typeof item.path !== 'string' || item.path.length > 1000) throw new Error('Each folder needs an absolute path.');
     let root: string;
-    try { root = await rootPath(item.path); } catch { throw new Error(`The folder "${item.path}" does not exist or is not a folder.`); }
+    try {
+      root = await rootPath(item.path);
+    } catch {
+      throw new Error(`The folder "${item.path}" does not exist or is not a folder.`);
+    }
     if (isInside(project, root)) throw new Error(`${root} is the project or inside it, so it can be used already.`);
     if (result.some(folder => path.relative(folder.path, root) === '')) continue;
     const free = (name: string) => !result.some(folder => folder.name.toLowerCase() === name.toLowerCase());
-    const name = typeof item.name === 'string' && /^[A-Za-z0-9._-]{1,40}$/.test(item.name) && free(item.name) ? item.name : folderName(root, result.map(folder => folder.name));
+    const name =
+      typeof item.name === 'string' && /^[A-Za-z0-9._-]{1,40}$/.test(item.name) && free(item.name)
+        ? item.name
+        : folderName(
+            root,
+            result.map(folder => folder.name)
+          );
     result.push({ name, path: root, write: item.write === true });
   }
   return result;
 }
-interface AddedFolder extends ExtraFolder { workspace: Workspace }
-interface Located<P = string> { workspace: Workspace; path: P; folder: AddedFolder | null }
+interface AddedFolder extends ExtraFolder {
+  workspace: Workspace;
+}
+interface Located<P = string> {
+  workspace: Workspace;
+  path: P;
+  folder: AddedFolder | null;
+}
 export class FolderSet {
-  main: Workspace;
+  readonly main: Workspace;
   extras: AddedFolder[] = [];
   constructor(root: string, folders: ExtraFolder[] = []) {
     this.main = new Workspace(root);
     for (const folder of folders) this.add(folder);
   }
-  add(folder: ExtraFolder) { this.extras = [...this.extras.filter(item => item.name !== folder.name), { ...folder, workspace: new Workspace(folder.path, `@${folder.name}/`) }]; }
-  list(): ExtraFolder[] { return this.extras.map(({ name, path: root, write }) => ({ name, path: root, write })); }
-  find(root: string) { return this.extras.find(folder => path.relative(folder.path, root) === ''); }
+  add(folder: ExtraFolder) {
+    this.extras = [
+      ...this.extras.filter(item => item.name !== folder.name),
+      { ...folder, workspace: new Workspace(folder.path, `@${folder.name}/`) }
+    ];
+  }
+  list(): ExtraFolder[] {
+    return this.extras.map(({ name, path: root, write }) => ({ name, path: root, write }));
+  }
+  find(root: string) {
+    return this.extras.find(folder => path.relative(folder.path, root) === '');
+  }
   // Which folder a path from the model belongs to, and the path inside it.
   locate(input: string): Located;
   locate(input: unknown): Located<unknown>;
@@ -59,9 +89,12 @@ export class FolderSet {
       const target = path.resolve(input);
       // The most specific folder wins, so a folder inside another one keeps its own rules.
       const owner = [{ workspace: this.main, folder: null }, ...this.extras.map(folder => ({ workspace: folder.workspace, folder }))]
-        .filter(item => isInside(item.workspace.root, target)).sort((a, b) => b.workspace.root.length - a.workspace.root.length)[0];
+        .filter(item => isInside(item.workspace.root, target))
+        .sort((a, b) => b.workspace.root.length - a.workspace.root.length)[0];
       if (owner) return { ...owner, path: path.relative(owner.workspace.root, target).split(path.sep).join('/') };
-      throw new Error(`${input} is outside the project${this.extras.length ? ' and the added folders' : ''}. Call request_folder_access to ask the user for that folder.`);
+      throw new Error(
+        `${input} is outside the project${this.extras.length ? ' and the added folders' : ''}. Call request_folder_access to ask the user for that folder.`
+      );
     }
     return { workspace: this.main, path: input, folder: null };
   }

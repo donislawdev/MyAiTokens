@@ -4,10 +4,16 @@ export function readPreference<T>(name: string, usual: T, valid: (value: unknown
   try {
     const value: unknown = JSON.parse(localStorage.getItem(name) ?? 'null');
     return valid(value) ? value : usual;
-  } catch { return usual; }
+  } catch {
+    return usual;
+  }
 }
 export function savePreference(name: string, value: unknown) {
-  try { localStorage.setItem(name, JSON.stringify(value)); } catch { /* It lasts until the page is closed. */ }
+  try {
+    localStorage.setItem(name, JSON.stringify(value));
+  } catch {
+    /* It lasts until the page is closed. */
+  }
 }
 export const isFlag = (value: unknown): value is boolean => typeof value === 'boolean';
 export const isTexts = (value: unknown): value is string[] => Array.isArray(value) && value.every(item => typeof item === 'string');

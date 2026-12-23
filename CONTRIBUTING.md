@@ -22,6 +22,7 @@ You need Node.js 24.12 or newer, and Edge or Chrome for the checks of the page.
 ```
 npm ci
 npm run demo         # the app with made-up answers, no key needed
+npm run format       # puts the code into the format of the project
 npm run check        # types
 npm test             # the tests
 npm run check:page   # opens every screen in a real browser
@@ -32,7 +33,7 @@ do not add one that does.
 
 GitHub also looks at the spelling, at the workflows, and for code that is known to be dangerous. If one of these
 stops your change and you think that it is wrong, say so in the pull request. The words and names that are right
-as they are stand in `.github/lint/typos.toml`.
+as they are stand in `scripts/lint/typos.toml`.
 
 ### What people download
 
@@ -55,7 +56,21 @@ How a release is made, signed and checked is described at the top of `packaging/
 - Texts of the page are in `public/texts/en.ts`, colours in `public/styles/themes.css`, and sizes in
   `public/styles/tokens.css`. Write them for somebody who sees the app for the first time.
 - A new component of the page is added to the catalogue in `scripts/catalogue/`.
+- [Prettier](https://prettier.io) decides where lines break, so nobody has to talk about it. GitHub checks it.
 - Comments say why the code is as it is, not what it does.
+
+Some tests look at the code itself, so that it is still easy to read in many years:
+
+| Test | What it looks at |
+| --- | --- |
+| `test/shape.test.ts` | How long, how deep and how complicated a function, a file or a class may get |
+| `test/structure.test.ts` | Which part of the program may use which other part, and what nobody uses any more |
+| `test/tidy.test.ts` | Habits, such as a reason for every error that is ignored, and comments in plain English |
+| `test/network.test.ts` | Every place that can reach the network or start a program, and every address the app knows |
+
+When one of them stops you, it is usually time to give a part of the function a name of its own. The lists in these
+tests name what was there before the rule. Please make them shorter, not longer. If you think that a limit is wrong,
+say so in the pull request.
 
 ## Adding a provider
 
@@ -67,6 +82,7 @@ Only `src/providers/` knows providers by name, and a test makes sure of it. A ne
 3. Its models and prices, with a link to the official page and the date you read it. Please do not copy
    prices from memory or from an AI.
 4. Its answers in the tests that all providers share, `test/providers.test.ts`.
+5. Its addresses in the list of `test/network.test.ts`.
 
 ## Licence
 

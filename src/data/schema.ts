@@ -24,7 +24,13 @@ export function upgradeSchema(db: DatabaseSync) {
   CREATE INDEX IF NOT EXISTS blobs_session ON blobs(session_id);
   CREATE INDEX IF NOT EXISTS messages_session ON messages(session_id);
   CREATE INDEX IF NOT EXISTS actions_session ON actions(session_id);`);
-  addColumns(db, 'sessions', { pinned: 'INTEGER NOT NULL DEFAULT 0', tags: "TEXT NOT NULL DEFAULT '[]'", model: "TEXT NOT NULL DEFAULT ''", instructions: "TEXT NOT NULL DEFAULT ''", folders: "TEXT NOT NULL DEFAULT '[]'" });
+  addColumns(db, 'sessions', {
+    pinned: 'INTEGER NOT NULL DEFAULT 0',
+    tags: "TEXT NOT NULL DEFAULT '[]'",
+    model: "TEXT NOT NULL DEFAULT ''",
+    instructions: "TEXT NOT NULL DEFAULT ''",
+    folders: "TEXT NOT NULL DEFAULT '[]'"
+  });
   // The full per-file results of a batch review, kept here so that the conversation only needs a digest (see read_batch_report).
   addColumns(db, 'batches', { report: "TEXT NOT NULL DEFAULT ''" });
   // Which model and tool list an assistant message was written with, so reasoning that can no longer be reused is left out quietly.
@@ -46,5 +52,7 @@ export function addIndexes(db: DatabaseSync) {
 
 function addColumns(db: DatabaseSync, table: string, columns: Record<string, string>) {
   const present = new Set((db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map(column => column.name));
-  for (const [name, definition] of Object.entries(columns)) if (!present.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`);
+  for (const [name, definition] of Object.entries(columns)) {
+    if (!present.has(name)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${definition}`);
+  }
 }

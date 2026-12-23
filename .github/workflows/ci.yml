@@ -36,6 +36,10 @@ jobs:
           node-version: ${{ matrix.node }}
           package-manager-cache: false
       - run: npm ci --ignore-scripts
+      # The same everywhere, so one machine is enough.
+      - name: format
+        if: matrix.os == 'ubuntu-latest' && matrix.node == '26'
+        run: npm run check:format
       - name: types
         run: npm run check
       - name: tests

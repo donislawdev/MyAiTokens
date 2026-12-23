@@ -28,7 +28,8 @@ export class AppState {
   // Background processes (dev servers, watchers) that the model started. They outlive the turn, never the app.
   readonly processes = new Processes();
   constructor({ dataDir, connections, screenshot }: { dataDir: string; connections: Connections; screenshot: TakeScreenshot }) {
-    this.connections = connections; this.screenshot = screenshot;
+    this.connections = connections;
+    this.screenshot = screenshot;
     this.store = new Store(dataDir);
     this.approvals = new Approvals(this.store);
     // A new installation starts with a model that the key in .env can be used for.
@@ -36,20 +37,43 @@ export class AppState {
     if (model && !connections.connected(this.store.settings().model)) this.store.saveSettings({ ...this.store.settings(), model });
   }
 
-  // Reserved money of requests in flight counts for the spending guard but is not spent yet; the screen shows what is settled.
-  settled(total: number) { return Math.max(0, total - this.runs.reservedTotal()); }
+  // Reserved money of requests in flight counts for the spending guard but is not spent yet. The screen shows what is settled.
+  settled(total: number) {
+    return Math.max(0, total - this.runs.reservedTotal());
+  }
   money(): Money {
     const { store } = this;
-    return { spent: this.settled(store.spent()), inFlight: this.runs.reservedTotal(), spentToday: this.settled(store.spentSince(startOfToday())), spentMonth: this.settled(store.spentSince(startOfMonth())) };
+    return {
+      spent: this.settled(store.spent()),
+      inFlight: this.runs.reservedTotal(),
+      spentToday: this.settled(store.spentSince(startOfToday())),
+      spentMonth: this.settled(store.spentSince(startOfMonth()))
+    };
   }
   emitFor(run: Run): Emit {
-    return (type, data) => { this.runs.emit(run, type, type === 'usage' || type === 'estimate' ? { ...data, ...this.money() } : type === 'action' ? forPage(data as Action) as typeof data : data); };
+    return (type, data) => {
+      this.runs.emit(
+        run,
+        type,
+        type === 'usage' || type === 'estimate'
+          ? { ...data, ...this.money() }
+          : type === 'action'
+            ? (forPage(data as Action) as typeof data)
+            : data
+      );
+    };
   }
-  finish(run: Run) { this.runs.finish(run, () => ({ ...this.money() })); }
+  finish(run: Run) {
+    this.runs.finish(run, () => ({ ...this.money() }));
+  }
 
-  // Changes that affect every conversation wait until nothing is running; a change to one conversation only waits for that one.
-  requireNoRuns() { if (this.runs.size) throw fail('Stop the running tasks before making this change.', 409); }
-  requireIdle(id: string) { if (this.runs.has(id)) throw fail('This conversation is busy. Wait for it to finish or press Stop.', 409); }
+  // Changes that affect every conversation wait until nothing is running. A change to one conversation only waits for that one.
+  requireNoRuns() {
+    if (this.runs.size) throw fail('Stop the running tasks before making this change.', 409);
+  }
+  requireIdle(id: string) {
+    if (this.runs.has(id)) throw fail('This conversation is busy. Wait for it to finish or press Stop.', 409);
+  }
   conversation(id: string): Session {
     const session = this.store.session(id);
     if (!session) throw fail('Conversation not found.', 404);
@@ -57,7 +81,12 @@ export class AppState {
   }
 
   async storage(): Promise<StorageView> {
-    const { file } = this.store, size = (name: string) => stat(name).then(info => info.size, () => 0);
+    const { file } = this.store;
+    const size = (name: string) =>
+      stat(name).then(
+        info => info.size,
+        () => 0
+      );
     const sizes = await Promise.all([file, `${file}-wal`, `${file}-shm`].map(size));
     return { file, databaseBytes: sizes.reduce((sum, bytes) => sum + bytes, 0), ...this.store.storageStats() };
   }
@@ -65,7 +94,9 @@ export class AppState {
   // Who asks while a check is running gets the result of that one.
   pollBatches(minimumMs = 0): Promise<string[]> {
     const { store, connections, runs } = this;
-    this.polling ??= pollAll({ store, models: connections, busy: id => runs.has(id), minimumMs }).finally(() => { this.polling = null; });
+    this.polling ??= pollAll({ store, models: connections, busy: id => runs.has(id), minimumMs }).finally(() => {
+      this.polling = null;
+    });
     return this.polling;
   }
   private polling: Promise<string[]> | null = null;
@@ -73,17 +104,34 @@ export class AppState {
   // Every model the app can say something about: the ones a key can use, the ones it brings along, and the chosen one.
   knownModels(): ModelInfo[] {
     const { store, connections } = this;
-    return [...new Set([...connections.models.map(model => model.id), ...Object.keys(bundledPrices()), store.settings().model])].map(id => connections.describe(id));
+    return [...new Set([...connections.models.map(model => model.id), ...Object.keys(bundledPrices()), store.settings().model])].map(id =>
+      connections.describe(id)
+    );
   }
-  compare(rows: UsageRow[]): Comparison { return compareModels(rows, this.knownModels(), this.store.settings().priceOverrides); }
+  compare(rows: UsageRow[]): Comparison {
+    return compareModels(rows, this.knownModels(), this.store.settings().priceOverrides);
+  }
 
   // What the page needs to draw itself.
   summary(): AppSummary {
-    const { store, connections, runs, session } = this, settings = store.settings(), prices = bundledPrices();
+    const { store, connections, runs, session } = this;
+    const settings = store.settings();
+    const prices = bundledPrices();
     return {
-      version: manifest.version, previewToken: session.previewToken, settings, sessions: store.sessions(), ...this.money(),
-      configured: connections.configured, providers: connections.summary(), savedKeys: connections.saved.summary(), models: connections.models, catalogue: this.knownModels(),
-      smallModels: connections.smallModels(), prices, activeSessions: runs.brief(), safetyPrompt: SAFETY_PROMPT
+      version: manifest.version,
+      previewToken: session.previewToken,
+      settings,
+      sessions: store.sessions(),
+      ...this.money(),
+      configured: connections.configured,
+      providers: connections.summary(),
+      savedKeys: connections.saved.summary(),
+      models: connections.models,
+      catalogue: this.knownModels(),
+      smallModels: connections.smallModels(),
+      prices,
+      activeSessions: runs.brief(),
+      safetyPrompt: SAFETY_PROMPT
     };
   }
 }

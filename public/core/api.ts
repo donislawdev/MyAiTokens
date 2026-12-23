@@ -3,13 +3,17 @@ import { t } from '../texts/index.ts';
 
 // Proves to the server that a request comes from this page and not from another site in the same browser.
 let token = '';
-export const useToken = (value: string) => { token = value; };
+export const useToken = (value: string) => {
+  token = value;
+};
 
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers['content-type'] = 'application/json';
   if (token) headers['x-csrf-token'] = token;
-  const answer = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }).catch(() => { throw new Error(t('connection.noAnswer')); });
+  const answer = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) }).catch(() => {
+    throw new Error(t('connection.noAnswer'));
+  });
   const data = await answer.json().catch(() => null);
   if (!answer.ok) throw new Error(data?.error || t('connection.badAnswer', { status: String(answer.status) }));
   return data;
@@ -22,7 +26,8 @@ export const remove = <T = unknown>(url: string) => request<T>('DELETE', url);
 // Starts a download. The server names the file.
 export function download(url: string) {
   const link = document.createElement('a');
-  link.href = url; link.download = '';
+  link.href = url;
+  link.download = '';
   link.click();
 }
-export const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
+export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));

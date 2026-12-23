@@ -1,12 +1,32 @@
 // Safer package installs: lifecycle scripts are turned off (install scripts are the most common way malicious npm packages
 // run code), and each package name is checked against the project's own dependencies and a list of popular packages, so a
-// misspelled or look-alike name (typosquatting) stands out on the approval card. Everything here is local; nothing is looked up.
+// misspelled or look-alike name (typosquatting) stands out on the approval card. Everything here is local. Nothing is looked up.
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { Command, PackageFinding } from '../types.ts';
+import { asObject } from '../values.ts';
 
 const installWords: Record<string, string[]> = {
-  npm: ['install', 'i', 'add', 'in', 'ins', 'inst', 'insta', 'instal', 'isntall', 'it', 'ci', 'cit', 'install-test', 'install-ci-test', 'update', 'up', 'upgrade', 'udpate'],
+  npm: [
+    'install',
+    'i',
+    'add',
+    'in',
+    'ins',
+    'inst',
+    'insta',
+    'instal',
+    'isntall',
+    'it',
+    'ci',
+    'cit',
+    'install-test',
+    'install-ci-test',
+    'update',
+    'up',
+    'upgrade',
+    'udpate'
+  ],
   pnpm: ['install', 'i', 'add', 'update', 'up', 'upgrade'],
   yarn: ['install', 'add', 'upgrade', 'up'],
   bun: ['install', 'i', 'add', 'update']
@@ -15,14 +35,18 @@ const isOption = (arg: unknown) => String(arg).startsWith('-');
 // Where the word is that makes the command an install, or -1. What follows an option can be its value (`npm --loglevel silent install`) or
 // the command itself, and only the program knows which. So behind an option, every word that means an install counts as one.
 function installAt({ executable, args }: Command): number {
-  const words = installWords[executable] ?? [], first = args.findIndex(arg => !isOption(arg)), meant = (arg: string) => words.includes(String(arg).toLowerCase());
-  return first > 0 ? args.findIndex((arg, index) => index >= first && meant(arg)) : first === 0 && meant(args[0]) ? 0 : -1;
+  const words = installWords[executable] ?? [];
+  const first = args.findIndex(arg => !isOption(arg));
+  const meant = (arg: string) => words.includes(String(arg).toLowerCase());
+  if (first > 0) return args.findIndex((arg, index) => index >= first && meant(arg));
+  return first === 0 && meant(args[0]) ? 0 : -1;
 }
 export function isInstall(command: Command): boolean {
   if (!Object.hasOwn(installWords, command?.executable) || !Array.isArray(command.args)) return false;
   // yarn with no subcommand installs too. In `yarn --cwd web`, the only word can be the value of the option.
-  const { executable, args } = command, words = args.filter(arg => !isOption(arg)).length;
-  return installAt(command) >= 0 || executable === 'yarn' && (!words || words === 1 && isOption(args[0]) && args[0] !== '--silent');
+  const { executable, args } = command;
+  const words = args.filter(arg => !isOption(arg)).length;
+  return installAt(command) >= 0 || (executable === 'yarn' && (!words || (words === 1 && isOption(args[0]) && args[0] !== '--silent')));
 }
 export function isPipInstall(command: Command): boolean {
   if (command?.executable !== 'python' || !Array.isArray(command.args)) return false;
@@ -34,54 +58,84 @@ export function isPipInstall(command: Command): boolean {
 // whose two major versions take different settings.
 export function withoutScripts(command: Command): { args: string[]; env: Record<string, string>; note: string } | null {
   if (!isInstall(command)) return null;
-  if (command.executable === 'yarn') return { args: command.args, env: { YARN_ENABLE_SCRIPTS: 'false', YARN_IGNORE_SCRIPTS: 'true', npm_config_ignore_scripts: 'true' }, note: 'Install scripts are turned off for this install (YARN_ENABLE_SCRIPTS=false).' };
+  if (command.executable === 'yarn') {
+    return {
+      args: command.args,
+      env: { YARN_ENABLE_SCRIPTS: 'false', YARN_IGNORE_SCRIPTS: 'true', npm_config_ignore_scripts: 'true' },
+      note: 'Install scripts are turned off for this install (YARN_ENABLE_SCRIPTS=false).'
+    };
+  }
   // The last word on it wins, so the flag goes behind every other option. What follows -- is no option any more.
-  const { args } = command, end = args.includes('--') ? args.indexOf('--') : args.length;
+  const { args } = command;
+  const end = args.includes('--') ? args.indexOf('--') : args.length;
   if (args[end - 1] === '--ignore-scripts') return { args, env: {}, note: '' };
-  return { args: [...args.slice(0, end), '--ignore-scripts', ...args.slice(end)], env: {}, note: 'Install scripts are turned off for this install (--ignore-scripts). A package with native code may need `npm rebuild <name>` afterwards.' };
+  return {
+    args: [...args.slice(0, end), '--ignore-scripts', ...args.slice(end)],
+    env: {},
+    note: 'Install scripts are turned off for this install (--ignore-scripts). A package with native code may need `npm rebuild <name>` afterwards.'
+  };
 }
 
 // The package names a command installs, without versions: lodash@4 → lodash, @scope/name@^1 → @scope/name.
-interface NamedPackage { raw: string; name: string; source?: boolean }
-export function packageNames(command: Command): NamedPackage[] {
-  let rest: string[];
-  if (isInstall(command)) { const at = installAt(command); rest = at < 0 ? [] : command.args.slice(at + 1); }
-  else if (isPipInstall(command)) rest = command.args.slice(command.args.indexOf('install') + 1);
-  else return [];
-  const names: NamedPackage[] = [];
-  for (let index = 0; index < rest.length; index++) {
-    const arg = String(rest[index]);
-    if (arg.startsWith('-')) {
-      // Options with a separate value (pip -r requirements.txt, -e path, --registry url) do not name packages.
-      if (['-r', '--requirement', '-c', '--constraint', '-e', '--editable', '--registry', '-i', '--index-url', '--extra-index-url', '--target', '-t', '--prefix', '--filter', '-F', '--tag'].includes(arg)) index++;
-      continue;
-    }
-    if (/^(\.|\/|[a-z]:|~|file:|git[+:]|https?:|github:)/i.test(arg) || arg.includes('/') && !arg.startsWith('@')) { names.push({ raw: arg, name: arg, source: true }); continue; }
-    const name = isPipInstall(command) ? arg.split(/[<>=!~;[ ]/)[0] : arg.replace(/^(@?[^@]+)@.*$/, '$1');
-    if (name) names.push({ raw: arg, name });
-  }
-  return names;
+interface NamedPackage {
+  raw: string;
+  name: string;
+  source?: boolean;
 }
+export function packageNames(command: Command): NamedPackage[] {
+  const python = isPipInstall(command);
+  return installed(command, python).flatMap((raw): NamedPackage[] => {
+    if (isSource(raw)) return [{ raw, name: raw, source: true }];
+    const name = python ? raw.split(/[<>=!~;[ ]/)[0] : raw.replace(/^(@?[^@]+)@.*$/, '$1');
+    return name ? [{ raw, name }] : [];
+  });
+}
+// What stands behind the word that means an install, without the options and their values.
+function installed(command: Command, python: boolean): string[] {
+  let at = -1;
+  if (python) at = command.args.indexOf('install');
+  else if (isInstall(command)) at = installAt(command);
+  const rest = at < 0 ? [] : command.args.slice(at + 1).map(String);
+  let value = false;
+  return rest.filter(arg => {
+    const skipped = value;
+    value = !skipped && withValue.has(arg);
+    return !skipped && !isOption(arg);
+  });
+}
+// Options with a separate value (pip -r requirements.txt, -e path, --registry url). Their values do not name packages.
+const withValue = new Set(
+  '-r --requirement -c --constraint -e --editable --registry -i --index-url --extra-index-url --target -t --prefix --filter -F --tag'.split(
+    ' '
+  )
+);
+const isSource = (arg: string) =>
+  /^(\.|\/|[a-z]:|~|file:|git[+:]|https?:|github:)/i.test(arg) || (arg.includes('/') && !arg.startsWith('@'));
 
 // The dependencies the project already uses, read from its manifest files.
-async function projectDependencies(root: string, python: boolean) {
-  const names = new Set<string>();
-  const read = async (file: string) => { try { return await fs.readFile(path.join(root, file), 'utf8'); } catch { return ''; } };
-  if (python) {
-    for (const line of (await read('requirements.txt')).split(/\r?\n/)) { const name = line.trim().split(/[<>=!~;[ #]/)[0]; if (name && !name.startsWith('-')) names.add(normalizePip(name)); }
-    for (const match of (await read('pyproject.toml')).matchAll(/^[ \t]*["']?([A-Za-z0-9][A-Za-z0-9._-]*)["']?\s*(?:[<>=!~[;,"']|=\s*["{])/gm)) names.add(normalizePip(match[1]));
-  } else {
-    try {
-      const manifest = JSON.parse(await read('package.json') || '{}');
-      for (const key of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']) for (const name of Object.keys(manifest[key] || {})) names.add(name);
-    } catch { /* A broken package.json lists nothing. */ }
+async function projectDependencies(root: string, python: boolean): Promise<Set<string>> {
+  const read = (file: string) => fs.readFile(path.join(root, file), 'utf8').catch(() => '');
+  if (!python) return new Set(nodePackages(await read('package.json')));
+  const required = (await read('requirements.txt')).split(/\r?\n/).map(line => line.trim().split(/[<>=!~;[ #]/)[0]);
+  const declared = (await read('pyproject.toml')).matchAll(/^[ \t]*["']?([A-Za-z0-9][A-Za-z0-9._-]*)["']?\s*(?:[<>=!~[;,"']|=\s*["{])/gm);
+  const names = [...required.filter(name => name && !isOption(name)), ...Array.from(declared, ([, name]) => name)];
+  return new Set(names.map(normalizePip));
+}
+// A broken package.json lists nothing.
+function nodePackages(text: string): string[] {
+  try {
+    const manifest = asObject(JSON.parse(text));
+    const lists = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
+    return lists.flatMap(key => Object.keys(asObject(manifest[key])));
+  } catch {
+    return [];
   }
-  return names;
 }
 const normalizePip = (name: string) => name.toLowerCase().replace(/[-_.]+/g, '-');
 
 // Popular packages, to spot a name that is one or two letters away from one of them.
-const popularNpm = `react react-dom lodash express axios chalk commander debug typescript eslint prettier webpack vite jest mocha vitest next vue svelte
+const popularNpm =
+  `react react-dom lodash express axios chalk commander debug typescript eslint prettier webpack vite jest mocha vitest next vue svelte
 moment dayjs uuid dotenv cors body-parser jsonwebtoken bcrypt bcryptjs mongoose mysql2 pg sqlite3 better-sqlite3 redis ioredis socket.io ws node-fetch
 cross-env rimraf glob minimist yargs inquirer ora semver rxjs zod yup joi ajv tailwindcss postcss autoprefixer sass esbuild rollup nodemon ts-node tsx
 concurrently husky lint-staged puppeteer playwright cheerio jquery bootstrap underscore async request colors classnames prop-types styled-components
@@ -89,12 +143,17 @@ redux react-redux zustand react-router react-router-dom formik react-hook-form d
 winston pino graphql prisma sequelize typeorm knex mongodb firebase aws-sdk stripe openai electron three d3 chart.js marked highlight.js katex js-yaml
 yaml xml2js papaparse qs form-data superagent got ky supertest chai sinon nyc c8 webpack-cli html-webpack-plugin css-loader style-loader babel-loader
 ts-loader fs-extra chokidar execa shelljs open tar archiver jszip node-cron cron bull bullmq nodemailer handlebars ejs pug mustache vue-router pinia
-@babel/core @babel/preset-env @types/node @types/react @prisma/client @anthropic-ai/sdk @reduxjs/toolkit @emotion/react @angular/core @nestjs/core`.split(/\s+/);
-const popularPip = `requests numpy pandas scipy matplotlib seaborn scikit-learn tensorflow torch torchvision keras flask django fastapi uvicorn gunicorn
+@babel/core @babel/preset-env @types/node @types/react @prisma/client @anthropic-ai/sdk @reduxjs/toolkit @emotion/react @angular/core @nestjs/core`.split(
+    /\s+/
+  );
+const popularPip =
+  `requests numpy pandas scipy matplotlib seaborn scikit-learn tensorflow torch torchvision keras flask django fastapi uvicorn gunicorn
 pydantic sqlalchemy alembic psycopg2 psycopg2-binary pymysql redis celery boto3 botocore pytest pytest-cov black flake8 pylint mypy isort ruff click typer
 rich tqdm pyyaml toml jinja2 beautifulsoup4 lxml selenium playwright scrapy pillow opencv-python openai anthropic transformers langchain httpx aiohttp
 urllib3 certifi cryptography pyjwt python-dotenv setuptools wheel pip virtualenv poetry pipenv jupyter notebook ipython sympy networkx plotly dash
-streamlit gradio openpyxl xlrd python-dateutil pytz arrow pendulum marshmallow attrs six colorama paramiko fabric docker kubernetes`.split(/\s+/);
+streamlit gradio openpyxl xlrd python-dateutil pytz arrow pendulum marshmallow attrs six colorama paramiko fabric docker kubernetes`.split(
+    /\s+/
+  );
 
 // Edit distance with swapped neighbours counted as one change (Damerau-Levenshtein, restricted).
 function distance(a: string, b: string): number {
@@ -147,8 +206,20 @@ export async function packageReport(command: Command, root: string): Promise<Pac
 // This is not a sandbox: a program can ignore these settings.
 const nowhere = 'http://127.0.0.1:9';
 export const offlineEnvironment = {
-  HTTP_PROXY: nowhere, HTTPS_PROXY: nowhere, ALL_PROXY: nowhere, http_proxy: nowhere, https_proxy: nowhere, all_proxy: nowhere,
-  NO_PROXY: 'localhost,127.0.0.1,::1', no_proxy: 'localhost,127.0.0.1,::1', NODE_USE_ENV_PROXY: '1',
-  npm_config_proxy: nowhere, npm_config_https_proxy: nowhere, npm_config_offline: 'true', PIP_NO_INDEX: '1',
-  GOPROXY: 'off', CARGO_NET_OFFLINE: 'true', GIT_ALLOW_PROTOCOL: 'file'
+  HTTP_PROXY: nowhere,
+  HTTPS_PROXY: nowhere,
+  ALL_PROXY: nowhere,
+  http_proxy: nowhere,
+  https_proxy: nowhere,
+  all_proxy: nowhere,
+  NO_PROXY: 'localhost,127.0.0.1,::1',
+  no_proxy: 'localhost,127.0.0.1,::1',
+  NODE_USE_ENV_PROXY: '1',
+  npm_config_proxy: nowhere,
+  npm_config_https_proxy: nowhere,
+  npm_config_offline: 'true',
+  PIP_NO_INDEX: '1',
+  GOPROXY: 'off',
+  CARGO_NET_OFFLINE: 'true',
+  GIT_ALLOW_PROTOCOL: 'file'
 };

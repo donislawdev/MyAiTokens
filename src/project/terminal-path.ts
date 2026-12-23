@@ -12,12 +12,23 @@ export function pathIn(output: string): string | undefined {
   return found?.split(':').some(folder => path.posix.isAbsolute(folder)) ? found : undefined;
 }
 // The shell starts like in a new terminal window. One that waits for an answer, or takes too long, is stopped, and nothing changes.
-export async function terminalPath(shell = process.env.SHELL || userInfo().shell || '/bin/zsh', patience = 5000): Promise<string | undefined> {
+export async function terminalPath(
+  shell = process.env.SHELL || userInfo().shell || '/bin/zsh',
+  patience = 5000
+): Promise<string | undefined> {
   const { USER, LOGNAME } = process.env;
   try {
-    const { output, timedOut } = await capture(shell, ['-i', '-l', '-c', '/usr/bin/env'], homedir(), { timeout: patience, maxBytes: 200000, errorsApart: true, env: { SHELL: shell, TERM: 'dumb', USER, LOGNAME } });
+    const { output, timedOut } = await capture(shell, ['-i', '-l', '-c', '/usr/bin/env'], homedir(), {
+      timeout: patience,
+      maxBytes: 200000,
+      errorsApart: true,
+      env: { SHELL: shell, TERM: 'dumb', USER, LOGNAME }
+    });
     return timedOut ? undefined : pathIn(output);
-  } catch { return undefined; }
+  } catch {
+    return undefined;
+  }
 }
 // Started from a terminal, the app has all of that already.
-export const isFromDock = (platform: string = process.platform, environment: Record<string, string | undefined> = process.env): boolean => platform === 'darwin' && !environment.TERM;
+export const isFromDock = (platform: string = process.platform, environment: Record<string, string | undefined> = process.env): boolean =>
+  platform === 'darwin' && !environment.TERM;

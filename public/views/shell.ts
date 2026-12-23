@@ -12,16 +12,38 @@ import { connectionBar, projectBar, togglePanel, topbar } from './topbar.ts';
 
 // On a narrow window the two sides lie over the conversation. One of them is open at a time.
 export function closeSides(): boolean {
-  if (page.sidebarOpen) { page.sidebarOpen = false; changed('layout'); return true; }
-  if (page.panelOpen && !panelFits.matches) { togglePanel(); return true; }
+  if (page.sidebarOpen) {
+    page.sidebarOpen = false;
+    changed('layout');
+    return true;
+  }
+  if (page.panelOpen && !panelFits.matches) {
+    togglePanel();
+    return true;
+  }
   return false;
 }
 export function shell(): HTMLElement {
   const veil = h('div', { class: 'veil', onclick: () => closeSides() });
-  const box = h('div', { class: 'shell' }, sidebar(), h('main', { class: 'middle' }, topbar(), connectionBar(), projectBar(), thread(), composerView()), panel(), veil);
-  drawOn(['layout'], () => { box.classList.toggle('with-sidebar', page.sidebarOpen); box.classList.toggle('with-panel', page.panelOpen); });
+  const box = h(
+    'div',
+    { class: 'shell' },
+    sidebar(),
+    h('main', { class: 'middle' }, topbar(), connectionBar(), projectBar(), thread(), composerView()),
+    panel(),
+    veil
+  );
+  drawOn(['layout'], () => {
+    box.classList.toggle('with-sidebar', page.sidebarOpen);
+    box.classList.toggle('with-panel', page.panelOpen);
+  });
   // A window that becomes narrow would find the panel lying over the conversation. A wide one gets it back.
-  panelFits.addEventListener('change', () => { page.panelOpen = panelFits.matches && panelWanted(); page.sidebarOpen = false; changed('layout', 'open', 'app', 'files', 'git'); });
-  watchSettings(); watchPage();
+  panelFits.addEventListener('change', () => {
+    page.panelOpen = panelFits.matches && panelWanted();
+    page.sidebarOpen = false;
+    changed('layout', 'open', 'app', 'files', 'git');
+  });
+  watchSettings();
+  watchPage();
   return box;
 }

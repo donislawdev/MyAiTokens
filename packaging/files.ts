@@ -9,7 +9,8 @@ import { windowsFolder } from '../src/values.ts';
 import runtime from './runtime.json' with { type: 'json' };
 
 const root = path.join(import.meta.dirname, '..');
-export const dist = path.join(root, 'dist'), version = manifest.version;
+export const dist = path.join(root, 'dist');
+export const version = manifest.version;
 export type Build = keyof typeof runtime.sha256;
 export type Kind = 'windows-x64.zip' | 'windows-x64.msi' | 'macos-arm64.tar.gz' | 'linux-x64.tar.gz';
 export const nameOf = (kind: Kind, of = version) => `MyAiTokens-v${of}-${kind}`;
@@ -18,46 +19,71 @@ export const nodeAddress = (build: Build) => `https://nodejs.org/dist/v${runtime
 
 // Windows has a tar of its own that also reads ZIP files. The one of Git, which can come first in PATH, does not.
 export const tar = process.platform === 'win32' ? path.join(windowsFolder(), 'System32', 'tar.exe') : 'tar';
-export const run = (program: string, args: string[], env = process.env) => new Promise<void>((resolve, reject) => {
-  const child = spawn(program, args, { env, stdio: ['ignore', 'inherit', 'inherit'] });
-  child.once('error', reject);
-  child.once('exit', code => code === 0 ? resolve() : reject(new Error(`${path.basename(program)} ended with ${code}. What it said is above.`)));
-});
+export const run = (program: string, args: string[], env = process.env) =>
+  new Promise<void>((resolve, reject) => {
+    const child = spawn(program, args, { env, stdio: ['ignore', 'inherit', 'inherit'] });
+    child.once('error', reject);
+    child.once('exit', code =>
+      code === 0 ? resolve() : reject(new Error(`${path.basename(program)} ended with ${code}. What it said is above.`))
+    );
+  });
 
 // The checksums in runtime.json come from SHASUMS256.txt of that version, and nothing else is used.
 async function downloadNode(build: Build): Promise<string> {
-  const address = nodeAddress(build), archive = path.join(dist, 'downloads', path.basename(address));
+  const address = nodeAddress(build);
+  const archive = path.join(dist, 'downloads', path.basename(address));
   const isRight = () => existsSync(archive) && createHash('sha256').update(readFileSync(archive)).digest('hex') === runtime.sha256[build];
   if (!isRight()) {
     const answer = await fetch(address);
     if (!answer.ok) throw new Error(`nodejs.org answered ${answer.status} for ${address}`);
     mkdirSync(path.dirname(archive), { recursive: true });
     writeFileSync(archive, new Uint8Array(await answer.arrayBuffer()));
-    if (!isRight()) { rmSync(archive); throw new Error(`${path.basename(archive)} does not have the checksum in packaging/runtime.json, so it was deleted.`); }
+    if (!isRight()) {
+      rmSync(archive);
+      throw new Error(`${path.basename(archive)} does not have the checksum in packaging/runtime.json, so it was deleted.`);
+    }
   }
   return archive;
 }
 
 // Fills an empty folder with `app`, `runtime`, and the licence. The app finds its own Node.js by this arrangement (src/project/runtime.ts).
 export async function fill(folder: string, build: Build) {
-  const archive = await downloadNode(build), inside = path.basename(archive).replace(/\.(zip|tar\.gz)$/, ''), app = path.join(folder, 'app'), node = path.join(folder, 'runtime');
-  mkdirSync(app, { recursive: true }); mkdirSync(node);
+  const archive = await downloadNode(build);
+  const inside = path.basename(archive).replace(/\.(zip|tar\.gz)$/, '');
+  const app = path.join(folder, 'app');
+  const node = path.join(folder, 'runtime');
+  mkdirSync(app, { recursive: true });
+  mkdirSync(node);
   const isWindows = build === 'win-x64.zip';
-  await run(tar, ['-xf', archive, '-C', node, '--strip-components', isWindows ? '1' : '2', `${inside}/${isWindows ? 'node.exe' : 'bin/node'}`]);
+  await run(tar, [
+    '-xf',
+    archive,
+    '-C',
+    node,
+    '--strip-components',
+    isWindows ? '1' : '2',
+    `${inside}/${isWindows ? 'node.exe' : 'bin/node'}`
+  ]);
   await run(tar, ['-xf', archive, '-C', node, '--strip-components', '1', `${inside}/LICENSE`]);
   if (!isWindows) chmodSync(path.join(node, 'node'), 0o755);
-  for (const item of ['server.ts', 'package.json', 'src', 'public']) cpSync(path.join(root, item), path.join(app, item), { recursive: true, filter: file => path.basename(file) !== 'tsconfig.json' });
+  for (const item of ['server.ts', 'package.json', 'src', 'public']) {
+    cpSync(path.join(root, item), path.join(app, item), { recursive: true, filter: file => path.basename(file) !== 'tsconfig.json' });
+  }
   cpSync(path.join(root, 'LICENSE'), path.join(folder, 'LICENSE'));
 }
 // An empty place for the files of one system, without anything of an earlier build.
 export function fresh(name: string): string {
   const folder = path.join(dist, name);
-  rmSync(folder, { recursive: true, force: true }); mkdirSync(folder, { recursive: true });
+  rmSync(folder, { recursive: true, force: true });
+  mkdirSync(folder, { recursive: true });
   return folder;
 }
 // A person who extracts it owns the files, whoever has built them.
 export async function pack(folder: string, output: string) {
   rmSync(output, { force: true });
-  const owner = process.platform === 'darwin' ? ['--uid', '0', '--gid', '0', '--no-xattrs', '--no-mac-metadata'] : ['--owner=0', '--group=0', '--numeric-owner'];
+  const owner =
+    process.platform === 'darwin'
+      ? ['--uid', '0', '--gid', '0', '--no-xattrs', '--no-mac-metadata']
+      : ['--owner=0', '--group=0', '--numeric-owner'];
   await run(tar, [...owner, '-czf', output, '-C', path.dirname(folder), path.basename(folder)]);
 }

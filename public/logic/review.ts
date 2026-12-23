@@ -9,10 +9,20 @@ type ReviewTarget = { kind: 'changes' } | { kind: 'pr'; number: number; url: str
 // "https://github.com/owner/repo/pull/123/files" -> { kind: 'pr', number: 123, url }. A branch or tag name -> { kind: 'branch', name }.
 // Empty input means the uncommitted changes. Anything else is refused with a message for the user.
 export function parseReviewTarget(input: unknown): ReviewTarget {
-  const text = String(input ?? '').trim();
+  const text = typeof input === 'string' ? input.trim() : '';
   if (!text) return { kind: 'changes' };
   const pull = /^https?:\/\/[^\s/]+\/([^\s/]+)\/([^\s/]+)\/pull\/(\d{1,9})(?:[/?#]\S*)?$/i.exec(text);
-  if (pull) return { kind: 'pr', number: Number(pull[3]), url: `https://${text.replace(/^https?:\/\//i, '').split('/').slice(0, 5).join('/')}` };
+  if (pull) {
+    return {
+      kind: 'pr',
+      number: Number(pull[3]),
+      url: `https://${text
+        .replace(/^https?:\/\//i, '')
+        .split('/')
+        .slice(0, 5)
+        .join('/')}`
+    };
+  }
   if (/^https?:\/\//i.test(text)) throw new Error(t('review.badLink'));
   if (!refPattern.test(text) || text.includes('..')) throw new Error(t('review.badName'));
   return { kind: 'branch', name: text };
@@ -22,7 +32,8 @@ const fallback = 'If git_diff is not available in this conversation, use run_com
 
 export function reviewPrompt(input: unknown): string {
   const target = parseReviewTarget(input);
-  let subject, how;
+  let subject;
+  let how;
   if (target.kind === 'changes') {
     subject = 'my uncommitted changes in this project';
     how = 'Call git_diff with view "stat" to see what changed. (Use staged=true if I only want the staged part.)';

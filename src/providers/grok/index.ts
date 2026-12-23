@@ -10,7 +10,14 @@ import type { Dialect } from '../responses/dialect.ts';
 // PDFs would have to be uploaded first, which this app does not do.
 const accepts = { images: true, imageTypes: ['image/png', 'image/jpeg', 'image/webp'], pdf: false };
 // A request of 200,000 tokens already costs twice as much.
-const model = (version: string, price: Rate, thinking: ThinkingSupport, maxInput: number): CatalogueEntry => ({ name: `Grok ${version}`, price: { ...price, threshold: 199999, high: times(price, 2) }, thinking, maxInput, maxOutput: 128000, ...accepts });
+const model = (version: string, price: Rate, thinking: ThinkingSupport, maxInput: number): CatalogueEntry => ({
+  name: `Grok ${version}`,
+  price: { ...price, threshold: 199999, high: times(price, 2) },
+  thinking,
+  maxInput,
+  maxOutput: 128000,
+  ...accepts
+});
 const catalogue: Catalogue = {
   'grok-4.7': model('4.7', keepsForFree(2, 6, 0.5), thinks('high', [], ['low', 'medium', 'high', 'xhigh']), 500000),
   'grok-4.6': model('4.6', keepsForFree(2, 6, 0.5), thinks('high', [], ['low', 'medium', 'high', 'xhigh']), 500000),
@@ -19,18 +26,32 @@ const catalogue: Catalogue = {
 };
 
 // The list also holds models that make images, which have no price for text.
-const fromList = ({ data }: JsonObject): ModelInfo[] => (Array.isArray(data) ? data : []).filter(isObject).flatMap(({ id, context_length, completion_text_token_price, capabilities }) => {
-  if (!isText(id) || !id.startsWith('grok-') || typeof completion_text_token_price !== 'number') return [];
-  const known = describeFrom(catalogue, id), { reasoning_effort, default_reasoning_effort } = isObject(capabilities) ? capabilities : {};
-  return [{ ...known, ...accepts, thinking: listedThinking(reasoning_effort, default_reasoning_effort) ?? known.thinking, ...(typeof context_length === 'number' ? { maxInput: context_length } : {}) }];
-});
+const fromList = ({ data }: JsonObject): ModelInfo[] =>
+  (Array.isArray(data) ? data : []).filter(isObject).flatMap(({ id, context_length, completion_text_token_price, capabilities }) => {
+    if (!isText(id) || !id.startsWith('grok-') || typeof completion_text_token_price !== 'number') return [];
+    const known = describeFrom(catalogue, id);
+    const { reasoning_effort, default_reasoning_effort } = isObject(capabilities) ? capabilities : {};
+    return [
+      {
+        ...known,
+        ...accepts,
+        thinking: listedThinking(reasoning_effort, default_reasoning_effort) ?? known.thinking,
+        ...(typeof context_length === 'number' ? { maxInput: context_length } : {})
+      }
+    ];
+  });
 
 const ticksPerDollar = 1e10;
 const dialect: Dialect = {
   id: 'grok',
   api: {
-    company: 'xAI', account: 'https://console.x.ai', base: 'https://api.grok.com/v1',
-    endpoints: [{ method: 'GET', path: '/models' }, { method: 'POST', path: '/responses' }],
+    company: 'xAI',
+    account: 'https://console.x.ai',
+    base: 'https://api.grok.com/v1',
+    endpoints: [
+      { method: 'GET', path: '/models' },
+      { method: 'POST', path: '/responses' }
+    ],
     headers: ({ key }) => ({ authorization: `Bearer ${key}` }),
     explain(status, detail) {
       if (/encrypted_content/.test(detail)) return { kind: 'reasoning' };
@@ -38,25 +59,36 @@ const dialect: Dialect = {
       return status === 400 && /api key/i.test(detail) ? { kind: 'key' } : explainStatus(status, detail);
     }
   },
-  systemRole: 'system', mediaInResults: false,
+  systemRole: 'system',
+  mediaInResults: false,
   fields: ({ conversation, web }): JsonObject => ({
     include: ['reasoning.encrypted_content', ...(web ? ['web_search_call.action.sources'] : [])],
-    ...(conversation ? { prompt_cache_key: conversation } : {}), ...(web ? { max_turns: web.searches } : {})
+    ...(conversation ? { prompt_cache_key: conversation } : {}),
+    ...(web ? { max_turns: web.searches } : {})
   }),
   webTools: () => [{ type: 'web_search' }],
   models: fromList,
-  cost: ({ cost_in_usd_ticks: ticks }) => typeof ticks === 'number' && ticks >= 0 ? ticks / ticksPerDollar : undefined
+  cost: ({ cost_in_usd_ticks: ticks }) => (typeof ticks === 'number' && ticks >= 0 ? ticks / ticksPerDollar : undefined)
 };
 
 export const grok: ProviderDefinition = {
-  id: 'grok', assistant: 'Grok', company: 'xAI',
+  id: 'grok',
+  assistant: 'Grok',
+  company: 'xAI',
   // Compared with the Models and Pricing pages.
   checked: '2026-12-22',
   environment: { key: 'XAI_API_KEY' },
-  keyPage: 'https://console.x.ai/team/default/api-keys', pricingPage: 'https://docs.grok.com/developers/pricing',
+  keyPage: 'https://console.x.ai/team/default/api-keys',
+  pricingPage: 'https://docs.grok.com/developers/pricing',
   dataUse: { training: 'never', keptDays: 30, page: 'https://docs.grok.com/developers/faq/security', checked: '2026-12-22' },
-  options: [], reasoningScope: 'model', searchOpensPages: true, reasoningUnlimited: true, webSearchPrice: 0.005,
-  modelIds: Object.keys(catalogue), defaultModel: 'grok-4.7', smallModels: ['grok-4.3'],
+  options: [],
+  reasoningScope: 'model',
+  searchOpensPages: true,
+  reasoningUnlimited: true,
+  webSearchPrice: 0.005,
+  modelIds: Object.keys(catalogue),
+  defaultModel: 'grok-4.7',
+  smallModels: ['grok-4.3'],
   describe: id => describeFrom(catalogue, id),
   price: id => findModel(catalogue, id)?.price ?? null,
   connect: ({ fetchImpl } = {}) => new ResponsesClient(dialect, fetchImpl)

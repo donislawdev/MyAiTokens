@@ -9,21 +9,29 @@ type Topic = 'app' | 'open' | 'run' | 'composer' | 'files' | 'git' | 'layout';
 const views: { topics: Topic[]; draw: () => void }[] = [];
 let waiting = new Set<Topic>();
 
-export function drawOn(topics: Topic[], draw: () => void) { views.push({ topics, draw }); }
+export function drawOn(topics: Topic[], draw: () => void) {
+  views.push({ topics, draw });
+}
 
 export function changed(...topics: Topic[]) {
   if (!waiting.size) {
     // Browsers do not run animation frames for a page in the background, so a hidden page is drawn by a timer instead.
-    if (document.hidden) setTimeout(drawNow, 300); else requestAnimationFrame(drawNow);
+    if (document.hidden) setTimeout(drawNow, 300);
+    else requestAnimationFrame(drawNow);
   }
   for (const topic of topics) waiting.add(topic);
 }
 export function drawNow() {
   if (!waiting.size) return;
-  const topics = waiting; waiting = new Set();
+  const topics = waiting;
+  waiting = new Set();
   for (const view of views) {
     if (!view.topics.some(topic => topics.has(topic))) continue;
     // One part that fails must not keep the others from showing what is true now.
-    try { view.draw(); } catch (error) { reportError(error); }
+    try {
+      view.draw();
+    } catch (error) {
+      reportError(error);
+    }
   }
 }

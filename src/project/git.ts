@@ -12,14 +12,16 @@ const maxChanged = 2000;
 // Milliseconds. The first look at a repository with tens of thousands of files can take most of a minute on a slow disk.
 const gitPatience = 60000;
 
-// Parses `git status --porcelain=v1 -z --branch`. Entries are "XY path"; a rename or copy is followed by its original path.
+// Parses `git status --porcelain=v1 -z --branch`. Entries are "XY path". A rename or copy is followed by its original path.
 export function parseStatus(output: string, cut = false) {
   const tokens = output.split('\0');
   // Every entry ends with a zero byte. What follows the last one is nothing, or half a path when the output was cut.
   tokens.pop();
-  let branch = '', tracking = '';
+  let branch = '';
+  let tracking = '';
   if (tokens[0]?.startsWith('## ')) {
-    const head = tokens[0].slice(3); tokens.shift();
+    const head = tokens[0].slice(3);
+    tokens.shift();
     const split = head.indexOf('...');
     branch = split >= 0 ? head.slice(0, split) : head;
     tracking = split >= 0 ? head.slice(split + 3) : '';
@@ -30,7 +32,9 @@ export function parseStatus(output: string, cut = false) {
     if (token.length < 4 || token[2] !== ' ') continue;
     const code = token.slice(0, 2);
     const entry: ChangedFile = { status: code, path: token.slice(3), sensitive: isPrivateFile(token.slice(3)) };
-    if (/[RC]/.test(code)) { entry.original = tokens[++index] || ''; }
+    if (/[RC]/.test(code)) {
+      entry.original = tokens[++index] || '';
+    }
     files.push(entry);
   }
   return { branch, tracking, files: files.slice(0, maxChanged), truncated: cut || files.length > maxChanged };
@@ -39,17 +43,31 @@ export function parseStatus(output: string, cut = false) {
 // Everything Git said, for a message about something that did not work.
 const answer = ({ output, errors }: { output: string; errors: string }) => `${errors.trim()}\n${output.trim()}`.trim();
 
-const gitProblem = (error: unknown) => errorCode(error) === 'ENOENT' ? 'Git is not available on this computer.' : errorMessage(error);
+const gitProblem = (error: unknown) => (errorCode(error) === 'ENOENT' ? 'Git is not available on this computer.' : errorMessage(error));
 // The settings of a submodule are not those of this repository, so Git only looks at which commit it is on.
 const noSubmodules = '--ignore-submodules=dirty';
 async function statusWith({ git, skipped }: Comparing): Promise<GitStatus> {
-  const result = await git(['status', '--porcelain=v1', '-z', '--branch', '--untracked-files=all', noSubmodules], { timeout: gitPatience, maxBytes: 4e6 });
-  if (result.code !== 0) return { available: false, message: /not a git repository/i.test(result.errors) ? 'This project is not a Git repository.' : answer(result).slice(0, 300) || 'Git could not read this project.' };
+  const result = await git(['status', '--porcelain=v1', '-z', '--branch', '--untracked-files=all', noSubmodules], {
+    timeout: gitPatience,
+    maxBytes: 4e6
+  });
+  if (result.code !== 0) {
+    return {
+      available: false,
+      message: /not a git repository/i.test(result.errors)
+        ? 'This project is not a Git repository.'
+        : answer(result).slice(0, 300) || 'Git could not read this project.'
+    };
+  }
   return { available: true, ...parseStatus(result.output, result.cut), ...(skipped.length ? { skippedFilters: skipped } : {}) };
 }
 export async function gitStatus(root: string): Promise<GitStatus> {
   await verifyRoot(root);
-  try { return await statusWith(await comparingGit(root)); } catch (error) { return { available: false, message: gitProblem(error) }; }
+  try {
+    return await statusWith(await comparingGit(root));
+  } catch (error) {
+    return { available: false, message: gitProblem(error) };
+  }
 }
 
 // A comparison made by Git itself. A repository can name other programs for it, also ones of its submodules.
@@ -57,13 +75,17 @@ const diffOnly = ['diff', '--no-color', '--no-ext-diff', '--no-textconv', '--sub
 
 // The diff against the last commit, for one changed file or for everything. Only the user sees it.
 export async function gitDiff(root: string, file?: string): Promise<string> {
-  const { files, diffOf } = await gitChanges(root), entry = file === undefined ? null : files.find(item => item.path === file);
+  const { files, diffOf } = await gitChanges(root);
+  const entry = file === undefined ? null : files.find(item => item.path === file);
   if (entry === undefined) throw new Error('That file has no changes.');
   return diffOf(entry);
 }
 // All changed files, and a way to compare any of them (null: everything at once) without asking Git about the whole project every time.
 export async function gitChanges(root: string): Promise<{ files: ChangedFile[]; diffOf: (entry: ChangedFile | null) => Promise<string> }> {
-  const comparing = await comparingGit(root).catch((error: unknown) => { throw new Error(gitProblem(error)); }), status = await statusWith(comparing);
+  const comparing = await comparingGit(root).catch((error: unknown) => {
+    throw new Error(gitProblem(error));
+  });
+  const status = await statusWith(comparing);
   if (!status.available) throw new Error(status.message);
   return { files: status.files, diffOf: entry => diffWith(comparing, entry) };
 }
@@ -81,62 +103,94 @@ async function diffWith({ git }: Comparing, entry: ChangedFile | null): Promise<
 // This is how a branch or a fetched pull request is reviewed without reading every file. Files that look like secrets are left out of the diff.
 const refPattern = /^\w[\w./@~^{}-]{0,199}$/;
 const reviewPageSize = 60000;
-interface GitReviewInput { view?: unknown; base?: unknown; head?: unknown; path?: unknown; offset?: unknown; staged?: unknown }
+interface GitReviewInput {
+  view?: unknown;
+  base?: unknown;
+  head?: unknown;
+  path?: unknown;
+  offset?: unknown;
+  staged?: unknown;
+}
 function refOf(value: unknown, name: string): string {
   if (value === undefined || value === null || value === '') return '';
-  if (typeof value !== 'string' || !refPattern.test(value) || value.includes('..')) throw new Error(`Invalid ${name}. Use a branch, tag, or commit name such as origin/main, pr-123, or a commit hash.`);
+  if (typeof value !== 'string' || !refPattern.test(value) || value.includes('..')) {
+    throw new Error(`Invalid ${name}. Use a branch, tag, or commit name such as origin/main, pr-123, or a commit hash.`);
+  }
   return value;
 }
 // What a review compares: the arguments for Git, and the words that say it.
 function reviewRange(input: GitReviewInput): { log: string[]; diff: string[]; title: string } {
-  const base = refOf(input.base, 'base'), given = refOf(input.head, 'head'), head = given || 'HEAD';
+  const base = refOf(input.base, 'base');
+  const given = refOf(input.head, 'head');
+  const head = given || 'HEAD';
   if (given && !base) throw new Error('head needs a base to compare with, for example base "origin/main" and head "pr-123".');
   if (base) return { log: [`${base}..${head}`], diff: [`${base}...${head}`], title: `${base}...${head}` };
-  return input.staged === true ? { log: [], diff: ['--cached'], title: 'staged changes' } : { log: [], diff: ['HEAD'], title: 'uncommitted changes (against HEAD)' };
+  return input.staged === true
+    ? { log: [], diff: ['--cached'], title: 'staged changes' }
+    : { log: [], diff: ['HEAD'], title: 'uncommitted changes (against HEAD)' };
 }
 async function reviewOutput(run: () => ReturnType<typeof readGit>): Promise<string> {
-  const result = await run().catch((error: unknown) => { throw new Error(gitProblem(error)); });
+  const result = await run().catch((error: unknown) => {
+    throw new Error(gitProblem(error));
+  });
   if (result.code !== 0) throw new Error(answer(result).slice(0, 500) || 'git failed.');
   return result.cut ? `${result.output}${cutNote}` : result.output;
 }
 export async function gitReview(root: string, input: GitReviewInput = {}): Promise<string> {
   await verifyRoot(root);
   const { log, diff, title } = reviewRange(input);
-  if (input.path !== undefined && (typeof input.path !== 'string' || !allowedPath(input.path))) throw new Error('This path is outside the workspace or is excluded from model access.');
+  if (input.path !== undefined && (typeof input.path !== 'string' || !allowedPath(input.path))) {
+    throw new Error('This path is outside the workspace or is excluded from model access.');
+  }
   if (input.view === 'log') {
     const label = `git log · ${log.length ? 'commits in ' + log[0] : 'recent commits'}`;
     const text = await reviewOutput(() => readGit(['log', '--no-color', '--no-decorate', '--oneline', '-n', '100', ...log], root));
     return text.trim() ? `[${label}]\n${text.slice(0, reviewPageSize)}` : `[${label}] No differences.`;
   }
-  const stat = input.view === 'stat', label = `git ${stat ? 'stat' : 'diff'} · ${title}`;
+  const stat = input.view === 'stat';
+  const label = `git ${stat ? 'stat' : 'diff'} · ${title}`;
   const spec = ['--', input.path ? `:(literal)${input.path}` : '.', ...privateGlobs.map(glob => `:(exclude,glob,icase)${glob}`)];
-  const text = await reviewOutput(async () => (await comparingGit(root)).git([...diffOnly, ...(stat ? ['--stat=160'] : []), ...diff, ...spec]));
+  const text = await reviewOutput(async () =>
+    (await comparingGit(root)).git([...diffOnly, ...(stat ? ['--stat=160'] : []), ...diff, ...spec])
+  );
   return text.trim() ? reviewPage(label, text, input.offset) : `[${label}] No differences.`;
 }
 function reviewPage(label: string, text: string, from: unknown): string {
-  const offset = isInteger(from) && from > 0 ? from : 0, end = Math.min(text.length, offset + reviewPageSize);
+  const offset = isInteger(from) && from > 0 ? from : 0;
+  const end = Math.min(text.length, offset + reviewPageSize);
   if (offset >= text.length) throw new Error(`offset ${offset} is beyond the end of the output (${text.length} characters).`);
-  const more = end < text.length ? `\n[Showing characters ${offset}-${end} of ${text.length}. Call git_diff again with offset=${end} to continue, or use path to look at one file.]` : '';
+  const more =
+    end < text.length
+      ? `\n[Showing characters ${offset}-${end} of ${text.length}. Call git_diff again with offset=${end} to continue, or use path to look at one file.]`
+      : '';
   return `[${label} · characters ${offset}-${end} of ${text.length}]\n${text.slice(offset, end)}${more}`;
 }
 
 // Commits exactly the chosen files. Secret-looking files are refused, and anything not in the current status list is ignored.
 export async function gitCommit(root: string, message: unknown, paths: unknown): Promise<string> {
-  if (typeof message !== 'string' || !message.trim() || message.length > 4000) throw new Error('Write a commit message of 1–4,000 characters.');
-  if (!Array.isArray(paths) || !paths.length || paths.length > maxChanged || !isTextList(paths)) throw new Error('Choose at least one file to commit.');
+  if (typeof message !== 'string' || !message.trim() || message.length > 4000) {
+    throw new Error('Write a commit message of 1 to 4,000 characters.');
+  }
+  if (!Array.isArray(paths) || !paths.length || paths.length > maxChanged || !isTextList(paths)) {
+    throw new Error('Choose at least one file to commit.');
+  }
   const status = await gitStatus(root);
   if (!status.available) throw new Error(status.message);
   const known = new Map(status.files.map(file => [file.path, file]));
-  const add = new Set<string>(), commit = new Set<string>();
-  for (const file of paths) {
+  const chosen = paths.map(file => {
     const entry = known.get(file);
     if (!entry) throw new Error(`${file} has no changes to commit.`);
-    if (entry.sensitive || (entry.original && isPrivateFile(entry.original))) throw new Error(`${file} looks like a secret or credential file, so it is not committed from here.`);
-    add.add(entry.path); commit.add(entry.path);
-    if (entry.original) commit.add(entry.original);
-  }
+    if (entry.sensitive || (entry.original && isPrivateFile(entry.original))) {
+      throw new Error(`${file} looks like a secret or credential file, so it is not committed from here.`);
+    }
+    return entry;
+  });
+  // A renamed file is added under its new name. The commit names the old one as well, or it would stay.
+  const add = new Set(chosen.map(entry => entry.path));
+  const commit = new Set(chosen.flatMap(entry => (entry.original ? [entry.path, entry.original] : [entry.path])));
   // Git reads the names from its input, because Windows allows only 32,767 characters in a command.
-  const names = ['--pathspec-from-file=-', '--pathspec-file-nul'], spec = (list: Set<string>) => [...list].map(item => `:(literal)${item}`).join('\0');
+  const names = ['--pathspec-from-file=-', '--pathspec-file-nul'];
+  const spec = (list: Set<string>) => [...list].map(item => `:(literal)${item}`).join('\0');
   const staged = await commitGit(['add', '-A', ...names], root, { timeout: gitPatience, maxBytes: 20000, input: spec(add) });
   if (staged.code !== 0) throw new Error(answer(staged) || 'git add failed.');
   // The project's own hooks run here, and they may test everything first.

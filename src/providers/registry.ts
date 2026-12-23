@@ -13,9 +13,10 @@ export const providers: readonly ProviderDefinition[] = [anthropic, openai, gemi
 // A saved model name says whose model it is: "openai:gpt-6-luna". Names without a prefix belong to the first provider, because
 // that is how conversations were saved before there was a second one.
 const [unprefixed] = providers;
-export const modelName = (provider: ProviderDefinition, id: string) => provider === unprefixed ? id : `${provider.id}:${id}`;
+export const modelName = (provider: ProviderDefinition, id: string) => (provider === unprefixed ? id : `${provider.id}:${id}`);
 export function findProvider(model: string): { provider: ProviderDefinition; id: string } | null {
-  const at = model.indexOf(':'), provider = at < 0 ? unprefixed : providers.find(item => item.id === model.slice(0, at));
+  const at = model.indexOf(':');
+  const provider = at < 0 ? unprefixed : providers.find(item => item.id === model.slice(0, at));
   return provider ? { provider, id: model.slice(at + 1) } : null;
 }
 export function providerOf(model: string): { provider: ProviderDefinition; id: string } {
@@ -33,4 +34,5 @@ export function smallModel(provider: ProviderDefinition, offered: ModelInfo[]): 
   return names.map(name => offered.find(model => isNamed(model.id, name))?.id).find(Boolean) ?? names[0];
 }
 // What a model name may look like. It comes from the page, from an imported file, and from settings, and ends up in requests and exports.
-export const isModelName = (value: unknown): value is string => typeof value === 'string' && /^([a-z]{1,30}:)?[a-zA-Z0-9._-]{1,150}$/.test(value) && findProvider(value) !== null;
+export const isModelName = (value: unknown): value is string =>
+  typeof value === 'string' && /^([a-z]{1,30}:)?[a-zA-Z0-9._-]{1,150}$/.test(value) && findProvider(value) !== null;

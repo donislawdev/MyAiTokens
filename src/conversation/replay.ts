@@ -34,21 +34,40 @@ function leaveOutMedia(history: HistoryMessage[], model: ModelInfo): number {
   const readable = <T extends ContentBlock>(block: T) => {
     if ((block.type !== 'image' && block.type !== 'document') || !mediaProblem(model, block.source.media_type)) return block;
     count++;
-    return { type: 'text' as const, text: `[${block.type === 'document' ? 'A PDF file' : 'An image'} was here. The current model cannot read it, so it was left out.]` };
+    return {
+      type: 'text' as const,
+      text: `[${block.type === 'document' ? 'A PDF file' : 'An image'} was here. The current model cannot read it, so it was left out.]`
+    };
   };
   history.forEach((message, index) => {
     if (message.role !== 'user') return;
-    const before = count, content = message.content.map((block): ContentBlock => block.type === 'tool_result' && Array.isArray(block.content) ? { ...block, content: block.content.map(readable) } : readable(block));
+    const before = count;
+    const content = message.content.map((block): ContentBlock =>
+      block.type === 'tool_result' && Array.isArray(block.content) ? { ...block, content: block.content.map(readable) } : readable(block)
+    );
     if (count > before) history[index] = { ...message, content };
   });
   return count;
 }
 
-interface StartOptions { provider: Provider; model: ModelInfo; shorten: boolean }
+interface StartOptions {
+  provider: Provider;
+  model: ModelInfo;
+  shorten: boolean;
+}
 // `next` is a message that is not saved yet. `leftOut` counts the images and PDFs that the model cannot read.
-export function startingHistory(store: Pick<Store, 'messages' | 'compaction' | 'blob'>, sessionId: string, { provider, model, shorten }: StartOptions, next?: ContentBlock[]): { history: HistoryMessage[]; leftOut: number } {
+export function startingHistory(
+  store: Pick<Store, 'messages' | 'compaction' | 'blob'>,
+  sessionId: string,
+  { provider, model, shorten }: StartOptions,
+  next?: ContentBlock[]
+): { history: HistoryMessage[]; leftOut: number } {
   const bound = provider.reasoningScope === 'conversation';
-  const history = replayMessages(buildHistory(store, sessionId, bound).map(message => translate({ role: message.role, content: message.content, id: message.id, ctx: message.ctx }, provider)));
+  const history = replayMessages(
+    buildHistory(store, sessionId, bound).map(message =>
+      translate({ role: message.role, content: message.content, id: message.id, ctx: message.ctx }, provider)
+    )
+  );
   if (next) history.push({ role: 'user', content: next });
   // Reasoning that is signed together with the results in front of it does not survive when they are shortened.
   if (shorten && pruneOldResults(history) && bound) dropEarlierThinking(history);

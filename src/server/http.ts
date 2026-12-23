@@ -7,15 +7,26 @@ export const fail = (message: string, status = 400) => Object.assign(new Error(m
 
 // What a route gets. A route returns the data to answer with, or answers by itself (`send` with a status, or a stream).
 export interface Call {
-  request: IncomingMessage; response: ServerResponse; url: URL; params: string[];
+  request: IncomingMessage;
+  response: ServerResponse;
+  url: URL;
+  params: string[];
   body(limit?: number): Promise<JsonObject>;
   send(data: unknown, status?: number): void;
 }
-export interface Route { method: string; path: RegExp; handle: (call: Call) => unknown }
+export interface Route {
+  method: string;
+  path: RegExp;
+  handle: (call: Call) => unknown;
+}
 
 // `:id` in a pattern stands for an id made by this app (letters a-f, digits, and dashes) and becomes the next entry of `params`.
-export const route = (method: string, pattern: string, handle: Route['handle']): Route =>
-  ({ method, path: new RegExp(`^${pattern.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&').replace(/:id/g, '([a-f0-9-]+)')}$`), handle });
+const idPart = RegExp.escape(':id');
+export const route = (method: string, pattern: string, handle: Route['handle']): Route => ({
+  method,
+  path: new RegExp(`^${RegExp.escape(pattern).replaceAll(idPart, '([a-f0-9-]+)')}$`),
+  handle
+});
 
 async function jsonBody(request: IncomingMessage, limit: number): Promise<JsonObject> {
   if (!request.headers['content-type']?.startsWith('application/json')) throw fail('Use application/json.', 415);
@@ -27,7 +38,11 @@ async function jsonBody(request: IncomingMessage, limit: number): Promise<JsonOb
     chunks.push(chunk);
   }
   let value: unknown;
-  try { value = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw fail('Invalid JSON.'); }
+  try {
+    value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw fail('Invalid JSON.');
+  }
   if (!isObject(value)) throw fail('The JSON body must be an object.');
   return value;
 }
@@ -59,8 +74,16 @@ export async function dispatch(routes: Route[], request: IncomingMessage, respon
 export function openStream(response: ServerResponse, onClose: () => void) {
   response.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', connection: 'keep-alive', 'x-accel-buffering': 'no' });
   response.flushHeaders();
-  const raw = (text: string) => { if (!response.destroyed) response.write(text); };
+  const raw = (text: string) => {
+    if (!response.destroyed) response.write(text);
+  };
   const heartbeat = setInterval(() => raw(': heartbeat\n\n'), 15000);
-  response.on('close', () => { clearInterval(heartbeat); onClose(); });
-  return { raw, event: (name: string, data: unknown, id?: number) => raw(`${id ? `id: ${id}\n` : ''}event: ${name}\ndata: ${JSON.stringify(data)}\n\n`) };
+  response.on('close', () => {
+    clearInterval(heartbeat);
+    onClose();
+  });
+  return {
+    raw,
+    event: (name: string, data: unknown, id?: number) => raw(`${id ? `id: ${id}\n` : ''}event: ${name}\ndata: ${JSON.stringify(data)}\n\n`)
+  };
 }
