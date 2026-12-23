@@ -32,16 +32,15 @@ export const run = (program: string, args: string[], env = process.env) =>
 async function downloadNode(build: Build): Promise<string> {
   const address = nodeAddress(build);
   const archive = path.join(dist, 'downloads', path.basename(address));
-  const isRight = () => existsSync(archive) && createHash('sha256').update(readFileSync(archive)).digest('hex') === runtime.sha256[build];
-  if (!isRight()) {
+  const isRight = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex') === runtime.sha256[build];
+  if (!existsSync(archive) || !isRight(readFileSync(archive))) {
     const answer = await fetch(address);
     if (!answer.ok) throw new Error(`nodejs.org answered ${answer.status} for ${address}`);
+    const bytes = new Uint8Array(await answer.arrayBuffer());
+    if (!isRight(bytes))
+      throw new Error(`${path.basename(archive)} does not have the checksum in packaging/runtime.json, so it was not saved.`);
     mkdirSync(path.dirname(archive), { recursive: true });
-    writeFileSync(archive, new Uint8Array(await answer.arrayBuffer()));
-    if (!isRight()) {
-      rmSync(archive);
-      throw new Error(`${path.basename(archive)} does not have the checksum in packaging/runtime.json, so it was deleted.`);
-    }
+    writeFileSync(archive, bytes);
   }
   return archive;
 }

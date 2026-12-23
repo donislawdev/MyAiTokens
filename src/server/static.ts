@@ -1,6 +1,6 @@
 // The files of the page. They are written in TypeScript and there is no build step, so the types are removed when a file is asked for.
 import { readdirSync } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
+import { open } from 'node:fs/promises';
 import { stripTypeScriptTypes } from 'node:module';
 import path from 'node:path';
 import { appFolder, packaged } from '../project/runtime.ts';
@@ -36,15 +36,20 @@ export function staticFiles(extra: Record<string, string> = {}): (route: string)
   };
 }
 async function read(filename: string): Promise<StaticFile> {
-  const { mtimeMs: changed } = await stat(filename);
-  const cached = cache.get(filename);
-  if (cached?.changed === changed) return cached.file;
-  const data = await readFile(filename);
-  const extension = path.extname(filename);
-  const file = {
-    type: `${contentTypes[extension]}; charset=utf-8`,
-    data: extension === '.ts' ? Buffer.from(stripTypeScriptTypes(data.toString('utf8'))) : data
-  };
-  cache.set(filename, { changed, file });
-  return file;
+  const handle = await open(filename);
+  try {
+    const { mtimeMs: changed } = await handle.stat();
+    const cached = cache.get(filename);
+    if (cached?.changed === changed) return cached.file;
+    const data = await handle.readFile();
+    const extension = path.extname(filename);
+    const file = {
+      type: `${contentTypes[extension]}; charset=utf-8`,
+      data: extension === '.ts' ? Buffer.from(stripTypeScriptTypes(data.toString('utf8'))) : data
+    };
+    cache.set(filename, { changed, file });
+    return file;
+  } finally {
+    await handle.close();
+  }
 }
