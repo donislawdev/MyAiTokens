@@ -40,6 +40,7 @@ These are known limits, written down so that you do not spend time on them:
   permissions. The settings that keep the internet away from it can be bypassed by a program that wants to.
 - **A model can still be fooled** by text it reads. The app limits what can happen afterwards. A way around
   those limits is in scope, a wrong answer is not.
-- **Programs with access to your account on the computer** can read `.env` and the database. Neither is
-  encrypted.
+- **Programs with access to your account on the computer** can read `.env` and the database, which are not
+  encrypted. They can also ask the system for the keys that the app saved there. Saved keys are safe from
+  other accounts and from somebody who only has a copy of the files.
 - **What a provider does** with messages it receives. Its own terms apply.

@@ -61,6 +61,8 @@ export interface ThinkingSupport { known: boolean; levels: ThinkingLevel[]; defa
 // `imageTypes`: the only kinds of images the model accepts, when it does not take all that this app can attach.
 export interface ModelInfo { id: string; name: string; maxInput?: number; maxOutput?: number; images?: boolean; imageTypes?: readonly string[]; pdf?: boolean; thinking: ThinkingSupport }
 export interface Auth { key: string; workspace: string }
+// The place of the system where saved keys are: the account protection of Windows, the Keychain, or the keyring of a Linux desktop.
+export type SafeKind = 'windows' | 'macos' | 'linux';
 // What a provider does with what the app sends, by its own published terms. The page shows it next to the key.
 // `training`: whether it may use the content to train or improve its models. 'free-tier': only without a paid plan.
 // `keptDays`: how long it keeps requests and answers to look into abuse. `keptModels`: when that goes for these models only.

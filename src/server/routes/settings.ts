@@ -29,7 +29,19 @@ async function connect(state: AppState, { body }: Call) {
   // Whoever never chose a model gets one that works with the key. A choice stays, also while its provider has no key.
   const usable = model !== defaults.model || connections.connected(model) ? model : connections.startingModel(input.provider);
   store.saveSettings(validateSettings({ model: usable }, store.settings(), model => connections.describe(model)));
-  return { models };
+  // The key works either way, so a computer that could not save it is a part of the answer and not an error.
+  return { models, saved: typeof input.remember === 'boolean' ? await connections.remember(input.provider, input.remember) : null };
+}
+async function remember({ connections }: AppState, { body }: Call) {
+  const { provider, remember: wanted } = await body();
+  if (typeof wanted !== 'boolean') throw fail('Choose whether to remember the key.');
+  return { saved: await connections.remember(provider, wanted) };
+}
+async function disconnect(state: AppState, { body }: Call) {
+  const { provider } = await body();
+  state.requireNoRuns();
+  state.connections.disconnect(provider);
+  return { saved: await state.connections.remember(provider, false) };
 }
 
 // The project check: a command that ran in a project becomes the check run after the model's changes there.
@@ -69,7 +81,8 @@ export const settingsRoutes = (state: AppState): Route[] => [
   route('GET', '/api/state', () => state.summary()),
   route('POST', '/api/settings', call => saveSettings(state, call)),
   route('POST', '/api/connection', call => connect(state, call)),
-  route('POST', '/api/disconnect', async ({ body }) => { state.requireNoRuns(); state.connections.disconnect((await body()).provider); return { ok: true }; }),
+  route('POST', '/api/connection/remember', call => remember(state, call)),
+  route('POST', '/api/disconnect', call => disconnect(state, call)),
   route('POST', '/api/checks', call => setCheck(state, call)),
   route('POST', '/api/rules/remove', call => forgetCommand(state, call)),
   route('GET', '/api/usage', () => state.store.ledger()),

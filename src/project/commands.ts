@@ -16,6 +16,12 @@ export function safeEnvironment(from: Record<string, string | undefined> = proce
   }
   return environment;
 }
+// What a program of the desktop, such as the browser or the keyring, needs to find the screen and the user's own settings. Never everything:
+// the keys from .env are in the environment of this program.
+export function desktopEnvironment(from: Record<string, string | undefined> = process.env): Record<string, string | undefined> {
+  const desktop = Object.entries(from).filter(([name]) => /^(display|wayland_display|xauthority|dbus_session_bus_address|desktop_session|browser|user|logname|shell|xdg_\w+)$/i.test(name));
+  return { ...safeEnvironment(from), ...Object.fromEntries(desktop) };
+}
 // Stops a command together with everything it started (on Windows, a dev server's child processes too).
 export function killTree(child: ChildProcess) {
   if (child.pid && process.platform === 'win32') spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => child.kill());
@@ -33,7 +39,7 @@ export const cutNote = '\n[Output truncated]';
 // options.tail also keeps the last that many characters once maxBytes is reached (the end of a long test run is where the
 // failures are); the result then has `rest` and `total`. options.live limits how much is streamed to onOutput. options.errorsApart puts what the
 // program writes to its error stream into `errors` instead of `output`. options.input is what the program can read; without it there is nothing.
-export interface CaptureOptions { tail?: number; live?: number; env?: Record<string, string>; errorsApart?: boolean; input?: string }
+export interface CaptureOptions { tail?: number; live?: number; env?: Record<string, string | undefined>; errorsApart?: boolean; input?: string }
 export interface CaptureResult { code: number | null; output: string; errors: string; cut: boolean; timedOut: boolean; cancelled: boolean; rest: string; total: number }
 export function capture(executable: string, args: string[], cwd: string, timeout = 60000, maxBytes = 64000, signal?: AbortSignal, onOutput?: (text: string) => void, options: CaptureOptions = {}): Promise<CaptureResult> {
   return new Promise((resolve, reject) => {

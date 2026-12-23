@@ -75,8 +75,14 @@ are made up on your computer, so it needs no key, costs nothing and sends nothin
 4. Open **Spending limits** and set a total budget you are comfortable with. A new installation starts
    with 20 USD, and 8 USD for a single message.
 
-A key you paste is kept only until the app is closed. To keep it, copy `.env.example` to `.env`, write
-the key there and start the app again. `.env` is an ordinary text file, so protect it like a password.
+With **Remember this key on this computer** switched on, the key is still there after the next start. The
+app gives it to the part of your system that keeps passwords: on Windows it is encrypted for your account,
+on macOS it goes into the Keychain, and on Linux into the keyring of your desktop. With the switch off, or
+on a computer without a keyring, the key lasts until you close the app.
+
+On Linux this needs the program `secret-tool`, which is in the package `libsecret-tools` (Debian and Ubuntu)
+or `libsecret` (Fedora and Arch). You can also copy `.env.example` to `.env` and write the key there. `.env`
+is an ordinary text file, so protect it like a password. A key in `.env` is used before a remembered one.
 
 To stop the app, press Ctrl+C in its window. Closing the page does not stop it. If something else already
 uses the port, write another number after `PORT=` in `.env`. **Settings - Look and data** turns off the
@@ -188,8 +194,9 @@ compare.
 **Can I use a model that is not on the list?** Yes. Enter its ID and its price in **Settings - Models**.
 It has to come from one of the five providers.
 
-**Where did my key go after a restart?** A key entered in the app lasts until you close it. Write it to
-`.env` to keep it.
+**Where did my key go after a restart?** It was entered with **Remember this key on this computer** switched off, or
+the computer has no keyring to save it in. **Settings - Providers** says which. Enter the key again and
+switch it on, or write the key to `.env`.
 
 **Can I move my conversations to another computer?** Copy the whole folder from the table above, or export
 single conversations as JSON and import them there. Images and PDFs are not part of an export.

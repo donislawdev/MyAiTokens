@@ -16,6 +16,7 @@ import { promises as fs, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
+import type { KeySafe } from '../src/data/key-safe.ts';
 import { createApp } from '../src/server/app.ts';
 import { listenAnywhere, readPort } from '../src/server/port.ts';
 import { AnthropicClient } from '../src/providers/anthropic/client.ts';
@@ -127,10 +128,14 @@ const simulated = (provider: ProviderDefinition): ProviderClient => ({
 const clients = Object.fromEntries(providers.map(provider => [provider.id, provider === anthropic ? new AnthropicClient(fetchImpl) : simulated(provider)]));
 const withKey = providers.filter(({ id }) => ['anthropic', 'openai', 'gemini'].includes(id));
 const catalogue = '/scripts/catalogue';
-const app = createApp({ dataDir: path.join(root, 'data'), environment: Object.fromEntries(withKey.map(({ environment }) => [environment.key, 'demo-key-never-sent'])), clients,
+// Keys are saved in the memory of the demo only, so it never touches the ones that this computer keeps for the real app.
+let savedKeys: string | null = null;
+const safe = (): KeySafe => ({ kind: 'windows', read: async () => savedKeys, write: async text => { await pause(200); savedKeys = text || null; } });
+const app = createApp({ dataDir: path.join(root, 'data'), safe, environment: Object.fromEntries(withKey.map(({ environment }) => [environment.key, 'demo-key-never-sent'])), clients,
   // Both keep their place in the repository, so the catalogue finds the components of the app where the type check finds them.
   extraPages: { '/public': path.join(import.meta.dirname, '..', 'public'), [catalogue]: path.join(import.meta.dirname, 'catalogue') } });
 const { store } = app;
+await app.openSavedKeys();
 const text = (value: string): ContentBlock[] => [{ type: 'text', text: value }];
 const daysAgo = (days, minutes = 0) => new Date(Date.now() - days * 86400000 - minutes * 60000).toISOString();
 function spend(session, model, days, tokens, estimated = false) {

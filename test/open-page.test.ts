@@ -5,7 +5,8 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import test, { type TestContext } from 'node:test';
 import { providers } from '../src/providers/registry.ts';
-import { browserEnvironment, isThisApp, openerOf } from '../src/server/open-page.ts';
+import { desktopEnvironment } from '../src/project/commands.ts';
+import { isThisApp, openerOf } from '../src/server/open-page.ts';
 import { appFixture } from './support/app.ts';
 import { fuzz } from './support/random.ts';
 
@@ -17,7 +18,7 @@ test('each system opens the page with its own program, and only where somebody c
   assert.deepEqual(opener('win32')?.[0], 'C:\\Windows\\System32\\rundll32.exe');
   assert.deepEqual(opener('darwin'), ['/usr/bin/open', address]);
   assert.deepEqual([opener('linux'), opener('linux', { DISPLAY: ':0' }), opener('linux', { WAYLAND_DISPLAY: 'wayland-0' })?.[0]], [null, ['xdg-open', address], 'xdg-open']);
-  for (const platform of ['win32', 'darwin', 'linux']) assert.equal(opener(platform, { DISPLAY: ':0', SSH_CONNECTION: '10.0.0.1 1 10.0.0.2 22' }), null, platform);
+  for (const platform of ['win32', 'darwin', 'linux']) assert.equal(opener(platform, { DISPLAY: ':0', SSH_CONNECTION: '192.0.2.1 1 192.0.2.2 22' }), null, platform);
 });
 
 // The names under which the app looks for a key.
@@ -26,7 +27,7 @@ test('the browser never gets a key', () => fuzz(random => {
   const secret = `secret-${random.next()}`, others = ['PATH', 'DISPLAY', 'XDG_RUNTIME_DIR', 'NODE_OPTIONS', 'PORT', 'GITHUB_TOKEN', 'XAUTHORITY', 'MY_XDG_KEY'];
   const environment = Object.fromEntries([...keyNames, 'GITHUB_TOKEN', 'MY_XDG_KEY'].map(name => [random.pick([name, name.toLowerCase()]), secret]));
   for (const name of others) environment[name] ??= random.pick(['', '/somewhere', ':0']);
-  const given = browserEnvironment(environment);
+  const given = desktopEnvironment(environment);
   assert.ok(!Object.values(given).includes(secret), Object.keys(given).join());
   assert.deepEqual([given.PATH, given.DISPLAY, given.NODE_OPTIONS], [environment.PATH, environment.DISPLAY, undefined]);
 }));

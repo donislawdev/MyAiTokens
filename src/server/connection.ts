@@ -1,20 +1,24 @@
-// The connections to the providers: their keys and the models they offer. A key typed into Settings lives only here, in memory.
+// The connections to the providers: their keys and the models they offer. A key typed into Settings lives here,
+// in memory, and in the safe of the system if the user wants to have it again after the next start.
 import type { BatchClient, BatchRequest, ModelAccess, ModelRequest, ProviderClient, ProviderDefinition, StreamHandlers, TokenCount } from '../providers/contract.ts';
 import { describeModel, findProvider, modelName, providerOf, providers, smallModel } from '../providers/registry.ts';
 import type { ProviderSummary } from '../page-data.ts';
 import type { Auth, ModelInfo } from '../types.ts';
 import { isText, type JsonObject } from '../values.ts';
 import { fail } from './http.ts';
+import { SavedKeys } from './saved-keys.ts';
 
-interface Link { provider: ProviderDefinition; client: ProviderClient; auth: Auth; source: 'environment' | 'memory' | null; models: ModelInfo[] }
+interface Link { provider: ProviderDefinition; client: ProviderClient; auth: Auth; source: ProviderSummary['keySource']; inEnvironment: boolean; models: ModelInfo[] }
 
 export class Connections implements ModelAccess {
   private links: Link[];
+  readonly saved: SavedKeys;
   // `clients` replaces the part that talks to an API; the tests and the demo use it.
-  constructor(environment: Record<string, string | undefined>, clients: Record<string, ProviderClient> = {}) {
+  constructor(environment: Record<string, string | undefined>, clients: Record<string, ProviderClient> = {}, saved = new SavedKeys(null)) {
+    this.saved = saved;
     this.links = providers.map(provider => {
       const { key, workspace } = provider.environment, auth = { key: environment[key] ?? '', workspace: workspace && environment[workspace] || '' };
-      return { provider, client: clients[provider.id] ?? provider.connect(), auth, source: auth.key ? 'environment' : null, models: [] };
+      return { provider, client: clients[provider.id] ?? provider.connect(), auth, source: auth.key ? 'environment' : null, inEnvironment: !!auth.key, models: [] };
     });
   }
 
@@ -23,14 +27,31 @@ export class Connections implements ModelAccess {
   // All models that can be used with the keys entered so far.
   get models(): ModelInfo[] { return this.links.flatMap(link => link.models); }
   summary(): ProviderSummary[] {
-    return this.links.map(({ provider: { id, assistant, company, keyPage, pricingPage, checked, environment, batchRate, dataUse, searchNotice }, auth, source }) =>
-      ({ id, assistant, company, keyPage, pricingPage, checked, batchRate, dataUse, searchNotice: !!searchNotice, configured: !!auth.key, keySource: source, hasWorkspace: !!environment.workspace, workspaceId: auth.workspace }));
+    return this.links.map(({ provider: { id, assistant, company, keyPage, pricingPage, checked, environment, batchRate, dataUse, searchNotice }, auth, source, inEnvironment }) =>
+      ({ id, assistant, company, keyPage, pricingPage, checked, batchRate, dataUse, searchNotice: !!searchNotice, configured: !!auth.key, keySource: source, inEnvironment, hasWorkspace: !!environment.workspace, workspaceId: auth.workspace }));
   }
   // The model that each connected provider uses for simple work, unless the user chose one.
   smallModels(): Record<string, string> {
     return Object.fromEntries(this.links.filter(({ auth }) => auth.key).map(({ provider, models }) => [provider.id, smallModel(provider, models)]));
   }
-  // Keys from the environment never go through the Connect button, so the models (and their limits) load here. One provider that
+  // Takes the saved keys, for the providers that have none yet.
+  async openSaved(): Promise<void> {
+    await this.saved.open();
+    for (const link of this.links) {
+      const auth = link.auth.key ? null : this.saved.of(link.provider.id);
+      if (auth) Object.assign(link, { auth, source: 'safe' });
+    }
+  }
+  // Saves the key that is used now, or removes the saved one and goes on using it until the app is closed. Resolves to false when that did not work.
+  async remember(provider: unknown, wanted: boolean): Promise<boolean> {
+    const link = this.find(provider), { auth, provider: { id, company } } = link;
+    if (wanted && !auth.key) throw fail(`Connect your ${company} API key first.`);
+    if (wanted && link.inEnvironment) throw fail(`The key of ${company} is in the .env file or the environment, and the app starts with that one.`);
+    const done = await this.saved.keep(id, wanted ? auth : null);
+    if (done && link.auth === auth && auth.key && link.source !== 'environment') link.source = wanted ? 'safe' : 'memory';
+    return done;
+  }
+  // Keys from the environment and saved ones never go through the Connect button, so the models (and their limits) load here. One provider that
   // does not answer does not keep the others waiting; the error says which one it was.
   async load(): Promise<void> {
     const connected = this.links.filter(link => link.auth.key);
@@ -46,7 +67,8 @@ export class Connections implements ModelAccess {
     if (!isText(workspace) || workspace.length > 200 || /[\r\n]/.test(workspace)) throw fail('Invalid workspace ID.');
     const auth = { key, workspace }, models = await this.listModels(link, auth);
     return { use: () => {
-      if (input.key) link.source = 'memory';
+      // A saved key with another workspace is not the saved one any more, until `remember` saves it.
+      if (input.key || link.source === 'safe' && workspace !== link.auth.workspace) link.source = 'memory';
       link.auth = auth;
       return link.models = models;
     } };

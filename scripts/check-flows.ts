@@ -81,7 +81,15 @@ test('a wrong key is refused with a reason, a good one brings its models, and a 
   await page.click(field); await page.type('wrong-key-for-the-check'); await page.key('Enter');
   await page.waitFor('The API key is not valid');
   await page.click(field, 3); await page.type('good-key-for-the-check'); await page.key('Enter');
-  await until('four providers to be connected', () => page.run(() => [...document.querySelectorAll('.provider .label.good')].length === 4));
+  const connected = (count: number) => until(`${count} providers to be connected`, () => page.run(() => [...document.querySelectorAll('.provider .label.good')].length).then(found => found === count));
+  await connected(4);
+  // The switch was on, so the key is saved. Turning it off keeps the key only until the app is closed.
+  const saved = () => page.run(() => fetch('/api/state').then(answer => answer.json()).then(state => state.providers.filter(provider => provider.keySource === 'safe').length));
+  await until('the key to be saved', async () => await saved() === 1);
+  await page.click('css:.provider:has(.label.good) .provider-saved .switch'); await until('the key to be forgotten', async () => await saved() === 0);
+  await page.click('css:.provider:has(.label.good) .provider-saved .switch'); await until('the key to be saved again', async () => await saved() === 1);
+  await page.click('css:.provider:has(.provider-saved input:checked):has(.label.good) .button.plain'); await page.waitFor('Remove the saved key of');
+  await page.click('css:dialog:last-of-type .button.danger'); await connected(3); assert.equal(await saved(), 0);
   await page.click('Spending limits'); await page.waitFor('Total budget');
   await page.click('css:.unit input', 3); await page.type('12,5');
   await page.click('Save changes'); await page.waitFor('of your $12.50 budget');

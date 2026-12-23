@@ -79,7 +79,7 @@ export class AppState {
     const { store, connections, runs, session } = this, settings = store.settings(), prices = bundledPrices();
     return {
       version: manifest.version, previewToken: session.previewToken, settings, sessions: store.sessions(), ...this.money(),
-      configured: connections.configured, providers: connections.summary(), models: connections.models, catalogue: this.knownModels(),
+      configured: connections.configured, providers: connections.summary(), savedKeys: connections.saved.summary(), models: connections.models, catalogue: this.knownModels(),
       smallModels: connections.smallModels(), prices, activeSessions: runs.brief(), safetyPrompt: SAFETY_PROMPT
     };
   }

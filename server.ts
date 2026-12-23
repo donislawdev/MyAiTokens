@@ -1,9 +1,11 @@
 // Starts the app on this computer. Nothing else can reach it: it listens on 127.0.0.1 only.
 import { once } from 'node:events';
+import { setTimeout as wait } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import manifest from './package.json' with { type: 'json' };
 import { appName } from './public/core/brand.ts';
 import { createApp } from './src/server/app.ts';
+import { systemSafe } from './src/data/key-safe.ts';
 import { DataInUse } from './src/data/store.ts';
 import { isThisApp, openPage } from './src/server/open-page.ts';
 import { readPort } from './src/server/port.ts';
@@ -29,17 +31,20 @@ async function alreadyRunning(problem: string): Promise<never> {
 }
 
 let app;
-try { app = createApp(); }
+try { app = createApp({ safe: systemSafe }); }
 catch (error) { const problem = errorMessage(error); await (error instanceof DataInUse ? alreadyRunning(problem) : stopWith(problem)); throw error; }
 const { server, store } = app;
+// The page should already know the saved keys when it opens. A system that asks to be unlocked first does not keep it waiting for long.
+const savedKeys = app.openSavedKeys();
+await Promise.race([savedKeys, wait(5000, undefined, { ref: false })]);
 try { server.listen(port, '127.0.0.1'); await once(server, 'listening'); }
 catch (error) {
   store.close();
   await alreadyRunning(errorCode(error) === 'EADDRINUSE' ? `Port ${port} is in use. Set a different PORT in .env.` : errorMessage(error));
 }
 console.log(`\n${appName} ${manifest.version} is ready at ${address}\nYour conversations and spending records are kept in ${store.file}\nPress Ctrl+C to stop.\n`);
-// A key from .env never goes through the Connect button, so load the models (and their context windows) now.
-app.loadModels().catch(error => console.warn(`Could not load the model list yet: ${errorMessage(error)}`));
+// A key from .env and a saved one never go through the Connect button, so load the models (and their context windows) now.
+savedKeys.then(() => app.loadModels()).catch(error => console.warn(`Could not load the model list yet: ${errorMessage(error)}`));
 if (show && store.settings().openAtStart) void openPage(address);
 
 for (const event of ['SIGINT', 'SIGTERM']) process.on(event, async () => {
