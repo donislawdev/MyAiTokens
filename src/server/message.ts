@@ -79,7 +79,7 @@ function readAttachments(input: unknown, model: ModelInfo): { texts: TextBlock[]
 
 // The model cannot see what the user did between turns (undid a change, changed the folders), so the next message says it.
 function notesSince(store: Store, session: Pick<Session, 'id' | 'repo' | 'folders'>, since: string): TextBlock[] {
-  const actions = store.completedSince(session.id, since);
+  const actions = store.actions.completedSince(session.id, since);
   const notes: TextBlock[] = [];
   const reverted = actions.flatMap(action =>
     action.kind === 'file' && action.payload.revertOf
@@ -116,7 +116,7 @@ export function readMessage(
   input: JsonObject,
   model: ModelInfo
 ): NextMessage {
-  const history = store.messages(session.id);
+  const history = store.messages.of(session.id);
   const starts = turnStarts(history);
   const editFrom = isText(input.editFrom) && input.editFrom ? input.editFrom : null;
   if ([input.retry === true, input.resume === true, !!editFrom].filter(Boolean).length > 1) {
@@ -131,7 +131,7 @@ export function readMessage(
     if (start === undefined) throw fail('There is nothing to retry yet.', 404);
     return { kind: 'retry', from: history[start].id };
   }
-  const edited = editFrom ? editable(history, editFrom, store.compaction(session.id)) : null;
+  const edited = editFrom ? editable(history, editFrom, store.messages.compaction(session.id)) : null;
   const text = isText(input.text) ? input.text.trim() : '';
   if (!text || !isText(input.text) || input.text.length > messageLimit) throw fail('Write a message of 1 to 400,000 characters.');
   const { texts, media } = readAttachments(input.attachments ?? [], model);
@@ -151,7 +151,7 @@ export function readMessage(
 export function saveMessage(store: Store, session: Session, next: NextMessage) {
   if (next.kind === 'resume') return;
   if (next.kind === 'retry') {
-    store.truncate(session.id, next.from);
+    store.messages.truncate(session.id, next.from);
     return;
   }
   const { content, kept, media, text } = next.message;
@@ -161,10 +161,10 @@ export function saveMessage(store: Store, session: Session, next: NextMessage) {
     kind: file.pdf ? 'pdf' : 'image',
     name: file.name,
     media_type: file.type,
-    blob: store.addBlob(session.id, file.name, file.type, file.bytes)
+    blob: store.attachments.add(session.id, file.name, file.type, file.bytes)
   }));
   const blocks = [...kept, ...stored, ...content];
-  if (next.kind === 'edit') store.replaceFrom(session.id, next.from, blocks);
-  else store.addMessage(session.id, 'user', blocks);
-  if (session.title === 'Untitled conversation') store.title(session.id, text.replace(/\s+/g, ' ').slice(0, 65));
+  if (next.kind === 'edit') store.messages.replaceFrom(session.id, next.from, blocks);
+  else store.messages.add(session.id, 'user', blocks);
+  if (session.title === 'Untitled conversation') store.conversations.rename(session.id, text.replace(/\s+/g, ' ').slice(0, 65));
 }

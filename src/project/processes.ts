@@ -3,7 +3,7 @@
 // shuts down. Its output is kept in a bounded buffer that the model reads in pieces, so a chatty server cannot flood the context.
 import type { ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { commandLine, killTree, launch, notFound, readText, safeEnvironment } from './commands.ts';
+import { commandLine, launch, notFound, readText, safeEnvironment, watchEnd } from './commands.ts';
 import type { ProcessOutput, ProcessView } from '../page-data.ts';
 import type { Command } from '../types.ts';
 
@@ -17,10 +17,11 @@ interface ProcessItem {
   running: boolean;
   code: number | null;
   ended: string | null;
+  left: boolean;
   output: string;
   dropped: number;
   read: number;
-  child: ChildProcess;
+  ending: ReturnType<typeof watchEnd>;
   waiters: Set<() => void>;
   timer?: NodeJS.Timeout;
 }
@@ -52,6 +53,12 @@ export class Processes {
     } catch (error) {
       throw notFound(error, command.executable);
     }
+    const finish = (left: boolean) => {
+      if (!item.running) return;
+      Object.assign(item, { running: false, code: child.exitCode, ended: new Date().toISOString(), left });
+      clearTimeout(item.timer);
+      for (const wake of item.waiters) wake();
+    };
     const item: ProcessItem = {
       id: randomBytes(4).toString('hex'),
       sessionId,
@@ -62,13 +69,15 @@ export class Processes {
       running: true,
       code: null,
       ended: null,
+      left: false,
       output: '',
       dropped: 0,
       read: 0,
-      child,
+      ending: watchEnd(child, () => finish(true)),
       waiters: new Set()
     };
     const append = (text: string) => {
+      item.ending.heard();
       item.output += text;
       if (item.output.length > this.buffer) {
         const cut = item.output.length - this.buffer;
@@ -87,13 +96,7 @@ export class Processes {
       throw notFound(error, command.executable);
     }
     child.on('error', () => {});
-    child.on('close', code => {
-      item.running = false;
-      item.code = code;
-      item.ended = new Date().toISOString();
-      clearTimeout(item.timer);
-      for (const wake of item.waiters) wake();
-    });
+    child.on('close', () => finish(false));
     item.timer = setTimeout(() => this.stop(item.id), this.maxRuntime);
     item.timer.unref?.();
     this.items.set(item.id, item);
@@ -111,7 +114,8 @@ export class Processes {
       started: item.started,
       running: item.running,
       code: item.code,
-      ended: item.ended
+      ended: item.ended,
+      left: item.left
     };
   }
   own(sessionId: string, id: unknown) {
@@ -127,19 +131,7 @@ export class Processes {
   ) {
     const item = this.own(sessionId, id);
     const position = () => item.dropped + item.output.length;
-    if (waitMs > 0 && item.running && position() === item.read) {
-      await new Promise<void>(resolve => {
-        const done = () => {
-          clearTimeout(timer);
-          item.waiters.delete(done);
-          signal?.removeEventListener('abort', done);
-          resolve();
-        };
-        const timer = setTimeout(done, waitMs);
-        item.waiters.add(done);
-        signal?.addEventListener('abort', done, { once: true });
-      });
-    }
+    if (waitMs > 0 && item.running && position() === item.read) await this.news(item, waitMs, signal);
     const from = Math.max(item.read, item.dropped);
     let text = item.output.slice(from - item.dropped);
     const missed = item.read < item.dropped ? item.dropped - item.read : 0;
@@ -148,24 +140,40 @@ export class Processes {
     item.read = position();
     return { ...this.brief(item), output: text, skipped: missed + clipped };
   }
+  // Waits for new output or the end, at most `waitMs`.
+  private news(item: ProcessItem, waitMs: number, signal?: AbortSignal) {
+    return new Promise<void>(resolve => {
+      const done = () => {
+        clearTimeout(timer);
+        item.waiters.delete(done);
+        signal?.removeEventListener('abort', done);
+        resolve();
+      };
+      const timer = setTimeout(done, waitMs);
+      item.waiters.add(done);
+      signal?.addEventListener('abort', done, { once: true });
+    });
+  }
   // Everything still in the buffer, for the person looking at it. Does not move the model's reading position.
   output(id: unknown): ProcessOutput | null {
     const item = this.items.get(String(id));
     return item ? { ...this.brief(item), output: item.output, dropped: item.dropped } : null;
   }
-  stop(id: unknown) {
+  // Ends when the process is over. That takes seconds at most: what the process left behind is not waited for.
+  async stop(id: unknown): Promise<ProcessView | null> {
     const item = this.items.get(String(id));
-    if (!item) return false;
-    if (item.running) killTree(item.child);
-    return true;
+    if (!item) return null;
+    if (item.running) item.ending.stop();
+    while (item.running) await this.news(item, 1000);
+    return this.brief(item);
   }
   list(sessionId: string) {
     return [...this.items.values()].filter(item => item.sessionId === sessionId).map(item => this.brief(item));
   }
   stopSession(sessionId: string) {
-    for (const item of this.running(sessionId)) killTree(item.child);
+    for (const item of this.running(sessionId)) item.ending.stop();
   }
   stopAll() {
-    for (const item of this.running()) killTree(item.child);
+    for (const item of this.running()) item.ending.stop();
   }
 }

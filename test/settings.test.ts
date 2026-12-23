@@ -35,12 +35,12 @@ test('a rejected conversation change leaves the other changes unsaved', async t 
   const session = await app.create();
   const patch = body => app.request(`/api/sessions/${session.id}`, body, { method: 'PATCH' });
   assert.equal((await patch({ title: 'Renamed', pinned: true, tags: ['ok'], model: 'bad model!' })).status, 400);
-  const unchanged = app.store.session(session.id);
+  const unchanged = app.store.conversations.get(session.id);
   assert.equal(unchanged.title, 'Untitled conversation');
   assert.equal(unchanged.pinned, 0);
   assert.deepEqual(unchanged.tags, []);
   assert.equal((await patch({ title: 'Renamed', pinned: true, tags: ['ok'] })).status, 200);
-  assert.equal(app.store.session(session.id).title, 'Renamed');
+  assert.equal(app.store.conversations.get(session.id).title, 'Renamed');
 });
 
 test('new settings for templates, command timeout, and project instructions are validated', async t => {

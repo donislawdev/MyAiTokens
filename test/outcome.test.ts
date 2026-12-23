@@ -4,13 +4,13 @@ import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { sharedMessages } from '../src/conversation/context.ts';
+import * as context from '../src/conversation/context.ts';
 import { readOutcome, type Outcome } from '../src/conversation/outcome.ts';
 import { isDeclined } from '../src/conversation/thinking.ts';
 import { messageBody } from '../src/providers/anthropic/request.ts';
 import { switchHelps } from '../public/logic/turns.ts';
 import type { ContentBlock, MessageResult, StopReason } from '../src/types.ts';
-import { appFixture, defaultModel, textResponse, toolResponse, turn, usage } from './support/app.ts';
+import { appFixture, defaultModel, textResponse, toolResponse, turn, usage, loosely } from './support/app.ts';
 import { fuzz, type Random } from './support/random.ts';
 
 const text = (value: string): ContentBlock => ({ type: 'text', text: value });
@@ -27,7 +27,7 @@ const exists = (file: string) =>
     () => true,
     () => false
   );
-const lastText = (app: any, session: { id: string }) => app.store.messages(session.id).at(-1).content.at(-1).text;
+const lastText = (app: any, session: { id: string }) => app.store.messages.of(session.id).at(-1).content.at(-1).text;
 
 test('every way an answer can end says what may be kept, what may run, and what the user has to know', () => {
   const read = (stop_reason: StopReason | null, content = [text('Some text.'), call('a')], more = {}) => {
@@ -108,17 +108,17 @@ test('a refusal after a complete tool call writes no file, stays visible, and is
   const events = await turn(app, session, { text: 'Write the file' });
   assert.ok(!events.some(event => event.type === 'error'));
   assert.equal(await exists(file), false);
-  assert.equal(app.store.actions(session.id).length, 0);
+  assert.equal(app.store.actions.of(session.id).length, 0);
   assert.equal(app.requests(), 1);
   // What the user finds in the conversation, also after a reload: the reason, and what to do.
-  const [, note] = app.store.messages(session.id);
+  const [, note] = app.store.messages.of(session.id);
   assert.match(
     note.content[0].text,
     /^\[Claude declined this request\. The reason given: It could enable harm\. .*Ask another model, or edit your message\.\]$/
   );
-  assert.ok(!JSON.stringify(app.store.messages(session.id)).includes('Writing it now'));
+  assert.ok(!JSON.stringify(app.store.messages.of(session.id)).includes('Writing it now'));
   // It was billed, and the ledger says for what.
-  const [row] = app.store.ledger(session.id);
+  const [row] = app.store.spending.ledger(session.id);
   assert.ok(row.cost > 0);
   assert.equal(row.estimated, 0);
   assert.equal(row.note, 'Declined by the model');
@@ -131,10 +131,10 @@ test('a refusal after a complete tool call writes no file, stays visible, and is
   );
   assert.ok(!JSON.stringify(app.bodies.at(-1).messages).includes('declined'));
   const copy = await (
-    await app.request(`/api/sessions/${session.id}/fork`, { messageId: app.store.messages(session.id).at(-1).id })
+    await app.request(`/api/sessions/${session.id}/fork`, { messageId: app.store.messages.of(session.id).at(-1).id })
   ).json();
-  assert.equal(app.store.messages(copy.id).length, 4);
-  assert.equal(sharedMessages(app.store, copy.id).length, 3);
+  assert.equal(app.store.messages.of(copy.id).length, 4);
+  assert.equal(loosely(context).sharedMessages(app.store, copy.id).length, 3);
 
   // The same answer, when the model stands behind it, does write the file.
   app.queue.push({ content: answer, usage, stop_reason: 'tool_use' });
@@ -148,7 +148,7 @@ test('after a refusal, Retry asks another model the same question', async t => {
   app.queue.push(refused([], { cost: 0 }));
   await turn(app, session, { text: 'A question' });
   assert.match(lastText(app, session), /This request was not charged\.\]$/);
-  const [row] = app.store.ledger(session.id);
+  const [row] = app.store.spending.ledger(session.id);
   assert.equal(row.cost, 0);
   assert.equal(row.note, 'Declined by the model, not charged');
   await app.request(`/api/sessions/${session.id}`, { model: 'claude-opus-5-5' }, { method: 'PATCH' });
@@ -156,7 +156,7 @@ test('after a refusal, Retry asks another model the same question', async t => {
   await turn(app, session, { retry: true });
   assert.equal(app.bodies.at(-1).model, 'claude-opus-5-5');
   assert.deepEqual(app.bodies.at(-1).messages, [{ role: 'user', content: [text('A question')] }]);
-  assert.equal(app.store.messages(session.id).length, 2);
+  assert.equal(app.store.messages.of(session.id).length, 2);
   assert.equal(lastText(app, session), 'The answer.');
 });
 
@@ -170,7 +170,7 @@ test('a full context window keeps the text, runs none of the calls, and says how
   assert.equal(app.requests(), 1);
   assert.equal(await exists(path.join(app.root, 'new.txt')), false);
   assert.deepEqual(
-    app.store.messages(session.id)[1].content.map(block => block.type),
+    app.store.messages.of(session.id)[1].content.map(block => block.type),
     ['text', 'text']
   );
 });
@@ -228,7 +228,7 @@ test('after a refusal another model goes on with the same messages, and the work
   app.queue.push({ content: [call('w1')], usage, stop_reason: 'tool_use' }, refused([]));
   await turn(app, session, { text: 'Write the file, then go on' });
   assert.equal(await fs.readFile(file, 'utf8'), 'x');
-  const before = app.store.messages(session.id);
+  const before = app.store.messages.of(session.id);
   assert.match(before.at(-1).ctx, /^claude-[\w-]+\|[\w,-]*\|declined$/);
 
   await app.request(`/api/sessions/${session.id}`, { model: 'claude-sonnet-5-5' }, { method: 'PATCH' });
@@ -240,7 +240,7 @@ test('after a refusal another model goes on with the same messages, and the work
     ['tool_use', 'tool_result']
   );
   assert.ok(!JSON.stringify(request.messages).includes('declined'));
-  const after = app.store.messages(session.id);
+  const after = app.store.messages.of(session.id);
   assert.deepEqual(after.slice(0, before.length), before);
   assert.equal(after.length, before.length + 1);
   assert.equal(after.at(-1).content[0].text, 'Answer.');
@@ -256,7 +256,7 @@ test('another model is offered only where it helps', async t => {
   ] as const) {
     app.queue.push(answer);
     await turn(app, session, { text: 'Hello' });
-    const { ctx } = app.store.messages(session.id).at(-1);
+    const { ctx } = app.store.messages.of(session.id).at(-1);
     assert.ok(ctx.endsWith(ending));
     assert.equal(ctx.includes('stay'), ending.includes('stay'));
     assert.equal(isDeclined({ ctx }), true);
@@ -279,14 +279,14 @@ test('a summary that was declined or cut off replaces nothing', async t => {
     const response = await compact();
     assert.equal(response.status, 400);
     assert.match((await response.json()).error, reason);
-    assert.equal(app.store.compaction(session.id), null);
+    assert.equal(app.store.messages.compaction(session.id), null);
   }
   // The room for a summary does not depend on how long the user wants answers to be.
   assert.equal(app.bodies.at(-1).maxTokens, 16000);
   assert.equal(app.bodies.at(-1).thinking, 'low');
   app.queue.push(textResponse('A summary'));
   assert.equal((await compact()).status, 200);
-  assert.equal(app.store.compaction(session.id).summary, 'A summary');
+  assert.equal(app.store.messages.compaction(session.id).summary, 'A summary');
 });
 
 test('a file whose review was declined is listed without one, and a review that was cut off says so', async t => {
@@ -312,7 +312,7 @@ test('a file whose review was declined is listed without one, and a review that 
   assert.match(report, /## b\.txt\s+No review: Claude declined this request\. The reason given: It could enable harm\.\n/);
   assert.match(report, /## c\.txt\s+The first\s+_The output token limit was reached, so the answer is cut off\._/);
   // Two reviews at half price. The refusal was free.
-  assert.ok(Math.abs(app.store.ledger(session.id)[0].cost - 2 * 0.002) < 1e-9);
+  assert.ok(Math.abs(app.store.spending.ledger(session.id)[0].cost - 2 * 0.002) < 1e-9);
 });
 
 test('a web search that never got its result does not block the conversation', async t => {

@@ -431,3 +431,18 @@ test('files that are not readable text are named as such, and never shown half r
     assert.equal(received, text);
   });
 });
+
+test('only a file is opened: a folder and a named pipe are refused, and nobody waits for them', async t => {
+  const root = await rootPath(await fixture(t));
+  const workspace = new Workspace(root);
+  await fs.mkdir(path.join(root, 'folder.png'));
+  const refused = ['folder.png'];
+  if (process.platform !== 'win32') {
+    await capture('mkfifo', ['pipe.png'], root);
+    refused.push('pipe.png');
+  }
+  for (const name of refused) {
+    await assert.rejects(workspace.read(name), /Only text files can be opened/, name);
+    assert.equal(await workspace.media(name), null, name);
+  }
+});

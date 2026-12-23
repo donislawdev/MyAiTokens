@@ -30,21 +30,21 @@ async function planned(input: JsonObject): Promise<Pick<Session, 'mode' | 'repo'
 }
 async function create({ store }: AppState, { body, send }: Call) {
   const { mode, repo, instructions } = await planned(await body());
-  send(store.createSession(mode, repo, { instructions }), 201);
+  send(store.conversations.create(mode, repo, { instructions }), 201);
 }
 
 function open(state: AppState, { params: [id] }: Call): ConversationView {
   const { store, runs, processes } = state;
   const session = state.conversation(id);
-  const compaction = store.compaction(id);
+  const compaction = store.messages.compaction(id);
   // The run snapshot is taken in the same step as the messages, so a client can continue from exactly this point.
   return {
     session,
-    messages: store.messages(id),
-    actions: store.actions(id).map(forPage),
+    messages: store.messages.of(id),
+    actions: store.actions.of(id).map(forPage),
     compaction,
-    contextTokens: store.lastInputTokens(id, compaction?.created || ''),
-    cacheSaved: usageStats(store.ledger(id), store.settings().priceOverrides).total.saved,
+    contextTokens: store.spending.lastInputTokens(id, compaction?.created || ''),
+    cacheSaved: usageStats(store.spending.ledger(id), store.settings().priceOverrides).total.saved,
     run: runs.snapshot(id),
     lastRun: runs.recent.get(id) || null,
     processes: processes.list(id)
@@ -69,17 +69,17 @@ async function change(state: AppState, { params: [id], body }: Call) {
   const input = await body();
   if (input.model !== undefined || input.folders !== undefined) state.requireIdle(id);
   const { title, pinned, tags, model, folders } = await readChange(input, session);
-  if (title) store.title(id, title);
-  if (pinned !== undefined) store.setPinned(id, pinned);
-  if (tags) store.setTags(id, tags);
-  if (model !== undefined) store.setModel(id, model);
+  if (title) store.conversations.rename(id, title);
+  if (pinned !== undefined) store.conversations.setPinned(id, pinned);
+  if (tags) store.conversations.setTags(id, tags);
+  if (model !== undefined) store.conversations.setModel(id, model);
   if (folders && JSON.stringify(folders) !== JSON.stringify(session.folders)) {
-    store.setFolders(id, folders);
+    store.conversations.setFolders(id, folders);
     // Recorded like an action, so the next message tells the model and the Activity tab shows it.
-    const record = store.action(id, 'folder', { source: 'user', folders });
-    store.actionStatus(record.id, 'completed', new FolderSet(session.repo, folders).describe());
+    const record = store.actions.add(id, 'folder', { source: 'user', folders });
+    store.actions.setStatus(record.id, 'completed', new FolderSet(session.repo, folders).describe());
   }
-  return store.session(id);
+  return store.conversations.get(id);
 }
 
 function remove(state: AppState, { params: [id] }: Call) {
@@ -87,7 +87,7 @@ function remove(state: AppState, { params: [id] }: Call) {
   state.conversation(id);
   if (runs.has(id)) throw fail('Stop this conversation before deleting it.', 409);
   processes.stopSession(id);
-  store.deleteSession(id);
+  store.conversations.remove(id);
   runs.recent.delete(id);
   return { ok: true };
 }
@@ -98,7 +98,7 @@ async function fork(state: AppState, { params: [id], body, send }: Call) {
   if (runs.has(id)) throw fail('Wait for the current task to finish before forking.', 409);
   const input = await body();
   // A fork ends at one of the model's answers, so the copy never contains a tool call without its result.
-  const target = store.messages(id).find(message => message.id === input.messageId);
+  const target = store.messages.of(id).find(message => message.id === input.messageId);
   if (target?.role !== 'assistant' || target.content.some(block => block.type === 'tool_use')) {
     throw fail('Fork from one of the model’s answers.');
   }
@@ -122,7 +122,7 @@ function exportConversation(state: AppState, { params: [id], url, response }: Ca
   const { store } = state;
   const session = state.conversation(id);
   if (url.searchParams.get('format') === 'markdown') {
-    sendFile(response, conversationMarkdown(session, store.messages(id)), 'text/markdown; charset=utf-8', {
+    sendFile(response, conversationMarkdown(session, store.messages.of(id)), 'text/markdown; charset=utf-8', {
       'content-disposition': `attachment; filename="conversation-${id}.md"`
     });
     return;
@@ -130,11 +130,11 @@ function exportConversation(state: AppState, { params: [id], url, response }: Ca
   response.setHeader('Content-Disposition', `attachment; filename="conversation-${id}.json"`);
   return {
     session,
-    context: store.context(id),
-    compaction: store.compaction(id),
-    messages: store.messages(id),
-    actions: store.actions(id),
-    usage: store.ledger(id)
+    context: store.conversations.context(id),
+    compaction: store.messages.compaction(id),
+    messages: store.messages.of(id),
+    actions: store.actions.of(id),
+    usage: store.spending.ledger(id)
   };
 }
 
@@ -159,7 +159,7 @@ async function compact(state: AppState, { params: [id] }: Call) {
       emit: state.emitFor(run),
       settings
     });
-    return { ok: true, ...result, spent: state.settled(store.spent()) };
+    return { ok: true, ...result, spent: state.settled(store.spending.total()) };
   } catch (error) {
     throw fail(errorMessage(error) || 'Summarizing failed.', errorCode(error) === 'NOTHING' ? 409 : 400);
   } finally {
@@ -200,7 +200,7 @@ async function startBatch(state: AppState, { params: [id], body, send }: Call) {
 async function listBatches(state: AppState, { params: [id] }: Call): Promise<{ finished: string[]; batches: BatchView[] }> {
   state.conversation(id);
   const finished = await state.pollBatches(15000);
-  const batches = state.store.batches(id);
+  const batches = state.store.batches.list(id);
   return {
     finished: finished.filter(done => batches.some(batch => batch.id === done)),
     batches: batches.map(({ id: batchId, status, created, ended, note, files, instruction }) => ({
@@ -216,7 +216,7 @@ async function listBatches(state: AppState, { params: [id] }: Call): Promise<{ f
 }
 
 function attachment({ store }: AppState, { params: [id, file], response }: Call) {
-  const blob = store.blob(file);
+  const blob = store.attachments.get(file);
   if (blob?.session_id !== id) throw fail('Attachment not found.', 404);
   const data = Buffer.from(blob.data);
   // Attachments never change, so the browser may keep thumbnails instead of refetching them on every repaint.
@@ -231,7 +231,7 @@ function attachment({ store }: AppState, { params: [id, file], response }: Call)
 const noticePolicy =
   "sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'";
 function searchNotice({ store }: AppState, { params: [id, messageId], response }: Call) {
-  const content = store.messages(id).find(message => message.id === messageId)?.content ?? [];
+  const content = store.messages.of(id).find(message => message.id === messageId)?.content ?? [];
   const html = providers.map(provider => provider.searchNotice?.(content) ?? '').join('');
   if (!html) throw fail('This answer has no search suggestions.', 404);
   sendFile(response, `<!doctype html><meta charset="utf-8"><base target="_blank">${html}`, 'text/html; charset=utf-8', {
@@ -253,7 +253,7 @@ export const conversationRoutes = (state: AppState): Route[] => [
   route('POST', '/api/sessions/:id/fork', call => fork(state, call)),
   route('GET', '/api/sessions/:id/comparison', ({ params: [id] }) => {
     state.conversation(id);
-    return state.compare(state.store.ledger(id));
+    return state.compare(state.store.spending.ledger(id));
   }),
   route('GET', '/api/sessions/:id/export', call => exportConversation(state, call)),
   route('POST', '/api/sessions/:id/compact', call => compact(state, call)),
@@ -266,7 +266,7 @@ export const conversationRoutes = (state: AppState): Route[] => [
   route('DELETE', '/api/sessions/:id/attachments', async ({ params: [id] }) => {
     state.conversation(id);
     state.requireIdle(id);
-    const removed = state.store.deleteAttachments(id);
+    const removed = state.store.attachments.removeFrom(id);
     state.store.shrinkDatabase();
     return { removed, ...(await state.storage()) };
   })

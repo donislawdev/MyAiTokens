@@ -28,11 +28,11 @@ test('a run keeps going and settles when the browser connection closes', async t
   assert.equal(app.runs.has(session.id), true);
   hold.release();
   await until(() => !app.runs.has(session.id), 'the run to finish');
-  const messages = app.store.messages(session.id);
+  const messages = app.store.messages.of(session.id);
   assert.equal(messages.length, 2);
   assert.match(messages[1].content[0].text, /nobody was watching/);
-  assert.equal(app.store.ledger()[0].estimated, 0);
-  assert.equal(app.store.spent(), 0.0004);
+  assert.equal(app.store.spending.ledger()[0].estimated, 0);
+  assert.equal(app.store.spending.total(), 0.0004);
 });
 
 test('a detached run is followed through one event stream with numbered events, live progress, and a final done', async t => {
@@ -126,9 +126,9 @@ test('conversations run at the same time; only settings that a running request w
   assert.equal((await app.run(idle, 'Three')).status, 202);
   hold.release();
   await until(() => app.runs.size === 0, 'all runs to finish');
-  for (const session of [first, second, idle]) assert.equal(app.store.messages(session.id).length, 2);
-  assert.equal(app.store.ledger().length, 3);
-  assert.ok(app.store.ledger().every(entry => entry.estimated === 0));
+  for (const session of [first, second, idle]) assert.equal(app.store.messages.of(session.id).length, 2);
+  assert.equal(app.store.spending.ledger().length, 3);
+  assert.ok(app.store.spending.ledger().every(entry => entry.estimated === 0));
   assert.equal((await app.request('/api/settings', { budget: 10 })).status, 200);
 });
 
@@ -168,7 +168,7 @@ test('stopping one conversation leaves the others running, and a snapshot of a r
   assert.ok(after.lastRun.notices.some(item => item.error && /Stopped/.test(item.text)));
   hold.release();
   await until(() => app.runs.size === 0, 'the other run to finish');
-  assert.equal(app.store.messages(second.id).length, 2);
+  assert.equal(app.store.messages.of(second.id).length, 2);
 });
 
 test('the run registry numbers events, trims old ones, and builds snapshots', () => {

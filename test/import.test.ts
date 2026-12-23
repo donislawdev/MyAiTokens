@@ -55,7 +55,7 @@ test('an exported conversation can be imported as a new one, without attachment 
   assert.notEqual(copy.id, session.id);
   assert.equal(copy.title, 'Hello with image');
   assert.deepEqual(copy.tags, ['docs']);
-  const messages = app.store.messages(copy.id);
+  const messages = app.store.messages.of(copy.id);
   assert.equal(messages.length, 2);
   assert.notEqual(messages[0].id, exported.messages[0].id);
   const placeholder = messages[0].content.find(block => block.type === 'attachment');
@@ -63,11 +63,11 @@ test('an exported conversation can be imported as a new one, without attachment 
   assert.equal(placeholder.name, 'shot.png');
   assert.match((expandBlock(app.store as any, placeholder) as any).text, /no longer available/);
   assert.ok(exported.context);
-  assert.equal(app.store.context(copy.id), null, 'the instructions that nobody sees come from this app, not from the file');
-  assert.equal(app.store.ledger(copy.id).length, 0);
+  assert.equal(app.store.conversations.context(copy.id), null, 'the instructions that nobody sees come from this app, not from the file');
+  assert.equal(app.store.spending.ledger(copy.id).length, 0);
   app.queue.push(textResponse('Still works.'));
   await turn(app, copy, { text: 'Continue' });
-  assert.equal(app.store.messages(copy.id).length, 4);
+  assert.equal(app.store.messages.of(copy.id).length, 4);
 });
 
 test('imports reject files that are not conversations, and leave out what the model was told with them', async t => {
@@ -204,11 +204,11 @@ test('an import with something wrong in it is refused with a reason, or opens li
       return;
     }
     const { id } = saveImport(store as any, clean);
-    const session = store.session(id);
-    const messages = store.messages(id);
+    const session = store.conversations.get(id);
+    const messages = store.messages.of(id);
     conversationMarkdown(session, messages);
     transcript(messages);
-    planCompaction(messages, store.compaction(id));
+    planCompaction(messages, store.messages.compaction(id));
     const history = buildHistory(store as any, id);
     pruneOldResults(history, { minChars: 0 });
     const body = messageBody({ model: 'claude-sonnet-5-5', maxTokens: 1000, cache: '5m', messages: history });
@@ -218,7 +218,7 @@ test('an import with something wrong in it is refused with a reason, or opens li
       assert.deepEqual(content.flatMap(block => (block.type === 'tool_result' ? [block.tool_use_id] : [])).sort(), calls.sort());
     });
     assert.ok(!JSON.stringify(messages).includes('"blob":"x"'), 'a blob id was kept');
-    store.deleteSession(id);
+    store.conversations.remove(id);
     opened++;
   };
   use(sample());

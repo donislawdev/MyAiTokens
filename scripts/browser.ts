@@ -172,8 +172,9 @@ export class Page {
       if (errorText) this.errors.push(`${errorText} ${url}`);
     };
     const drawn = () => this.run(() => !!document.querySelector('.shell')).catch(() => false);
-    // A browser drops what it is loading when the network of the computer changes, and a machine of the CI has only just got its network.
-    const dropped = () => this.errors.some(error => error.includes('ERR_NETWORK_CHANGED'));
+    // What the computer does to a page and the app cannot help. A browser drops what it is loading when the network changes, and a machine
+    // of the CI has only just got its network. Windows can also be out of room for one more connection for a moment.
+    const dropped = () => this.errors.some(error => /ERR_NETWORK_CHANGED|ERR_NO_BUFFER_SPACE/.test(error));
     await load();
     try {
       await until(`${url} to be drawn`, async () => {
@@ -189,6 +190,14 @@ export class Page {
         `${error instanceof Error ? error.message : error}\nThe browser says: ${this.errors.join(' | ') || 'nothing'}\nThe page: ${shown}`
       );
     }
+  }
+  // Ends when the new page is drawn. The old one stays on the screen for a moment and has the same words on it, so waiting for some text is not
+  // enough: what is asked next would be answered by a page that has only just begun to load.
+  async reload() {
+    const old = await this.run(() => performance.timeOrigin);
+    await this.send('Page.reload');
+    const isNew = (before: number) => performance.timeOrigin !== before && !!document.querySelector('.shell');
+    await until('the page to be drawn again', () => this.run(isNew, old).catch(() => false));
   }
   async run<Result, Values extends unknown[]>(work: (...values: Values) => Result, ...values: Values): Promise<Awaited<Result>> {
     const { result, exceptionDetails } = await this.send('Runtime.evaluate', {

@@ -42,10 +42,10 @@ test('a batch review is submitted, survives until the provider has finished, and
   assert.ok(created[0][0].request.maxTokens <= 8000);
   assert.ok(!('tools' in created[0][0].request));
   // The allowance is reserved right away, and nothing has been added to the conversation yet.
-  const reserved = app.store.ledger(session.id)[0];
+  const reserved = app.store.spending.ledger(session.id)[0];
   assert.equal(reserved.estimated, 1);
   assert.ok(reserved.cost > 0);
-  assert.equal(app.store.messages(session.id).length, 0);
+  assert.equal(app.store.messages.of(session.id).length, 0);
   const waiting = await (await app.request(`/api/sessions/${session.id}/batches`)).json();
   assert.equal(waiting.batches[0].status, 'in_progress');
   assert.deepEqual(waiting.finished, []);
@@ -63,17 +63,17 @@ test('a batch review is submitted, survives until the provider has finished, and
     { id: 'f1', failure: 'expired' }
   ];
   assert.deepEqual((await app.pollBatches()).length, 1);
-  const messages = app.store.messages(session.id);
+  const messages = app.store.messages.of(session.id);
   assert.equal(messages.length, 2);
   assert.match(messages[1].content[0].text, /## a\.txt\s+Looks fine\./);
   assert.match(messages[1].content[0].text, /## b\.txt\s+No review: expired/);
-  const settled = app.store.ledger(session.id)[0];
+  const settled = app.store.spending.ledger(session.id)[0];
   assert.equal(settled.estimated, 0);
   assert.ok(Math.abs(settled.cost - 0.002) < 1e-9);
   assert.match(settled.note, /half price/);
   // It is not read twice.
   assert.deepEqual(await app.pollBatches(), []);
-  assert.equal(app.store.messages(session.id).length, 2);
+  assert.equal(app.store.messages.of(session.id).length, 2);
 });
 
 test('a report is added once, whoever asks for it at the same time, and only when the conversation is free', async t => {
@@ -109,16 +109,16 @@ test('a report is added once, whoever asks for it at the same time, and only whe
     [1, 1]
   );
   assert.equal(asked, 1);
-  assert.equal(store.messages(session.id).length, 2);
+  assert.equal(store.messages.of(session.id).length, 2);
   // Two checks that do not know of each other, such as two copies of the app with the same data.
-  const [batch] = store.batches(session.id);
-  store.updateBatch(batch.id, { status: 'in_progress' });
+  const [batch] = store.batches.list(session.id);
+  store.batches.update(batch.id, { status: 'in_progress' });
   const models: any = { batchState: async () => ({ ended: true }), batchResults: async () => answer };
   const states = await Promise.all([1, 2].map(() => pollBatch({ store: store as any, models, batch })));
   assert.deepEqual(states.map(({ status }) => status).sort(), ['deferred', 'ended']);
-  assert.equal(store.messages(session.id).length, 4);
+  assert.equal(store.messages.of(session.id).length, 4);
   // A task that starts while the results arrive: the report waits for its end.
-  store.updateBatch(batch.id, { status: 'in_progress' });
+  store.batches.update(batch.id, { status: 'in_progress' });
   let working = false;
   const during = {
     ...models,
@@ -128,25 +128,22 @@ test('a report is added once, whoever asks for it at the same time, and only whe
     }
   };
   assert.equal((await pollBatch({ store: store as any, models: during, batch, busy: () => working })).status, 'deferred');
-  assert.equal(store.messages(session.id).length, 4);
+  assert.equal(store.messages.of(session.id).length, 4);
   // A crash in the middle leaves nothing behind that would be added again.
-  const { updateBatch } = store;
-  store.updateBatch = () => {
-    throw new Error('The disk is full.');
-  };
   const broken = pollBatch({
     store: Object.assign(Object.create(store), {
-      updateBatch: (id: string, fields: any) => {
-        if (fields.status) throw new Error('The disk is full.');
-        return updateBatch.call(store, id, fields);
-      }
+      batches: Object.assign(Object.create(store.batches), {
+        update: (id: string, fields: any) => {
+          if (fields.status) throw new Error('The disk is full.');
+          store.batches.update(id, fields);
+        }
+      })
     }),
     models,
     batch
   });
   await assert.rejects(broken, /disk is full/);
-  store.updateBatch = updateBatch;
-  assert.equal(store.messages(session.id).length, 4);
+  assert.equal(store.messages.of(session.id).length, 4);
 });
 
 test('a deleted conversation leaves nothing of its batches but the price', async t => {
@@ -177,18 +174,18 @@ test('a deleted conversation leaves nothing of its batches but the price', async
   await app.pollBatches();
   ended = false;
   await submit();
-  assert.equal(app.store.batches().length, 2);
+  assert.equal(app.store.batches.list().length, 2);
   await app.request(`/api/sessions/${session.id}`, undefined, { method: 'DELETE' });
   // The one that still runs will cost something, so the app keeps asking for it.
   assert.deepEqual(
-    app.store.batches().map(({ status, instruction }) => [status, instruction]),
+    app.store.batches.list().map(({ status, instruction }) => [status, instruction]),
     [['in_progress', '']]
   );
   ended = true;
   await app.pollBatches();
-  assert.deepEqual(app.store.batches(), []);
+  assert.deepEqual(app.store.batches.list(), []);
   assert.deepEqual(
-    app.store.ledger().map(({ estimated, cost }) => [estimated, cost > 0]),
+    app.store.spending.ledger().map(({ estimated, cost }) => [estimated, cost > 0]),
     [
       [0, true],
       [0, true]
@@ -211,10 +208,10 @@ test('a batch that the provider refuses costs nothing, and the changed files nee
     (await app.request(`/api/sessions/${session.id}/batch`, { instruction: 'Check it', scope: 'filter', filter: '.txt' })).status,
     400
   );
-  const row = app.store.ledger(session.id)[0];
+  const row = app.store.spending.ledger(session.id)[0];
   assert.equal(row.cost, 0);
   assert.match(row.note, /not created/);
-  assert.equal(app.store.batches(session.id).length, 0);
+  assert.equal(app.store.batches.list(session.id).length, 0);
 });
 
 test('a whole-project batch is previewed first, skips lock files, and a large result becomes a digest while every review is kept', async t => {
@@ -244,7 +241,7 @@ test('a whole-project batch is previewed first, skips lock files, and a large re
   assert.ok(preview.likely > 0 && preview.allowance >= preview.likely);
   // A preview sends nothing and reserves nothing.
   assert.equal(created.length, 0);
-  assert.equal(app.store.ledger(session.id).length, 0);
+  assert.equal(app.store.spending.ledger(session.id).length, 0);
   assert.equal((await post({ instruction: 'Check it', scope: 'all' })).status, 201);
   assert.equal(created[0].length, 40);
   assert.match(JSON.stringify(created[0][0].request.system), /SEVERITY: <critical\|high\|medium\|low\|none>/);
@@ -256,7 +253,7 @@ test('a whole-project batch is previewed first, skips lock files, and a large re
   };
   results = Array.from({ length: 40 }, (_, index) => ({ id: `f${index}`, result: answer(reviewOf(index)) }));
   assert.equal((await app.pollBatches()).length, 1);
-  const report = app.store.messages(session.id)[1].content[0].text;
+  const report = app.store.messages.of(session.id)[1].content[0].text;
   assert.match(report, /Findings: 1 critical, 2 high, 7 low, 30 none\./);
   assert.match(report, /### f00\.js\n\nSEVERITY: critical \u2014 SQL injection\nDetails of the injection\./);
   assert.match(report, /- f05\.js - low: minor 5/);
@@ -264,10 +261,10 @@ test('a whole-project batch is previewed first, skips lock files, and a large re
   assert.ok(!report.includes('f20.js'));
   assert.ok(report.length < 5000);
   // Every review is kept, and read_batch_report's reader returns them filtered and in pages.
-  const batch = app.store.batches(session.id)[0];
-  const entries = app.store.batchReport(batch.id, session.id);
+  const batch = app.store.batches.list(session.id)[0];
+  const entries = app.store.batches.report(batch.id, session.id);
   assert.equal(entries.length, 40);
-  assert.equal(app.store.batchReport(batch.id, 'another-session'), null);
+  assert.equal(app.store.batches.report(batch.id, 'another-session'), null);
   const { readBatchReport, parseSeverity } = await import('../src/conversation/batch.ts');
   assert.deepEqual(parseSeverity('SEVERITY: High \u2014 Weak check\nrest'), { severity: 'high', summary: 'Weak check' });
   assert.deepEqual(parseSeverity('No rating here'), { severity: 'unrated', summary: '' });

@@ -88,7 +88,9 @@ test('the screenshot tool shows a project page to the model, and refuses anythin
   assert.deepEqual(shots[0], { path: 'index.html', width: 390, height: 844 });
   assert.equal(shots[1].width, 2400);
   assert.equal(shots.length, 2);
-  assert.ok(app.store.messages(session.id).some(message => JSON.stringify(message.content).includes('screenshot of index.html (390x844)')));
+  assert.ok(
+    app.store.messages.of(session.id).some(message => JSON.stringify(message.content).includes('screenshot of index.html (390x844)'))
+  );
 });
 
 test('the screenshot browser is found from known places, and its size is kept within limits', async () => {

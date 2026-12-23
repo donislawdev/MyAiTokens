@@ -22,8 +22,8 @@ const repositoryOf = (state: AppState, id: string) => codeConversation(state, id
 async function browse({ store }: AppState, { url }: Call) {
   const recent = [
     ...new Set(
-      store
-        .sessions()
+      store.conversations
+        .list()
         .filter(item => item.mode === 'code' && item.repo)
         .map(item => item.repo)
     )
@@ -52,7 +52,7 @@ async function commit(state: AppState, { params: [id], body }: Call) {
 
 async function revert(state: AppState, { params: [id] }: Call) {
   const { store, runs } = state;
-  const action = store.getAction(id);
+  const action = store.actions.get(id);
   if (action?.kind !== 'file') throw fail('Action not found.', 404);
   const { payload } = action;
   if (action.status !== 'completed' || payload.revertOf) throw fail('Only a saved file change can be reverted, and only once.', 409);
@@ -68,17 +68,17 @@ async function revert(state: AppState, { params: [id] }: Call) {
   }
   const root = added ? added.path : owner.repo;
   const reverse = reverseProposal({ ...payload, repo: root });
-  const record = store.action(owner.id, 'file', { ...reverse, revertOf: action.id, ...(added ? { folder: added.name } : {}) });
+  const record = store.actions.add(owner.id, 'file', { ...reverse, revertOf: action.id, ...(added ? { folder: added.name } : {}) });
   const run = runs.start(owner.id, 'revert');
   try {
-    store.actionStatus(record.id, 'running');
+    store.actions.setStatus(record.id, 'running');
     const result = await applyChange(new Workspace(root), reverse);
-    store.actionStatus(record.id, 'completed', result);
-    store.actionStatus(action.id, 'reverted', action.result || '');
+    store.actions.setStatus(record.id, 'completed', result);
+    store.actions.setStatus(action.id, 'reverted', action.result || '');
     return { ok: true, result };
   } catch (error) {
     const message = errorMessage(error);
-    store.actionStatus(record.id, 'failed', message);
+    store.actions.setStatus(record.id, 'failed', message);
     throw fail(/changed/.test(message) ? `${message} Revert later changes to this file first, or undo it by hand.` : message, 409);
   } finally {
     state.finish(run);

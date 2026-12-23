@@ -27,7 +27,7 @@ test('conversations can be renamed, pinned, searched, and exported as Markdown',
   const second = await app.create();
   await collectEvents(await app.request(`/api/sessions/${first.id}/run`, { text: 'Tell me about pineapples' }));
   await collectEvents(await app.request(`/api/sessions/${second.id}/run`, { text: 'Zażółć gęślą jaźń' }));
-  app.store.addMessage(first.id, 'user', [{ type: 'tool_result', tool_use_id: 'x', content: 'hiddenneedle' }]);
+  app.store.messages.add(first.id, 'user', [{ type: 'tool_result', tool_use_id: 'x', content: 'hiddenneedle' }]);
   const search = async query => (await app.request(`/api/search?q=${encodeURIComponent(query)}`)).json();
   const found = await search('PINEAPPLE');
   assert.deepEqual(
@@ -70,17 +70,17 @@ test('a database from before pinned conversations is upgraded in place', async t
   old.close();
   const store = openStore(root);
   beforeCleanup(root, () => store.close());
-  assert.equal(store.sessions()[0].pinned, 0);
-  const created = store.createSession('chat');
-  store.setPinned(created.id, true);
-  assert.equal(store.sessions()[0].id, created.id);
+  assert.equal(store.conversations.list()[0].pinned, 0);
+  const created = store.conversations.create('chat');
+  store.conversations.setPinned(created.id, true);
+  assert.equal(store.conversations.list()[0].id, created.id);
 });
 
 test('retry reruns the newest turn, and edit replaces a message and everything after it', async t => {
   const app = await appFixture(t);
   const session = await app.create('chat');
   const run = body => app.request(`/api/sessions/${session.id}/run`, body);
-  const texts = () => app.store.messages(session.id).map(message => message.content.find(block => block.type === 'text').text);
+  const texts = () => app.store.messages.of(session.id).map(message => message.content.find(block => block.type === 'text').text);
   assert.equal((await run({ retry: true })).status, 404);
   app.queue.push(textResponse('A1'), textResponse('A2'), textResponse('A3'), textResponse('A4'));
   await turn(app, session, { text: 'first question' });
@@ -90,7 +90,7 @@ test('retry reruns the newest turn, and edit replaces a message and everything a
   assert.equal(app.bodies.at(-1).messages.length, 1);
   await turn(app, session, { text: 'second question' });
   assert.deepEqual(texts(), ['first question', 'A2', 'second question', 'A3']);
-  const [first, answer] = app.store.messages(session.id);
+  const [first, answer] = app.store.messages.of(session.id);
   assert.equal((await run({ editFrom: answer.id, text: 'x' })).status, 404);
   assert.equal((await run({ retry: true, editFrom: first.id, text: 'x' })).status, 400);
   assert.equal((await run({ editFrom: first.id, text: '   ' })).status, 400);
@@ -98,16 +98,16 @@ test('retry reruns the newest turn, and edit replaces a message and everything a
   assert.deepEqual(texts(), ['first, edited', 'A4']);
   assert.equal(app.bodies.at(-1).messages.length, 1);
   // First turn, retry, second turn, and the edit each made one model request.
-  assert.equal(app.store.ledger(session.id).length, 4);
+  assert.equal(app.store.spending.ledger(session.id).length, 4);
 });
 
 test('an edited message keeps its attachments', async t => {
   const app = await appFixture(t);
   const session = await app.create('chat');
   await turn(app, session, { text: 'Look', attachments: [{ name: 'shot.png', data: png.toString('base64') }] });
-  const original = app.store.messages(session.id)[0];
+  const original = app.store.messages.of(session.id)[0];
   await turn(app, session, { editFrom: original.id, text: 'Look closer' });
-  const edited = app.store.messages(session.id)[0];
+  const edited = app.store.messages.of(session.id)[0];
   assert.equal(
     edited.content.find(block => block.type === 'attachment').blob,
     original.content.find(block => block.type === 'attachment').blob
@@ -120,21 +120,21 @@ test('replacing a message keeps a summary that began there valid', async t => {
   const root = await fixture(t);
   const store = openStore(root);
   beforeCleanup(root, () => store.close());
-  const session = store.createSession('chat');
+  const session = store.conversations.create('chat');
   const text = (value): any => [{ type: 'text', text: value }];
-  const first = store.addMessage(session.id, 'user', text('one'));
-  const reply = store.addMessage(session.id, 'assistant', text('a'));
-  const second = store.addMessage(session.id, 'user', text('two'));
-  store.addMessage(session.id, 'assistant', text('b'));
-  store.saveCompaction(session.id, 'Summary', second.id);
-  const fresh = store.replaceFrom(session.id, second.id, text('two, edited'));
-  assert.equal(store.compaction(session.id).from_id, fresh.id);
+  const first = store.messages.add(session.id, 'user', text('one'));
+  const reply = store.messages.add(session.id, 'assistant', text('a'));
+  const second = store.messages.add(session.id, 'user', text('two'));
+  store.messages.add(session.id, 'assistant', text('b'));
+  store.messages.saveCompaction(session.id, 'Summary', second.id);
+  const fresh = store.messages.replaceFrom(session.id, second.id, text('two, edited'));
+  assert.equal(store.messages.compaction(session.id).from_id, fresh.id);
   assert.deepEqual(
-    store.messages(session.id).map(message => message.id),
+    store.messages.of(session.id).map(message => message.id),
     [first.id, reply.id, fresh.id]
   );
-  assert.deepEqual(store.truncate(session.id, first.id), [reply.id, fresh.id]);
-  assert.throws(() => store.truncate(session.id, 'nope'), /not found/);
+  assert.deepEqual(store.messages.truncate(session.id, first.id), [reply.id, fresh.id]);
+  assert.throws(() => store.messages.truncate(session.id, 'nope'), /not found/);
 });
 
 test('a fork copies a conversation up to one answer, with its own attachments', async t => {
@@ -143,28 +143,28 @@ test('a fork copies a conversation up to one answer, with its own attachments', 
   app.queue.push(textResponse('A1'), textResponse('A2'));
   await turn(app, session, { text: 'Look', attachments: [{ name: 'shot.png', data: png.toString('base64') }] });
   await turn(app, session, { text: 'Next' });
-  const messages = app.store.messages(session.id);
+  const messages = app.store.messages.of(session.id);
   const response = await app.request(`/api/sessions/${session.id}/fork`, { messageId: messages[1].id });
   assert.equal(response.status, 201);
   const copy = await response.json();
   assert.match(copy.title, /\(fork\)$/);
   assert.notEqual(copy.id, session.id);
-  const copied = app.store.messages(copy.id);
+  const copied = app.store.messages.of(copy.id);
   assert.equal(copied.length, 2);
-  assert.equal(app.store.messages(session.id).length, 4);
+  assert.equal(app.store.messages.of(session.id).length, 4);
   const oldBlob = messages[0].content.find(block => block.type === 'attachment').blob;
   const newBlob = copied[0].content.find(block => block.type === 'attachment').blob;
   assert.notEqual(oldBlob, newBlob);
   assert.equal((await app.request(`/api/sessions/${copy.id}/attachments/${newBlob}`)).status, 200);
   assert.equal((await app.request(`/api/sessions/${session.id}/attachments/${newBlob}`)).status, 404);
-  assert.deepEqual(app.store.context(copy.id), app.store.context(session.id));
+  assert.deepEqual(app.store.conversations.context(copy.id), app.store.conversations.context(session.id));
   assert.equal((await app.request(`/api/sessions/${session.id}/fork`, { messageId: messages[0].id })).status, 400);
   assert.equal((await app.request(`/api/sessions/${session.id}/fork`, { messageId: 'nope' })).status, 400);
   app.queue.push(textResponse('A3'));
   await turn(app, copy, { text: 'Branch' });
-  assert.equal(app.store.messages(copy.id).length, 4);
-  assert.equal(app.store.messages(session.id).length, 4);
-  assert.equal(app.store.ledger(copy.id).length, 1);
+  assert.equal(app.store.messages.of(copy.id).length, 4);
+  assert.equal(app.store.messages.of(session.id).length, 4);
+  assert.equal(app.store.spending.ledger(copy.id).length, 1);
 });
 
 test('a fork cannot end in the middle of a tool call', async t => {
@@ -172,12 +172,12 @@ test('a fork cannot end in the middle of a tool call', async t => {
   const session = await app.create('code');
   app.queue.push(toolResponse('create_file', { path: 'x.txt', content: 'x' }), textResponse('Created.'));
   await turn(app, session, { text: 'Make x' });
-  const messages = app.store.messages(session.id);
+  const messages = app.store.messages.of(session.id);
   assert.equal(messages.length, 4);
   assert.equal((await app.request(`/api/sessions/${session.id}/fork`, { messageId: messages[1].id })).status, 400);
   assert.equal((await app.request(`/api/sessions/${session.id}/fork`, { messageId: messages[2].id })).status, 400);
   const copy = await (await app.request(`/api/sessions/${session.id}/fork`, { messageId: messages[3].id })).json();
-  assert.equal(app.store.messages(copy.id).length, 4);
+  assert.equal(app.store.messages.of(copy.id).length, 4);
   assert.equal(copy.repo, session.repo);
 });
 
@@ -221,8 +221,8 @@ test('a conversation can use its own model and its own instructions', async t =>
   const custom = await (await app.request('/api/sessions', { mode: 'chat', instructions: '  Be terse.  ' })).json();
   assert.equal(custom.instructions, 'Be terse.');
   await turn(app, custom, { text: 'Hi' });
-  assert.ok(app.store.context(custom.id).system.startsWith('Be terse.'));
-  assert.ok(app.store.context(b.id).system.startsWith('You are a helpful assistant'));
+  assert.ok(app.store.conversations.context(custom.id).system.startsWith('Be terse.'));
+  assert.ok(app.store.conversations.context(b.id).system.startsWith('You are a helpful assistant'));
   assert.equal((await app.request('/api/sessions', { mode: 'chat', instructions: 'x'.repeat(16001) })).status, 400);
 });
 
@@ -235,21 +235,21 @@ test('a database from before tags, models, and instructions is upgraded in place
   old.close();
   const store = openStore(root);
   beforeCleanup(root, () => store.close());
-  const [session] = store.sessions();
+  const [session] = store.conversations.list();
   assert.deepEqual(session.tags, []);
   assert.equal(session.model, '');
   assert.equal(session.instructions, '');
-  store.setTags('a', ['kept']);
-  assert.deepEqual(store.session('a').tags, ['kept']);
+  store.conversations.setTags('a', ['kept']);
+  assert.deepEqual(store.conversations.get('a').tags, ['kept']);
   assert.equal(readVersion(store.db), schemaVersion);
 });
 
 test('a second copy of the app does not open the same conversations, and changes nothing in them', async t => {
   const root = await fixture(t);
   const store = openStore(root);
-  const { id } = store.createSession('code', root);
-  store.addMessage(id, 'assistant', [toolResponse('run_command', { executable: 'node', args: [], reason: 'test' }).content[0]]);
-  store.action(id, 'command', { executable: 'node', args: [], reason: 'test', repo: root });
+  const { id } = store.conversations.create('code', root);
+  store.messages.add(id, 'assistant', [toolResponse('run_command', { executable: 'node', args: [], reason: 'test' }).content[0]]);
+  store.actions.add(id, 'command', { executable: 'node', args: [], reason: 'test', repo: root });
   assert.throws(() => openStore(root), /already running with the same conversations/);
   // The same from another process, which is how it happens to a person.
   const script = `import { Store } from ${JSON.stringify(new URL('../src/data/store.ts', import.meta.url).href)}; try { new Store(process.argv[1]); console.log('opened'); } catch (error) { console.log(error.message); }`;
@@ -261,14 +261,14 @@ test('a second copy of the app does not open the same conversations, and changes
     root
   ]);
   assert.match(other.stdout, /^This app is already running/);
-  assert.equal(store.messages(id).length, 1);
-  assert.equal(store.actions(id)[0].status, 'pending');
+  assert.equal(store.messages.of(id).length, 1);
+  assert.equal(store.actions.of(id)[0].status, 'pending');
   // Once the first one is closed, the next start finds the unfinished step.
   store.close();
   const next = openStore(root);
   beforeCleanup(root, () => next.close());
-  assert.equal(next.messages(id).length, 2);
-  assert.equal(next.actions(id)[0].status, 'interrupted');
+  assert.equal(next.messages.of(id).length, 2);
+  assert.equal(next.actions.of(id)[0].status, 'interrupted');
 });
 
 test('what the app asks most often is answered from an index, in old databases too, and deleted text is gone from the file', async t => {
@@ -289,12 +289,12 @@ test('what the app asks most often is answered from an index, in old databases t
   assert.match(plan("SELECT SUM(cost) FROM usage WHERE session_id='x'"), /COVERING INDEX usage_session/);
   assert.match(plan("SELECT MAX(created) FROM messages WHERE session_id='x'"), /COVERING INDEX messages_created/);
   assert.match(plan("UPDATE actions SET status='x' WHERE status IN ('pending','running')"), /INDEX actions_open/);
-  const session = store.createSession('chat');
-  store.addMessage(session.id, 'user', [{ type: 'text', text: marker }]);
+  const session = store.conversations.create('chat');
+  store.messages.add(session.id, 'user', [{ type: 'text', text: marker }]);
   store.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
   const file = String(store.db.prepare('PRAGMA database_list').get()!.file);
   assert.ok((await fs.readFile(file)).includes(marker));
-  store.deleteSession(session.id);
+  store.conversations.remove(session.id);
   store.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
   assert.ok(!(await fs.readFile(file)).includes(marker));
 });
@@ -303,7 +303,7 @@ test('a database from a newer version of the app is refused and stays as it is',
   const root = await fixture(t);
   const file = path.join(root, 'my-ai-tokens.sqlite');
   const store = openStore(root);
-  store.createSession('chat');
+  store.conversations.create('chat');
   store.db.exec(`PRAGMA user_version=${schemaVersion + 1}`);
   store.close();
   const before = await fs.readFile(file);
@@ -336,12 +336,12 @@ test('several changes are saved together or not at all, also when an old databas
   assert.throws(
     () =>
       store.transaction(() => {
-        store.createSession('chat');
+        store.conversations.create('chat');
         throw new Error('stopped here');
       }),
     /stopped here/
   );
-  assert.equal(store.sessions().length, 0);
+  assert.equal(store.conversations.list().length, 0);
   // SQLite can undo everything on its own. The reason is still the error that is reported.
   assert.throws(
     () =>
@@ -351,8 +351,8 @@ test('several changes are saved together or not at all, also when an old databas
       }),
     /the disk is full/
   );
-  assert.ok(store.transaction(() => store.createSession('chat')).id);
-  assert.equal(store.sessions().length, 1);
+  assert.ok(store.transaction(() => store.conversations.create('chat')).id);
+  assert.equal(store.conversations.list().length, 1);
 });
 
 test('a damaged database is reported and left alone, and one damaged message does not hide the others', async t => {
@@ -369,14 +369,14 @@ test('a damaged database is reported and left alone, and one damaged message doe
   }
   await fs.rm(file);
   let store = openStore(root);
-  const { id } = store.createSession('chat');
-  for (const text of ['one', 'two', 'three']) store.addMessage(id, 'user', [{ type: 'text', text }]);
+  const { id } = store.conversations.create('chat');
+  for (const text of ['one', 'two', 'three']) store.messages.add(id, 'user', [{ type: 'text', text }]);
   store.saveSettings({ ...store.settings(), budget: 3 });
   store.db.exec(`UPDATE messages SET content='[{"type":"te' WHERE rowid=2`);
   store.close();
   store = openStore(root);
   assert.deepEqual(
-    store.messages(id).map(message => message.content[0].text),
+    store.messages.of(id).map(message => message.content[0].text),
     ['one', '[This message cannot be shown: its saved data is damaged.]', 'three']
   );
   // Falling back to the default settings would quietly raise the spending limit.

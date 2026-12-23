@@ -1,5 +1,5 @@
 // A folder the model may use: which paths in it are allowed, and reading files.
-import { promises as fs } from 'node:fs';
+import { constants, promises as fs } from 'node:fs';
 import path from 'node:path';
 import { cutOffMessage, isCutOff, mediaLimits, sniffMedia } from '../media.ts';
 import { allowedPath, verifyRoot } from './paths.ts';
@@ -11,6 +11,9 @@ export const maxTextFile = 1e6;
 export const textFileSize = '1 MB';
 // The largest file read_file will stream through (the model still sees at most 1,500 lines per call).
 const maxStreamBytes = 200e6;
+// Opening a named pipe would wait for somebody to write into it. This way it opens at once and turns out not to be a file. Windows has no such
+// pipes among its files, and no such setting.
+const withoutWaiting = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0);
 const notUtf8 = () =>
   new Error('This file is not valid UTF-8 text. It may be damaged, or saved in another encoding such as Windows-1250 or UTF-16.');
 
@@ -72,15 +75,7 @@ export class Workspace {
   }
   // limit is the largest file read whole into memory. read_file is not bound by it: readLines streams the file.
   async read(relative: unknown, checkIgnored = true, limit = maxTextFile): Promise<string> {
-    const filename = await this.resolve(relative, false, checkIgnored);
-    const info = await fs.stat(filename);
-    if (!info.isFile()) throw new Error('Only text files can be opened.');
-    if (info.size > limit) {
-      throw new Error(
-        `This file is ${(info.size / 1e6).toFixed(1)} MB. Only text files up to ${limit / 1e6} MB can be opened whole. The model can read it in parts and search it.`
-      );
-    }
-    const data = await fs.readFile(filename);
+    const data = await wholeFile(await this.resolve(relative, false, checkIgnored), limit);
     if (data.includes(0)) throw new Error('Binary files cannot be opened.');
     try {
       return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data);
@@ -93,7 +88,7 @@ export class Workspace {
   async media(relative: unknown): Promise<{ type: string; pdf: boolean; bytes: Buffer } | null> {
     if (typeof relative !== 'string' || !/\.(png|jpe?g|gif|webp|pdf)$/i.test(relative)) return null;
     const filename = await this.resolve(relative);
-    const handle = await fs.open(filename, 'r');
+    const handle = await fs.open(filename, withoutWaiting);
     try {
       const info = await handle.stat();
       if (!info.isFile()) return null;
@@ -138,6 +133,22 @@ export class Workspace {
         ? `\n[Showing lines ${first}-${shown} of ${total}. Call read_file again with start_line=${shown + 1} to continue.]`
         : '';
     return `[${label} · lines ${first}-${shown} of ${total}]\n${rows.join('\n')}${more}`;
+  }
+}
+// What is checked is the file that is read, also when another one takes its name in between.
+async function wholeFile(filename: string, limit: number): Promise<Buffer> {
+  const handle = await fs.open(filename, withoutWaiting);
+  try {
+    const info = await handle.stat();
+    if (!info.isFile()) throw new Error('Only text files can be opened.');
+    if (info.size > limit) {
+      throw new Error(
+        `This file is ${(info.size / 1e6).toFixed(1)} MB. Only text files up to ${limit / 1e6} MB can be opened whole. The model can read it in parts and search it.`
+      );
+    }
+    return await handle.readFile();
+  } finally {
+    await handle.close();
   }
 }
 // The lines from `first` to `last` with their numbers, as far as they fit, the number of the last one shown, and how many the file has.

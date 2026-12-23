@@ -127,19 +127,25 @@ function showOutput({ id, command }: ProcessView) {
     title: t('activity.outputOf', { command }),
     body: loaded(
       () => get<ProcessOutput>(`/api/processes/${id}`),
-      ({ output, dropped }) =>
+      ({ output, dropped, left }) =>
         h(
           'div',
           { class: 'stack' },
+          left ? note('warn', t('activity.processLeftNote')) : null,
           dropped ? h('p', { class: 'fine' }, t('activity.outputDropped', { count: dropped })) : null,
           codeBox(output || t('activity.outputNone'), { wrap: true })
         )
     )
   });
 }
+function endOf({ code, left }: ProcessView) {
+  if (left) return h('span', { class: 'fine warn', 'data-tip': t('activity.processLeftNote') }, t('activity.processLeft'));
+  // Without a code it did not end by itself.
+  return h('span', { class: 'fine' }, code === null ? t('activity.processStopped') : t('activity.processEnded', { code: String(code) }));
+}
 const processRow = (item: ProcessView): Entry => ({
   key: item.id,
-  stamp: `${item.running} ${item.code}`,
+  stamp: `${item.running} ${item.code} ${item.left}`,
   draw: () =>
     h(
       'div',
@@ -150,9 +156,7 @@ const processRow = (item: ProcessView): Entry => ({
         { type: 'button', 'data-tip': item.command, onclick: () => showOutput(item) },
         h('span', { class: 'mono cut' }, item.command)
       ),
-      item.running
-        ? button({ label: t('action.stop'), icon: 'stop', small: true, onclick: () => stopProcess(item.id) })
-        : h('span', { class: 'fine' }, t('activity.processEnded', { code: String(item.code ?? '?') }))
+      item.running ? button({ label: t('action.stop'), icon: 'stop', small: true, onclick: () => stopProcess(item.id) }) : endOf(item)
     )
 });
 function activity(): HTMLElement {

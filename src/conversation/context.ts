@@ -113,14 +113,14 @@ export function transcript(messages: ApiMessage[], previousSummary?: string | nu
     .join('\n\n---\n\n');
 }
 
-type HistoryStore = Pick<Store, 'messages' | 'compaction' | 'blob'>;
+type HistoryStore = Pick<Store, 'messages' | 'attachments'>;
 // The conversation as a model gets to see it.
 export const sharedMessages = (store: Pick<Store, 'messages'>, sessionId: string): StoredMessage[] =>
-  store.messages(sessionId).filter(message => !isDeclined(message));
+  store.messages.of(sessionId).filter(message => !isDeclined(message));
 // `bound`: this provider signs reasoning together with everything in front of it (see ReasoningScope).
 export function buildHistory(store: HistoryStore, sessionId: string, bound = true): StoredMessage[] {
   const messages = sharedMessages(store, sessionId);
-  const compaction = store.compaction(sessionId);
+  const compaction = store.messages.compaction(sessionId);
   const from = locate(messages, compaction);
   let visible = messages;
   if (compaction && from >= 0) {
@@ -140,8 +140,8 @@ export function buildHistory(store: HistoryStore, sessionId: string, bound = tru
   return visible.map(message => ({ ...message, content: message.content.map(block => expandBlock(store, block)) }));
 }
 
-function attachmentBlock(store: Pick<Store, 'blob'>, placeholder: AttachmentBlock): TextBlock | ImageBlock | DocumentBlock {
-  const row = store.blob(placeholder.blob);
+function attachmentBlock(store: Pick<Store, 'attachments'>, placeholder: AttachmentBlock): TextBlock | ImageBlock | DocumentBlock {
+  const row = store.attachments.get(placeholder.blob);
   if (!row) return { type: 'text', text: `[Attachment "${placeholder.name}" is no longer available.]` };
   const data = Buffer.from(row.data).toString('base64');
   return row.media_type === 'application/pdf'
@@ -149,7 +149,7 @@ function attachmentBlock(store: Pick<Store, 'blob'>, placeholder: AttachmentBloc
     : { type: 'image', source: { type: 'base64', media_type: row.media_type, data } };
 }
 // Turns stored attachment placeholders into API blocks. A tool result may hold one too: read_file shows project images and PDFs that way.
-export function expandBlock(store: Pick<Store, 'blob'>, block: ContentBlock): ContentBlock {
+export function expandBlock(store: Pick<Store, 'attachments'>, block: ContentBlock): ContentBlock {
   if (block.type === 'attachment') return attachmentBlock(store, block);
   if (block.type === 'tool_result' && Array.isArray(block.content)) {
     return { ...block, content: block.content.map(item => (item?.type === 'attachment' ? attachmentBlock(store, item) : item)) };

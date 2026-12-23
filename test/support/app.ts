@@ -19,7 +19,10 @@ type Loose<T> = { [K in keyof T]: T[K] extends (...args: infer A) => unknown ? (
 // The functions of a module, for tests that call them with only the fields that matter there. Names are still checked, arguments are not.
 export const loosely = <T extends object>(module: T) =>
   module as { [K in keyof T]: T[K] extends (...args: any[]) => unknown ? (...args: any[]) => any : T[K] };
-export const openStore = (folder: string): Loose<Store> => new Store(folder);
+// The parts of the store, read loosely in the same way.
+type Part = 'conversations' | 'messages' | 'attachments' | 'actions' | 'spending' | 'batches';
+type LooseStore = Omit<Loose<Store>, Part> & { [P in Part]: Loose<Store[P]> };
+export const openStore = (folder: string): LooseStore => new Store(folder);
 
 // Runs when the test ends, before its folder is deleted: things that keep files open are closed here.
 const cleanups = new Map<string, (() => unknown)[]>();
@@ -121,7 +124,7 @@ export async function appFixture(
     batches: { create: unused, status: unused, results: unused, ...batches },
     message: (request, auth, handlers) => {
       bodies.push(structuredClone(request));
-      reserves.push(app.store.ledger()[0]?.cost);
+      reserves.push(app.store.spending.ledger()[0]?.cost);
       return answer(request, auth, { ...silent, ...handlers });
     }
   };
@@ -168,7 +171,7 @@ export async function appFixture(
   const run = (session: { id: string }, text: string) => request(`/api/sessions/${session.id}/run`, { text, detach: true });
   return {
     ...app,
-    store: app.store as Loose<Store>,
+    store: app.store as LooseStore,
     root,
     base,
     raw,

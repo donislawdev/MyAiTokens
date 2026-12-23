@@ -33,9 +33,7 @@ test('a conversation: the answer arrives, it is still there after a reload, and 
   assert.equal(await page.run(() => document.querySelectorAll('.prose img, .prose script, .prose iframe').length), 0);
   await page.waitGone('Stop');
   assert.match(await page.run(() => location.hash), /^#\/[\w-]{36}$/);
-  await page.run(() => {
-    location.reload();
-  });
+  await page.reload();
   await page.waitFor('onerror');
   assert.equal(await page.run(() => (globalThis as { hacked?: boolean }).hacked), undefined);
   assert.deepEqual(page.errors, []);
@@ -172,20 +170,35 @@ test('a wrong key is refused with a reason, a good one brings its models, and a 
       page.run(() => [...document.querySelectorAll('.provider .label.good')].length).then(found => found === count)
     );
   await connected(4);
-  // The switch was on, so the key is saved. Turning it off keeps the key only until the app is closed.
+  // The switch was on, so the key is saved. Turning it off keeps the key only until the app is closed. The server knows it before the page has
+  // drawn the card again, and a click in between would meet a card that is just being replaced.
   const saved = () =>
     page.run(() =>
       fetch('/api/state')
         .then(answer => answer.json())
         .then(state => state.providers.filter(provider => provider.keySource === 'safe').length)
     );
-  await until('the key to be saved', async () => (await saved()) === 1);
+  assert.equal(await saved(), 1);
+  await page.run(() => document.querySelector('.provider:has(.label.good) .provider-saved')?.classList.add('before'));
   await page.click('css:.provider:has(.label.good) .provider-saved .switch');
-  await until('the key to be forgotten', async () => (await saved()) === 0);
+  await until('the card to be drawn again', () => page.run(() => !document.querySelector('.provider-saved.before')));
+  assert.equal(await saved(), 0);
+  // Saved again, while the page still waits to hear about it: a saved key is never removed without a question.
+  await page.run(() => {
+    const send = globalThis.fetch;
+    globalThis.fetch = async (address, options) => {
+      if (address === '/api/state') {
+        await new Promise<void>(resolve => Object.assign(globalThis, { goOn: resolve }));
+        globalThis.fetch = send;
+      }
+      return send(address, options);
+    };
+  });
   await page.click('css:.provider:has(.label.good) .provider-saved .switch');
-  await until('the key to be saved again', async () => (await saved()) === 1);
+  await until('the page to ask what is new', () => page.run(() => 'goOn' in globalThis));
   await page.click('css:.provider:has(.provider-saved input:checked):has(.label.good) .button.plain');
   await page.waitFor('Remove the saved key of');
+  await page.run(() => (globalThis as unknown as { goOn: () => void }).goOn());
   await page.click('css:dialog:last-of-type .button.danger');
   await connected(3);
   assert.equal(await saved(), 0);
@@ -397,10 +410,28 @@ test('the keyboard is enough: a new conversation, a dialog that gives the focus 
   await page.type('haiku 5.5');
   await page.key('Enter');
   await page.waitFor('Claude Haiku 5.5');
-  await page.run(() => {
-    location.reload();
-  });
+  await page.reload();
   await page.waitFor('Claude Haiku 5.5');
   assert.equal(await page.run(() => document.documentElement.dataset.theme), 'dusk');
+  assert.deepEqual(page.errors, []);
+});
+
+test('the list of conversations does not move under the pointer, and shows the new order when the pointer has left', async () => {
+  const page = await person();
+  const titles = () => page.run(() => [...document.querySelectorAll('.conversation-title')].map(node => node.textContent));
+  const last = (await titles()).at(-1) ?? '';
+  await openConversation(page, last);
+  const before = await titles();
+  // The new order arrives right after the message has gone, so the pointer has to be there first. A click on the message field would take it away.
+  await page.hover('css:.conversation:not(.open) .conversation-open');
+  await page.run(() => document.querySelector<HTMLElement>('#prompt')?.focus());
+  await page.type('And one more thing');
+  await page.key('Enter');
+  await page.waitFor('Stop');
+  await page.waitGone('Stop', 12000);
+  await until('the answer to be paid for', async () => (await page.run(() => document.querySelectorAll('.live-dot').length)) === 0);
+  assert.deepEqual(await titles(), before);
+  await page.hover('css:#prompt');
+  await until('the new order', async () => JSON.stringify(await titles()) !== JSON.stringify(before));
   assert.deepEqual(page.errors, []);
 });

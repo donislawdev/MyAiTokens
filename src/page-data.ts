@@ -109,6 +109,8 @@ export interface ProcessView {
   running: boolean;
   code: number | null;
   ended: string | null;
+  // It is over, and something that it started may still be running. The app cannot stop that and does not read its output any more.
+  left: boolean;
 }
 export interface ProcessOutput extends ProcessView {
   output: string;

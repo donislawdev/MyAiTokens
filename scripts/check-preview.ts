@@ -55,8 +55,9 @@ test('a page of the project works in the preview, and nothing of the project get
   const said = await page.run(
     source =>
       new Promise<{ color: string; read: number }>(resolve => {
-        addEventListener('message', ({ data }) => {
-          resolve(data);
+        // A page in the preview has no address of its own that others could recognize, and says so.
+        addEventListener('message', ({ data, origin }) => {
+          if (origin === 'null') resolve(data);
         });
         const frame = document.createElement('iframe');
         frame.setAttribute('sandbox', 'allow-scripts');

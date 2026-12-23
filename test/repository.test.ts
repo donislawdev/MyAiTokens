@@ -42,6 +42,7 @@ const front: Record<string, string> = {
   '.gitignore': 'what stays on the computer',
   '.prettierignore': 'what is not formatted',
   '.prettierrc.json': 'the format of the code',
+  '.sonarcloud.properties': 'what SonarQube leaves out',
   'CHANGELOG.md': 'what is new, for the people who use the app',
   'CODE_OF_CONDUCT.md': 'how we treat each other',
   'CONTRIBUTING.md': 'how to take part',

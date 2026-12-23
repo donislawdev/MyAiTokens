@@ -36,9 +36,11 @@ const windows = process.platform === 'win32';
 export const launch = (executable: string, args: string[], options: SpawnOptions): ChildProcess =>
   spawn(findProgram(executable), args, { ...options, shell: false, windowsHide: true, detached: !windows });
 // Stops a command together with everything it started, such as the server behind `npm run dev`.
-export function killTree(child: ChildProcess) {
+function killTree(child: ChildProcess) {
   if (!child.pid) return;
   if (windows) {
+    // What it started can only be found through it. After its end, Windows may have given its number to a program that has nothing to do with it.
+    if (child.exitCode !== null || child.signalCode !== null) return;
     const tool = path.join(windowsFolder(), 'System32', 'taskkill.exe');
     spawn(tool, ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' })
       .on('error', () => child.kill())
@@ -52,6 +54,43 @@ export function killTree(child: ChildProcess) {
   } catch {
     child.kill('SIGKILL');
   }
+}
+
+// Milliseconds without output after a program has ended or was stopped, until nobody waits any longer for what it left behind.
+const quiet = 3000;
+// What a program starts can keep its output open, and would keep everyone waiting for as long as it runs. So its output is let go when nothing
+// has come for a while after its end, and `abandoned` is called. After `stop` even a talkative helper gets no more time.
+export function watchEnd(child: ChildProcess, abandoned: () => void) {
+  let patience: NodeJS.Timeout | undefined;
+  let stopped = false;
+  let closed = false;
+  const wait = () => {
+    clearTimeout(patience);
+    patience = setTimeout(() => {
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      abandoned();
+    }, quiet);
+  };
+  child.on('exit', () => {
+    if (!stopped) wait();
+  });
+  // An error is not the end: it can also say that the program could not be stopped.
+  child.on('close', () => {
+    closed = true;
+    clearTimeout(patience);
+  });
+  return {
+    heard: () => {
+      if (patience && !stopped) wait();
+    },
+    stop: () => {
+      if (closed) return;
+      killTree(child);
+      if (!stopped) wait();
+      stopped = true;
+    }
+  };
 }
 
 // Passes on what a program writes, as text. A letter of several bytes can arrive in two pieces, so each stream keeps the unfinished one.
@@ -88,8 +127,6 @@ interface CaptureResult {
   rest: string;
   total: number;
 }
-// Milliseconds without output after a program has ended or was stopped, until nobody waits any longer for what it left behind.
-const quiet = 3000;
 export function capture(executable: string, args: string[], cwd: string, options: CaptureOptions = {}): Promise<CaptureResult> {
   const { timeout = 60000, maxBytes = 64000, signal, onOutput } = options;
   return new Promise((resolve, reject) => {
@@ -100,10 +137,7 @@ export function capture(executable: string, args: string[], cwd: string, options
     let rest = '';
     let total = 0;
     let live = 0;
-    let code: number | null = null;
-    let over = false;
     let left = false;
-    let patience: NodeJS.Timeout | undefined;
     const tail = options.tail || 0;
     const liveLimit = options.live ?? maxBytes;
     const child = launch(executable, args, { cwd, env: { ...safeEnvironment(), ...options.env }, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -111,18 +145,12 @@ export function capture(executable: string, args: string[], cwd: string, options
     if (!stdin || !stdout || !stderr) throw new Error('The program has no output.'); // TypeScript cannot know that the three pipes above are there.
     stdin.on('error', () => {}); // The program may end without reading it.
     stdin.end(options.input);
-    // What a program starts can keep its output open, and would keep this waiting for as long as it runs.
-    const letGo = () => {
-      clearTimeout(patience);
-      patience = setTimeout(() => {
-        left = true;
-        stdout.destroy();
-        stderr.destroy();
-        end();
-      }, quiet);
-    };
+    const ending = watchEnd(child, () => {
+      left = true;
+      end();
+    });
     const append = (text: string) => {
-      if (over) letGo();
+      ending.heard();
       total += text.length;
       const room = Math.max(0, maxBytes - output.length);
       output += text.slice(0, room);
@@ -145,26 +173,21 @@ export function capture(executable: string, args: string[], cwd: string, options
           }
         : append
     );
-    const kill = () => {
-      killTree(child);
-      if (!patience) letGo();
-    };
     const timer = setTimeout(() => {
       timedOut = true;
-      kill();
+      ending.stop();
     }, timeout);
-    signal?.addEventListener('abort', kill, { once: true });
-    if (signal?.aborted) kill();
+    signal?.addEventListener('abort', ending.stop, { once: true });
+    if (signal?.aborted) ending.stop();
     const done = () => {
       clearTimeout(timer);
-      clearTimeout(patience);
-      signal?.removeEventListener('abort', kill);
+      signal?.removeEventListener('abort', ending.stop);
     };
     // With `tail` the caller joins the two parts itself. Without it the text only says that it was cut.
     const end = () => {
       done();
       resolve({
-        code,
+        code: child.exitCode,
         output: !tail && truncated ? `${output}${cutNote}` : output,
         errors,
         cut: truncated,
@@ -178,11 +201,6 @@ export function capture(executable: string, args: string[], cwd: string, options
     child.on('error', error => {
       done();
       reject(error);
-    });
-    child.on('exit', result => {
-      code = result;
-      over = true;
-      letGo();
     });
     child.on('close', end);
   });

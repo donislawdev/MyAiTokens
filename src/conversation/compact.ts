@@ -52,7 +52,7 @@ export async function compactSession({
   const price = getPrice(model, settings.priceOverrides);
   if (!price) throw new Error(`No token prices are known for the summary model "${model}". Choose another summary model in Settings.`);
   const messages = sharedMessages(store, session.id);
-  const plan = planCompaction(messages, store.compaction(session.id), settings.compactKeep);
+  const plan = planCompaction(messages, store.messages.compaction(session.id), settings.compactKeep);
   if (!plan) {
     throw Object.assign(new Error('There is nothing to summarize yet. The most recent turns are always kept as written.'), {
       code: 'NOTHING'
@@ -101,6 +101,6 @@ export async function compactSession({
       `${problem || 'The model returned an empty summary.'} The conversation was left unchanged. Try again, or choose another summary model in Settings.`
     );
   }
-  store.saveCompaction(session.id, summary, messages[plan.to].id);
+  store.messages.saveCompaction(session.id, summary, messages[plan.to].id);
   return { cost, summarized: plan.to - plan.from, summaryLength: summary.length };
 }

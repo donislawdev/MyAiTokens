@@ -61,7 +61,7 @@ test('a failed development command is returned as a tool error with its output',
   await collectEvents(await app.request(`/api/sessions/${session.id}/run`, { text: 'Run the test' }), async event => {
     if (event.type === 'action' && event.data.status === 'pending') await app.request(`/api/actions/${event.data.id}`, { approved: true });
   });
-  assert.equal(app.store.actions(session.id)[0].status, 'failed');
+  assert.equal(app.store.actions.of(session.id)[0].status, 'failed');
   const result = finalBody.messages[2].content[0];
   assert.equal(result.is_error, true);
   assert.match(result.content, /Test failed/);
@@ -195,7 +195,7 @@ test('Always allow remembers one exact command for one project, and refuses risk
       assert.equal((await app.request(`/api/actions/${event.data.id}`, { approved: true, always: true })).status, 200);
     }
   });
-  const repo = app.store.session(session.id).repo;
+  const repo = app.store.conversations.get(session.id).repo;
   assert.deepEqual(app.store.settings().commandRules[repo], [{ executable: 'node', args: command.args }]);
   app.queue.push(toolResponse('run_command', command, 't2'), textResponse('Again.'));
   const pending: any[] = [];
@@ -309,14 +309,11 @@ test('a background process keeps running after its step, Claude reads its output
   assert.match(listed.text, /running · node -e/);
   assert.match(stopped.text, /Stopped process/);
   const [item] = app.processes.list(session.id);
-  for (let waited = 0; app.processes.list(session.id)[0].running && waited < 10000; waited += 100) {
-    await new Promise(resolve => setTimeout(resolve, 100));
-  }
-  assert.equal(app.processes.list(session.id)[0].running, false);
+  assert.deepEqual([item.running, item.left], [false, false]);
   const shown = await (await app.request(`/api/processes/${item.id}`)).json();
   assert.match(shown.output, /ready on 4321/);
   assert.equal((await app.request('/api/processes/00000000/stop', {})).status, 404);
-  assert.equal(app.store.actions(session.id)[0].payload.background, true);
+  assert.equal(app.store.actions.of(session.id)[0].payload.background, true);
 });
 
 test('inline code, paths outside the project, and Git location options always need a person', async t => {
@@ -406,9 +403,9 @@ test('the project check runs after Claude changes files, and a failure goes back
   // The check is chosen from a command that already ran in the project.
   app.queue.push(toolResponse('run_command', { executable: 'node', args: ['check.js'], reason: 'Check.' }, 't0'), textResponse('Passed.'));
   await turn(app, session, { text: 'Run the check' });
-  const ran = app.store.actions(session.id).find(action => action.kind === 'command');
+  const ran = app.store.actions.of(session.id).find(action => action.kind === 'command');
   assert.equal((await app.request('/api/checks', { actionId: ran.id })).status, 200);
-  const repo = app.store.session(session.id).repo;
+  const repo = app.store.conversations.get(session.id).repo;
   assert.deepEqual(app.store.settings().checkCommands[repo], { executable: 'node', args: ['check.js'] });
   app.queue.push(
     toolResponse('edit_file', { path: 'state.txt', old_text: 'good', new_text: 'bad' }, 't1'),
@@ -417,20 +414,20 @@ test('the project check runs after Claude changes files, and a failure goes back
     textResponse('Fixed.')
   );
   const events = await turn(app, session, { text: 'Break and fix it' });
-  const messages = app.store.messages(session.id);
+  const messages = app.store.messages.of(session.id);
   const note = messages.find(message => message.role === 'user' && message.content[0]?.text?.startsWith('[Automatic project check'));
   assert.match(note.content[0].text, /`node check\.js` failed with exit code 1/);
   assert.match(note.content[0].text, /state is bad/);
   assert.equal(messages.at(-1).content[0].text, 'Fixed.');
   assert.ok(events.some(event => event.type === 'notice' && /Project check passed/.test(event.data.text)));
   // A turn without file changes runs no check.
-  const before = app.store.actions(session.id).length;
+  const before = app.store.actions.of(session.id).length;
   await turn(app, session, { text: 'Just talk' });
-  assert.equal(app.store.actions(session.id).length, before);
+  assert.equal(app.store.actions.of(session.id).length, before);
   // Commands that are always reviewed cannot become checks.
   app.queue.push(toolResponse('run_command', { executable: 'git', args: ['push'], reason: 'x' }, 't3'), textResponse('Ok.'));
   await turn(app, session, { text: 'Push' });
-  const push = app.store.actions(session.id).find(action => action.payload.args?.[0] === 'push');
+  const push = app.store.actions.of(session.id).find(action => action.payload.args?.[0] === 'push');
   assert.equal((await app.request('/api/checks', { actionId: push.id })).status, 400);
   assert.equal((await app.request('/api/checks', { remove: repo })).status, 200);
   assert.equal(app.store.settings().checkCommands[repo], undefined);

@@ -84,9 +84,9 @@ test('images and PDFs are stored separately, expanded for every request, and ser
   assert.equal((await app.request(`/api/sessions/${other.id}/attachments/${placeholders[0].blob}`)).status, 404);
   await collectEvents(await app.request(`/api/sessions/${session.id}/run`, { text: 'And again' }));
   assert.equal(bodies[1].messages[0].content[0].type, 'image');
-  assert.ok(!JSON.stringify(app.store.messages(session.id)).includes(png.toString('base64')));
+  assert.ok(!JSON.stringify(app.store.messages.of(session.id)).includes(png.toString('base64')));
   await app.request(`/api/sessions/${session.id}`, undefined, { method: 'DELETE' });
-  assert.equal(app.store.blob(placeholders[0].blob), undefined);
+  assert.equal(app.store.attachments.get(placeholders[0].blob), undefined);
 });
 
 test('binary attachments are validated by content, size, and name', async t => {
@@ -105,7 +105,7 @@ test('binary attachments are validated by content, size, and name', async t => {
   assert.equal(response.status, 400);
   assert.match((await response.json()).error, /limit/);
   assert.equal(app.requests(), 0);
-  assert.equal(app.store.messages(session.id).length, 0);
+  assert.equal(app.store.messages.of(session.id).length, 0);
 });
 
 // A file whose end is missing would be refused by the API with every later message, because it stays in the conversation.
@@ -149,7 +149,7 @@ test('a cut off image or PDF is refused with what to do, and nothing is sent', a
   assert.equal(response.status, 400);
   assert.match((await response.json()).error, /shot\.png is damaged: its end is missing/);
   assert.equal(app.requests(), 0);
-  assert.equal(app.store.messages(session.id).length, 0);
+  assert.equal(app.store.messages.of(session.id).length, 0);
   await fs.writeFile(path.join(app.root, 'logo.png'), png.subarray(0, 40));
   await assert.rejects(new Workspace(await rootPath(app.root)).media('logo.png'), /logo\.png is damaged/);
 });
@@ -185,7 +185,7 @@ test('storage statistics list attachments, and removing them keeps the conversat
   assert.equal((await cleared.json()).removed.count, 1);
   storage = await (await app.request('/api/storage')).json();
   assert.equal(storage.attachments.count, 0);
-  const placeholder = app.store.messages(session.id)[0].content.find(block => block.type === 'attachment');
+  const placeholder = app.store.messages.of(session.id)[0].content.find(block => block.type === 'attachment');
   assert.equal((await app.request(`/api/sessions/${session.id}/attachments/${placeholder.blob}`)).status, 404);
   await collectEvents(await app.request(`/api/sessions/${session.id}/run`, { text: 'Again' }));
   const replayed = bodies.at(-1).messages[0].content[0];
@@ -221,17 +221,17 @@ test('read_file shows a PNG from the project to the model, and keeps the file ou
   );
   const events = await turn(app, session, { text: 'Look at the logo' });
   assert.ok(!events.some(event => event.type === 'error'));
-  const stored = app.store.messages(session.id).find(message => message.content.some(block => block.type === 'tool_result'));
+  const stored = app.store.messages.of(session.id).find(message => message.content.some(block => block.type === 'tool_result'));
   const placeholder = stored.content[0].content.find(block => block.type === 'attachment');
   assert.equal(placeholder.kind, 'image');
   assert.ok(!JSON.stringify(stored).includes(png.toString('base64')));
-  assert.deepEqual(Buffer.from(app.store.blob(placeholder.blob).data), png);
+  assert.deepEqual(Buffer.from(app.store.attachments.get(placeholder.blob).data), png);
   // A later request still carries the image, and a fork gets its own copy of the file.
-  const fork = forkConversation(app.store as any, session.id, app.store.messages(session.id).at(-1).id);
-  const copied = app.store
-    .messages(fork.id)
+  const fork = forkConversation(app.store as any, session.id, app.store.messages.of(session.id).at(-1).id);
+  const copied = app.store.messages
+    .of(fork.id)
     .find(message => message.content.some(block => block.type === 'tool_result'))
     .content[0].content.find(block => block.type === 'attachment');
   assert.notEqual(copied.blob, placeholder.blob);
-  assert.deepEqual(Buffer.from(app.store.blob(copied.blob).data), png);
+  assert.deepEqual(Buffer.from(app.store.attachments.get(copied.blob).data), png);
 });

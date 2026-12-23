@@ -14,29 +14,29 @@ test('usage survives conversation deletion and estimated records can be reconcil
   const root = await fixture(t);
   const store = openStore(root);
   beforeCleanup(root, () => store.close());
-  const session = store.createSession('chat');
-  store.addMessage(session.id, 'user', [{ type: 'text', text: 'hello' }]);
-  store.recordUsage(session.id, 'test', {}, 0.5, { estimated: true });
-  const [usage] = store.ledger();
-  store.deleteSession(session.id);
-  assert.equal(store.spent(), 0.5);
-  assert.equal(store.messages(session.id).length, 0);
-  store.reconcileUsage(usage.id, 0.1);
-  assert.equal(store.spent(), 0.1);
-  assert.match(store.ledger()[0].note, /Manually/);
-  assert.throws(() => store.reconcileUsage(usage.id, 0), /Only estimated/);
+  const session = store.conversations.create('chat');
+  store.messages.add(session.id, 'user', [{ type: 'text', text: 'hello' }]);
+  store.spending.record(session.id, 'test', {}, 0.5, { estimated: true });
+  const [usage] = store.spending.ledger();
+  store.conversations.remove(session.id);
+  assert.equal(store.spending.total(), 0.5);
+  assert.equal(store.messages.of(session.id).length, 0);
+  store.spending.reconcile(usage.id, 0.1);
+  assert.equal(store.spending.total(), 0.1);
+  assert.match(store.spending.ledger()[0].note, /Manually/);
+  assert.throws(() => store.spending.reconcile(usage.id, 0), /Only estimated/);
 });
 
 test('conversation exports include usage older than the 500-row overview', async t => {
   const app = await appFixture(t);
   const first = await app.create();
   const second = await app.create();
-  app.store.recordUsage(first.id, 'test', {}, 0.02);
+  app.store.spending.record(first.id, 'test', {}, 0.02);
   // As one change: 501 separate ones can keep the server of this process from answering for longer than a connection stays open.
   app.store.transaction(() => {
-    for (let index = 0; index < 501; index++) app.store.recordUsage(second.id, 'test', {}, 0);
+    for (let index = 0; index < 501; index++) app.store.spending.record(second.id, 'test', {}, 0);
   });
-  assert.equal(app.store.ledger().length, 500);
+  assert.equal(app.store.spending.ledger().length, 500);
   const exported = await (await app.request(`/api/sessions/${first.id}/export`)).json();
   assert.equal(exported.usage.length, 1);
   assert.equal(exported.usage[0].cost, 0.02);
@@ -47,8 +47,8 @@ test('cache reads and writes are billed at their own rates in a settled request'
   const app = await appFixture(t, { message: async () => ({ ...textResponse(), usage }) });
   const session = await app.create();
   await collectEvents(await app.request(`/api/sessions/${session.id}/run`, { text: 'Billing' }));
-  assert.ok(Math.abs(app.store.spent() - calculateCost(usage, prices['claude-sonnet-5-5'])) < 1e-12);
-  assert.equal(app.store.lastInputTokens(session.id), 6100);
+  assert.ok(Math.abs(app.store.spending.total() - calculateCost(usage, prices['claude-sonnet-5-5'])) < 1e-12);
+  assert.equal(app.store.spending.lastInputTokens(session.id), 6100);
 });
 
 test('the server reports cache savings overall and per conversation', async t => {
@@ -67,11 +67,11 @@ test('the context size ignores requests that Anthropic refused', async t => {
   const root = await fixture(t);
   const store = openStore(path.join(root, 'data'));
   try {
-    const session = store.createSession('chat');
-    store.recordUsage(session.id, 'claude-sonnet-5-5', { input_tokens: 500, cache_read_input_tokens: 1500 }, 0.01);
-    store.recordUsage(session.id, 'claude-sonnet-5-5', {}, 0); // Refused with an error response: settled at zero, no usage.
-    assert.equal(store.lastInputTokens(session.id), 2000);
-    assert.equal(store.lastInputTokens(store.createSession('chat').id), null);
+    const session = store.conversations.create('chat');
+    store.spending.record(session.id, 'claude-sonnet-5-5', { input_tokens: 500, cache_read_input_tokens: 1500 }, 0.01);
+    store.spending.record(session.id, 'claude-sonnet-5-5', {}, 0); // Refused with an error response: settled at zero, no usage.
+    assert.equal(store.spending.lastInputTokens(session.id), 2000);
+    assert.equal(store.spending.lastInputTokens(store.conversations.create('chat').id), null);
   } finally {
     store.close();
   }

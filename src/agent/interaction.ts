@@ -84,7 +84,7 @@ async function requestFolder({ store, session, folders, actions }: CodeContext, 
   if (!(await actions.decide(action))) {
     throw new Error('The user denied access to this folder. Continue without it, or ask the user how to proceed.');
   }
-  store.setFolders(session.id, next);
+  store.conversations.setFolders(session.id, next);
   for (const folder of next) folders.add(folder);
   const added = folders.find(root);
   if (!added) throw new Error(`The folder "${root}" could not be added.`);

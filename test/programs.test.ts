@@ -1,9 +1,12 @@
 // Starting other programs: which file really starts, and what is left of it afterwards.
 import assert from 'node:assert/strict';
+import type { ChildProcess } from 'node:child_process';
+import { EventEmitter } from 'node:events';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { capture, runCommand } from '../src/project/commands.ts';
+import { capture, runCommand, watchEnd } from '../src/project/commands.ts';
+import { Processes } from '../src/project/processes.ts';
 import { findProgram, installed, type Computer } from '../src/project/programs.ts';
 import { fixture } from './support/app.ts';
 import { until } from './support/helpers.ts';
@@ -74,8 +77,21 @@ const alive = (id: number) => {
   }
 };
 // A program that starts another one, which holds on to the same output.
-const parent = (after: string, detached = false) =>
-  `const child = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: ${detached}, stdio: ['ignore', 'inherit', 'inherit'] }); console.log('child ' + child.pid); child.unref(); ${after}`;
+const parent = (after: string, detached = false, work = '') =>
+  `const child = require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => {${work}}, 200)'], { detached: ${detached}, stdio: ['ignore', 'inherit', 'inherit'] }); console.log('child ' + child.pid); child.unref(); ${after}`;
+const talks = 'console.log(1)';
+// Ends the program in the background. It has started in the folder of its test, which cannot be deleted before that. One that talks may end by
+// itself, because nobody reads it any more.
+async function endChild(output: string) {
+  const child = Number(/child (\d+)/.exec(output)?.[1]);
+  assert.ok(child);
+  try {
+    process.kill(child);
+  } catch {
+    // It has ended already.
+  }
+  await until(() => !alive(child), 'the end of the program in the background');
+}
 
 test('stopping a command also stops what it has started', async t => {
   const result = await capture(process.execPath, ['-e', parent('setInterval(() => {}, 1000);')], await fixture(t), { timeout: 1500 });
@@ -89,12 +105,55 @@ test('a command that leaves a program running in the background still ends, and 
   const root = await fixture(t);
   const started = Date.now();
   const result = await runCommand({ executable: 'node', args: ['-e', parent('process.exit(0);', true)], ...{ reason: 'x' } }, root);
-  const child = Number(/child (\d+)/.exec(result.output)?.[1]);
-  // It has started in the folder of this test, which cannot be deleted before it has ended.
-  assert.ok(child && alive(child));
-  process.kill(child);
-  await until(() => !alive(child), 'the end of the program in the background');
+  await endChild(result.output);
   assert.equal(result.code, 0);
   assert.match(result.output, /still running, and its output is not read any more/);
   assert.ok(Date.now() - started < 30000);
+});
+
+test('a program in the background that never stops talking cannot keep a command from ending at its time limit', async t => {
+  const started = Date.now();
+  const result = await capture(process.execPath, ['-e', parent('process.exit(0);', true, talks)], await fixture(t), { timeout: 1500 });
+  await endChild(result.output);
+  assert.deepEqual([result.timedOut, result.left], [true, true]);
+  assert.ok(Date.now() - started < 20000);
+});
+
+test('a background process that is stopped, or ends, is over, and what it left behind is not hidden', async t => {
+  const root = await fixture(t);
+  const processes = new Processes();
+  const start = (script: string) => processes.start('a', { executable: 'node', args: ['-e', script], ...{ reason: 'x' } }, root);
+  // Stopping reaches everything that the process started, and what that started. A program in between that has ended breaks this chain.
+  const between = JSON.stringify(parent('process.exit(0);', true, talks));
+  const [stopped, ended] = await Promise.all([
+    start(`require('node:child_process').spawn(process.execPath, ['-e', ${between}], { stdio: 'inherit' }); setInterval(() => {}, 1000);`),
+    start(parent('process.exit(3);', true))
+  ]);
+  await until(() => /child \d+\s+1\s+1/.test(processes.output(stopped.id)?.output ?? ''), 'the program in the background');
+  const after = await processes.stop(stopped.id);
+  await until(() => !processes.output(ended.id)?.running, 'the end of the other process');
+  for (const { id } of [stopped, ended]) await endChild(processes.output(id)?.output ?? '');
+  assert.deepEqual([after?.running, after?.left], [false, true]);
+  assert.deepEqual([processes.output(ended.id)?.code, processes.output(ended.id)?.left], [3, true]);
+  assert.deepEqual(processes.running(), []);
+  assert.equal(await processes.stop('unknown'), null);
+});
+
+test('nobody waits for ever for a program that cannot be stopped, and nothing is done to one that is over', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const watched = () => {
+    const child = new EventEmitter().on('error', () => {});
+    let abandoned = 0;
+    const ending = watchEnd(child as ChildProcess, () => abandoned++);
+    return { child, ending, count: () => abandoned };
+  };
+  const stubborn = watched();
+  stubborn.ending.stop();
+  stubborn.child.emit('error', new Error('not allowed'));
+  const over = watched();
+  over.child.emit('exit');
+  over.child.emit('close');
+  over.ending.stop();
+  t.mock.timers.tick(60000);
+  assert.deepEqual([stubborn.count(), over.count()], [1, 0]);
 });

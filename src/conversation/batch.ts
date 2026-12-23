@@ -263,9 +263,9 @@ export async function previewBatch(input: BatchInput): Promise<BatchPreview> {
 export async function submitBatch(input: BatchInput & { models: Pick<ModelAccess, 'describe' | 'createBatch'> }) {
   const { store, session, models } = input;
   const { settings, items, skipped, requests, reserve, instruction } = await prepareBatch(input);
-  const blocked = guardMessage(store, settings, reserve, { sessionId: session.id });
+  const blocked = guardMessage(store.spending, settings, reserve, { sessionId: session.id });
   if (blocked) throw new Error(blocked);
-  const usageId = store.recordUsage(session.id, settings.model, {}, reserve, {
+  const usageId = store.spending.record(session.id, settings.model, {}, reserve, {
     estimated: true,
     note: 'Batch review (reserved allowance)'
   });
@@ -274,10 +274,10 @@ export async function submitBatch(input: BatchInput & { models: Pick<ModelAccess
     remoteId = await models.createBatch(settings.model, requests);
   } catch (error) {
     // An error response means nothing was queued, so nothing is billed. A broken connection may have created the batch: the allowance stays.
-    if ((errorStatus(error) ?? 0) >= 400) store.updateUsage(usageId, {}, 0, false, 'Batch was not created');
+    if ((errorStatus(error) ?? 0) >= 400) store.spending.update(usageId, {}, 0, false, 'Batch was not created');
     throw error;
   }
-  const batch = store.addBatch({
+  const batch = store.batches.add({
     sessionId: session.id,
     remoteId,
     model: settings.model,
@@ -375,11 +375,12 @@ function addReport(store: Store, batch: Batch, entries: BatchEntry[], note: stri
     '',
     ...body
   ].join('\n');
-  store.addMessage(batch.session_id, 'user', [
+  store.messages.add(batch.session_id, 'user', [
     { type: 'text', text: `Batch review of ${files} (${rateText(rate)}): ${batch.instruction}` }
   ]);
-  store.addMessage(batch.session_id, 'assistant', [{ type: 'text', text: report }]);
-  if (store.session(batch.session_id)?.title === 'Untitled conversation') store.title(batch.session_id, `Batch review \u00b7 ${files}`);
+  store.messages.add(batch.session_id, 'assistant', [{ type: 'text', text: report }]);
+  if (store.conversations.get(batch.session_id)?.title === 'Untitled conversation')
+    store.conversations.rename(batch.session_id, `Batch review \u00b7 ${files}`);
 }
 
 const kindNames: Record<string, string> = { diff: ' (changes)', 'new file': ' (new file)' };
@@ -416,14 +417,14 @@ type PollResult =
   | { status: 'ended'; cost: number; succeeded: number; failed: number };
 export async function pollBatch({ store, models, batch, busy = () => false }: PollInput & { batch: Batch }): Promise<PollResult> {
   const remote = await models.batchState(batch.model, batch.remote_id);
-  store.updateBatch(batch.id, { checked: new Date().toISOString() });
+  store.batches.update(batch.id, { checked: new Date().toISOString() });
   if (!remote.ended) return { status: 'in_progress', counts: remote.counts || null };
-  const session = store.session(batch.session_id);
+  const session = store.conversations.get(batch.session_id);
   // A task that is running in the conversation would get the report in the middle of its messages. Try again later.
   if (session && busy(session.id)) return { status: 'deferred' };
   const answers = await models.batchResults(batch.model, batch.remote_id);
   // Much can happen while the results arrive: another check was quicker, or a task has started in the conversation.
-  if (!store.isBatchOpen(batch.id) || (session && busy(session.id))) return { status: 'deferred' };
+  if (!store.batches.isOpen(batch.id) || (session && busy(session.id))) return { status: 'deferred' };
   const price = getPrice(batch.model, store.settings().priceOverrides, new Date(batch.created));
   const provider = findProvider(batch.model)?.provider;
   const rate = provider?.batchRate ?? 1;
@@ -446,9 +447,9 @@ export async function pollBatch({ store, models, batch, busy = () => false }: Po
   const note = `${succeeded} reviewed${failed ? `, ${failed} without a result` : ''}`;
   // All of it or nothing: after a crash in the middle, the report would be added a second time.
   store.transaction(() => {
-    if (price) store.updateUsage(batch.usage_id, usage, cost, false, `Batch review \u00b7 ${rateText(rate)}`);
-    if (!store.session(batch.session_id)) {
-      store.deleteBatch(batch.id);
+    if (price) store.spending.update(batch.usage_id, usage, cost, false, `Batch review \u00b7 ${rateText(rate)}`);
+    if (!store.conversations.get(batch.session_id)) {
+      store.batches.remove(batch.id);
       return;
     }
     addReport(store, batch, entries, note, { rate, cost: price ? cost : null });
@@ -461,7 +462,7 @@ export async function pollBatch({ store, models, batch, busy = () => false }: Po
         text: entry.text.slice(0, batchLimits.savedChars)
       }))
     );
-    store.updateBatch(batch.id, { status: 'ended', ended: new Date().toISOString(), note, report: saved });
+    store.batches.update(batch.id, { status: 'ended', ended: new Date().toISOString(), note, report: saved });
   });
   return { status: 'ended', cost, succeeded, failed };
 }
@@ -469,7 +470,7 @@ export async function pollBatch({ store, models, batch, busy = () => false }: Po
 // Checks every batch that is still open. `minimumMs` keeps a page that asks often from asking the provider as often.
 export async function pollAll({ store, models, busy, minimumMs = 0 }: PollInput & { minimumMs?: number }): Promise<string[]> {
   const done: string[] = [];
-  for (const batch of store.openBatches()) {
+  for (const batch of store.batches.open()) {
     // A batch waits until its provider has a key again.
     if (!models.connected(batch.model)) continue;
     if (minimumMs && batch.checked && Date.now() - Date.parse(batch.checked) < minimumMs) continue;
@@ -477,7 +478,7 @@ export async function pollAll({ store, models, busy, minimumMs = 0 }: PollInput 
       const result = await pollBatch({ store, models, batch, busy });
       if (result.status === 'ended') done.push(batch.id);
     } catch (error) {
-      store.updateBatch(batch.id, { note: `Last check failed: ${errorMessage(error)}`.slice(0, 300) });
+      store.batches.update(batch.id, { note: `Last check failed: ${errorMessage(error)}`.slice(0, 300) });
     }
   }
   return done;

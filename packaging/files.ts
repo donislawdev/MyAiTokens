@@ -2,7 +2,8 @@
 // first. The files for one system are made on that system.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import manifest from '../package.json' with { type: 'json' };
 import { windowsFolder } from '../src/values.ts';
@@ -32,16 +33,16 @@ export const run = (program: string, args: string[], env = process.env) =>
 async function downloadNode(build: Build): Promise<string> {
   const address = nodeAddress(build);
   const archive = path.join(dist, 'downloads', path.basename(address));
-  const isRight = () => existsSync(archive) && createHash('sha256').update(readFileSync(archive)).digest('hex') === runtime.sha256[build];
-  if (!isRight()) {
+  const isRight = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex') === runtime.sha256[build];
+  const saved = await readFile(archive).catch(() => null);
+  if (!saved || !isRight(saved)) {
     const answer = await fetch(address);
     if (!answer.ok) throw new Error(`nodejs.org answered ${answer.status} for ${address}`);
+    const bytes = new Uint8Array(await answer.arrayBuffer());
+    if (!isRight(bytes))
+      throw new Error(`${path.basename(archive)} does not have the checksum in packaging/runtime.json, so it was not saved.`);
     mkdirSync(path.dirname(archive), { recursive: true });
-    writeFileSync(archive, new Uint8Array(await answer.arrayBuffer()));
-    if (!isRight()) {
-      rmSync(archive);
-      throw new Error(`${path.basename(archive)} does not have the checksum in packaging/runtime.json, so it was deleted.`);
-    }
+    writeFileSync(archive, bytes);
   }
   return archive;
 }

@@ -214,7 +214,7 @@ test('password databases (.kdbx) are hidden from every tool, never committed, an
   assert.match(pending[0].payload.review, /password database/);
   assert.equal(edited.is_error, true);
   assert.equal(await read(app, 'main.js'), 'export {};\n');
-  assert.ok(!app.store.actions(session.id).some(action => action.kind === 'command'));
+  assert.ok(!app.store.actions.of(session.id).some(action => action.kind === 'command'));
 });
 
 test('the system hosts file cannot be reached: commands are refused, projects cannot contain it, and code that names it waits', async t => {

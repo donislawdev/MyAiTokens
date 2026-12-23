@@ -18,7 +18,7 @@ const around = (text: string, at: number, length: number) =>
 export function searchConversations(store: Store, query: string): SearchHit[] {
   const needle = query.toLowerCase();
   const found = new Map<string, { matches: number; snippet: string }>();
-  for (const row of store.messagesWith(needle)) {
+  for (const row of store.messages.containing(needle)) {
     for (const text of textsOf(row.content)) {
       const at = text.toLowerCase().indexOf(needle);
       if (at < 0) continue;
@@ -27,8 +27,8 @@ export function searchConversations(store: Store, query: string): SearchHit[] {
       found.set(row.session_id, entry);
     }
   }
-  return store
-    .sessions()
+  return store.conversations
+    .list()
     .filter(
       session => found.has(session.id) || session.title.toLowerCase().includes(needle) || session.tags.some(tag => tag.includes(needle))
     )

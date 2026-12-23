@@ -57,7 +57,7 @@ interface StartOptions {
 }
 // `next` is a message that is not saved yet. `leftOut` counts the images and PDFs that the model cannot read.
 export function startingHistory(
-  store: Pick<Store, 'messages' | 'compaction' | 'blob'>,
+  store: Pick<Store, 'messages' | 'attachments'>,
   sessionId: string,
   { provider, model, shorten }: StartOptions,
   next?: ContentBlock[]

@@ -54,7 +54,7 @@ interface PriceTexts {
 export class Edits {
   private changes: Partial<Settings> = {};
   // What was typed into a number field, for as long as it is not a number that can be saved.
-  private typed = new Map<NumberSetting, string>();
+  private readonly typed = new Map<NumberSetting, string>();
   private readonly prices = new Map<string, PriceTexts>();
   private readonly saved: () => Settings;
   constructor(saved: () => Settings) {

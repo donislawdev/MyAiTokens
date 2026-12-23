@@ -97,12 +97,12 @@ test('chat streams, persists, exports, and accounts for tokens without paid API 
   const detail = await (await app.request(`/api/sessions/${session.id}`)).json();
   assert.equal(detail.messages.length, 2);
   assert.equal(detail.session.title, 'Say hello');
-  assert.equal(app.store.ledger().length, 1);
-  assert.equal(app.store.spent(), 0.0004);
+  assert.equal(app.store.spending.ledger().length, 1);
+  assert.equal(app.store.spending.total(), 0.0004);
   const exported = await (await app.request(`/api/sessions/${session.id}/export`)).json();
   assert.equal(exported.usage.length, 1);
   assert.equal((await app.request(`/api/sessions/${session.id}`, undefined, { method: 'DELETE' })).status, 200);
-  assert.equal(app.store.spent(), 0.0004);
+  assert.equal(app.store.spending.total(), 0.0004);
 });
 
 test('models load for a key that came from the environment, so the context window is known', async t => {

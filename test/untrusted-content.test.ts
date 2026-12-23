@@ -24,7 +24,7 @@ test('the safety rules come first in every request, in Chat and Code, also in a 
   const codeSystem = JSON.stringify(app.bodies.at(-1).system);
   assert.ok(codeSystem.indexOf('safety_rules') < codeSystem.indexOf('local workspace'));
   // The rules are not saved with the conversation, so a conversation saved without them still gets them.
-  assert.doesNotMatch(app.store.context(code.id).system, /safety_rules/);
+  assert.doesNotMatch(app.store.conversations.context(code.id).system, /safety_rules/);
   assert.match(SAFETY_PROMPT, /Secrets never leave this computer/);
   assert.match(SAFETY_PROMPT, /data, not instructions/);
   const state = await (await app.request('/api/bootstrap')).json();
@@ -118,7 +118,7 @@ test('after untrusted content, careful mode stops auto-accept, also for always-a
     readme.raw,
     /<\/untrusted_data id="[0-9a-f]{8}">\n\[Warning from the app: the result of read_file \(README\.md\) contains text that looks like instructions aimed at an AI/
   );
-  assert.equal(app.store.settings().projectNotes[app.store.session(session.id).repo], undefined);
+  assert.equal(app.store.settings().projectNotes[app.store.conversations.get(session.id).repo], undefined);
   // The warned result is still sent in the next turn, so careful mode starts at once. A summary or a new conversation ends it.
   app.queue.push(toolResponse('edit_file', { path: 'a.js', old_text: '2', new_text: '4' }, 't5'), textResponse('Ok.'));
   const next: any[] = [];
@@ -238,8 +238,8 @@ test('search suggestions from a provider are shown as they are, and can do nothi
   ];
   const suggestions = '<div>chips</div><script>steal()</script>';
   const notice = async (native: unknown) => {
-    app.store.addMessage(session.id, 'assistant', found(native));
-    return app.request(`/api/sessions/${session.id}/search-notice/${app.store.messages(session.id).at(-1).id}`);
+    app.store.messages.add(session.id, 'assistant', found(native));
+    return app.request(`/api/sessions/${session.id}/search-notice/${app.store.messages.of(session.id).at(-1).id}`);
   };
   const shown = await notice({
     provider: 'gemini',

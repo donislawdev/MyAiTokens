@@ -506,6 +506,10 @@ export const en = {
   'activity.empty': 'Changes to files and commands will be listed here, with their results.',
   'activity.processes': 'Running in the background',
   'activity.processEnded': 'ended with code {code}',
+  'activity.processStopped': 'stopped',
+  'activity.processLeft': 'ended, not completely',
+  'activity.processLeftNote':
+    'This command has ended, but something that it started may still be running. The app cannot stop that and does not read its output any more. If you do not need it, close it yourself, for example in the task manager of your system.',
   'activity.output': 'Output',
   'activity.outputOf': 'Output of {command}',
   'activity.outputNone': 'No output yet.',

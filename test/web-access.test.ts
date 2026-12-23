@@ -21,7 +21,7 @@ test('web access Off sends no tools, and On lets the provider search, with a res
   assert.deepEqual(bodies[1].web, { searches: 3, pages: 5, pageTokens: 40000 });
   assert.match(bodies[1].system, /web_fetch/);
   assert.doesNotMatch(bodies[1].system, /request_web_access/);
-  const [latest] = app.store.ledger();
+  const [latest] = app.store.spending.ledger();
   assert.ok(Math.abs(latest.cost - 0.0204) < 1e-9);
 });
 
@@ -51,7 +51,7 @@ test('web access Ask requires approval, then enables search only after it is gra
   assert.ok(bodies[1].web);
   assert.equal(bodies[1].tools, undefined);
   assert.match(bodies[0].system, /request_web_access/);
-  assert.equal(app.store.actions(session.id)[0].status, 'completed');
+  assert.equal(app.store.actions.of(session.id)[0].status, 'completed');
 });
 
 test('denied web access keeps search unavailable and tells the model', async t => {
@@ -107,7 +107,7 @@ test('a web_search call without granted access gets an explanation instead of an
     textResponse('Understood.')
   );
   await turn(app, session, { text: 'Search the web' });
-  const result = app.store.messages(session.id).find(message => message.role === 'user' && message.content[0].type === 'tool_result')
+  const result = app.store.messages.of(session.id).find(message => message.role === 'user' && message.content[0].type === 'tool_result')
     .content[0];
   assert.equal(result.is_error, true);
   assert.match(result.content, /web access lasts for one turn only[\s\S]*request_web_access/);

@@ -28,7 +28,7 @@ async function saveSettings(state: AppState, { body }: Call) {
   const target = isText(input.sessionId) ? input.sessionId : null;
   if (target && input.thinkingLevel !== undefined) state.requireIdle(target);
   return store.saveSettings(
-    validateSettings(input, store.settings(), model => connections.describe(model), target ? store.session(target)?.model : '')
+    validateSettings(input, store.settings(), model => connections.describe(model), target ? store.conversations.get(target)?.model : '')
   );
 }
 
@@ -67,11 +67,11 @@ async function setCheck({ store }: AppState, { body }: Call) {
     const { [input.remove]: removed, ...rest } = settings.checkCommands || {};
     return store.saveSettings({ ...settings, checkCommands: rest }).checkCommands;
   }
-  const action = isText(input.actionId) ? store.getAction(input.actionId) : null;
+  const action = isText(input.actionId) ? store.actions.get(input.actionId) : null;
   if (action?.kind !== 'command' || action.payload.background || !['completed', 'failed'].includes(action.status)) {
     throw fail('Choose a command that has finished.');
   }
-  const owner = store.session(action.session_id);
+  const owner = store.conversations.get(action.session_id);
   const { executable, args, repo } = action.payload;
   if (owner?.mode !== 'code' || repo !== owner.repo) throw fail('Only a command that ran in the project folder itself can be its check.');
   // Words such as push or install, inline code, and paths outside the project never run without a person reading them.
@@ -93,7 +93,7 @@ async function correctCost({ store, runs }: AppState, { params: [id], body }: Ca
   // A request that is still running settles itself. Only finished ones can be corrected by hand.
   if (runs.isReserved(id)) throw fail('This request is still running.', 409);
   if (typeof cost !== 'number' || !Number.isFinite(cost) || cost < 0 || cost > 10000) throw fail('Enter a valid verified cost in USD.');
-  store.reconcileUsage(id, cost);
+  store.spending.reconcile(id, cost);
   return { ok: true };
 }
 
@@ -105,12 +105,12 @@ export const settingsRoutes = (state: AppState): Route[] => [
   route('POST', '/api/disconnect', call => disconnect(state, call)),
   route('POST', '/api/checks', call => setCheck(state, call)),
   route('POST', '/api/rules/remove', call => forgetCommand(state, call)),
-  route('GET', '/api/usage', () => state.store.ledger()),
-  route('GET', '/api/usage/comparison', () => state.compare(recent(state.store.usageRows()))),
-  route('GET', '/api/usage/stats', () => usageStats(state.store.usageRows(), state.store.settings().priceOverrides)),
+  route('GET', '/api/usage', () => state.store.spending.ledger()),
+  route('GET', '/api/usage/comparison', () => state.compare(recent(state.store.spending.rows()))),
+  route('GET', '/api/usage/stats', () => usageStats(state.store.spending.rows(), state.store.settings().priceOverrides)),
   // The byte-order mark lets spreadsheet programs read non-ASCII conversation titles correctly.
   route('GET', '/api/usage/export.csv', ({ response }) =>
-    sendFile(response, `${String.fromCodePoint(0xfeff)}${usageCsv(state.store.usageRowsWithTitle())}`, 'text/csv; charset=utf-8', {
+    sendFile(response, `${String.fromCodePoint(0xfeff)}${usageCsv(state.store.spending.rowsWithTitle())}`, 'text/csv; charset=utf-8', {
       'content-disposition': 'attachment; filename="usage.csv"'
     })
   ),

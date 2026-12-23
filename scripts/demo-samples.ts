@@ -8,16 +8,16 @@ import type { ContentBlock, Usage } from '../src/types.ts';
 const text = (value: string): ContentBlock[] => [{ type: 'text', text: value }];
 const daysAgo = (days, minutes = 0) => new Date(Date.now() - days * 86400000 - minutes * 60000).toISOString();
 function spend(store: Store, session, model, days, { estimated = false, ...tokens }: Usage & { estimated?: boolean }) {
-  const id = store.recordUsage(session, model, tokens, calculateCost(tokens, getPrice(model)!), { estimated });
+  const id = store.spending.record(session, model, tokens, calculateCost(tokens, getPrice(model)!), { estimated });
   store.db.prepare('UPDATE usage SET created=? WHERE id=?').run(daysAgo(days), id);
 }
 
 export async function addSamples(store: Store, project: string, files: Record<string, string>) {
-  const plan = store.createSession('chat');
-  store.title(plan.id, 'Name ideas for a certificate tool');
-  store.setTags(plan.id, ['naming', 'open-source']);
-  store.addMessage(plan.id, 'user', text('Suggest three names for a tool that checks TLS certificates.'), daysAgo(3, 30));
-  store.addMessage(
+  const plan = store.conversations.create('chat');
+  store.conversations.rename(plan.id, 'Name ideas for a certificate tool');
+  store.conversations.setTags(plan.id, ['naming', 'open-source']);
+  store.messages.add(plan.id, 'user', text('Suggest three names for a tool that checks TLS certificates.'), daysAgo(3, 30));
+  store.messages.add(
     plan.id,
     'assistant',
     text(
@@ -25,23 +25,23 @@ export async function addSamples(store: Store, project: string, files: Record<st
     ),
     daysAgo(3, 29)
   );
-  const regex = store.createSession('chat');
-  store.title(regex.id, 'Explain a regular expression');
-  store.setPinned(regex.id, true);
-  store.addMessage(regex.id, 'user', text(String.raw`What does ^\d{2}-\d{3}$ match?`), daysAgo(1, 10));
-  store.addMessage(
+  const regex = store.conversations.create('chat');
+  store.conversations.rename(regex.id, 'Explain a regular expression');
+  store.conversations.setPinned(regex.id, true);
+  store.messages.add(regex.id, 'user', text(String.raw`What does ^\d{2}-\d{3}$ match?`), daysAgo(1, 10));
+  store.messages.add(
     regex.id,
     'assistant',
     text('It matches a Polish postal code such as `00-950`: two digits, a hyphen, and three digits, with nothing before or after.'),
     daysAgo(1, 9)
   );
 
-  const code = store.createSession('code', project);
-  store.title(code.id, 'Show wind speed in the forecast');
-  store.setModel(code.id, 'claude-opus-5-6');
+  const code = store.conversations.create('code', project);
+  store.conversations.rename(code.id, 'Show wind speed in the forecast');
+  store.conversations.setModel(code.id, 'claude-opus-5-6');
   const at = minutes => daysAgo(0, 40 - minutes);
-  store.addMessage(code.id, 'user', text('Add the wind speed to the daily summary and cover it with a test.'), at(0));
-  store.addMessage(
+  store.messages.add(code.id, 'user', text('Add the wind speed to the daily summary and cover it with a test.'), at(0));
+  store.messages.add(
     code.id,
     'assistant',
     [
@@ -66,7 +66,7 @@ export async function addSamples(store: Store, project: string, files: Record<st
     ],
     at(1)
   );
-  store.addMessage(
+  store.messages.add(
     code.id,
     'user',
     [{ type: 'tool_result', tool_use_id: 'demo-plan', content: 'Plan shown to the user: 2 of 3 steps done.' }],
@@ -76,17 +76,17 @@ export async function addSamples(store: Store, project: string, files: Record<st
   const after = before.replace('} C`', '} C, wind ${day.wind} km/h`');
   await fs.writeFile(path.join(project, 'src/forecast.js'), after);
   await fs.writeFile(path.join(project, 'src/wind.js'), 'export const calm = wind => wind < 5;\n');
-  const edit = store.action(code.id, 'file', { path: 'src/forecast.js', repo: project, before, after });
-  store.actionStatus(edit.id, 'completed', 'Saved src/forecast.js.');
+  const edit = store.actions.add(code.id, 'file', { path: 'src/forecast.js', repo: project, before, after });
+  store.actions.setStatus(edit.id, 'completed', 'Saved src/forecast.js.');
   store.db.prepare('UPDATE actions SET created=? WHERE id=?').run(at(3), edit.id);
-  const run = store.action(code.id, 'command', { executable: 'node', args: ['--test'], reason: 'Run the tests.', repo: project });
-  store.actionStatus(
+  const run = store.actions.add(code.id, 'command', { executable: 'node', args: ['--test'], reason: 'Run the tests.', repo: project });
+  store.actions.setStatus(
     run.id,
     'completed',
     JSON.stringify({ code: 0, output: '✔ summary includes the wind speed (1.2ms)\nℹ tests 1\nℹ pass 1\nℹ fail 0\n' })
   );
   store.db.prepare('UPDATE actions SET created=? WHERE id=?').run(at(4), run.id);
-  store.addMessage(
+  store.messages.add(
     code.id,
     'assistant',
     text(
