@@ -90,7 +90,7 @@ const pages: Record<SettingsPage, { icon: IconName; draw: (form: Form) => Node[]
   code: { icon: 'code', draw: codePage, settings: ['commandTimeout', 'approvalTimeout', 'projectNotes'] },
   safety: { icon: 'shield', draw: safetyPage, settings: [] },
   prompts: { icon: 'template', draw: promptsPage, settings: ['templates'] },
-  app: { icon: 'theme', draw: appPage, settings: [] }
+  app: { icon: 'theme', draw: appPage, settings: ['openAtStart'] }
 };
 const names = Object.keys(pages) as SettingsPage[];
 

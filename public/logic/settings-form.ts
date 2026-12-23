@@ -63,7 +63,7 @@ export class Edits {
   get brokenPrice() { return [...this.prices.keys()][0]; }
   get changed() { return this.typed.size > 0 || this.prices.size > 0 || Object.keys(this.changes).length > 0; }
   // Some choices can be saved at any time. The server refuses the others while a task runs, because a request that has begun would not see them.
-  get waitsForTasks() { return this.typed.size > 0 || this.prices.size > 0 || Object.keys(this.changes).some(key => !['thinkingLevel', 'templates', 'model', 'systemPrompt'].includes(key)); }
+  get waitsForTasks() { return this.typed.size > 0 || this.prices.size > 0 || Object.keys(this.changes).some(key => !['thinkingLevel', 'templates', 'model', 'systemPrompt', 'openAtStart'].includes(key)); }
   problems(): Map<keyof Settings, SettingProblem> {
     const found = new Map<keyof Settings, SettingProblem>();
     for (const [key, text] of this.typed) { const { min, max } = numberRules[key], kind = checkNumber(numberRules[key], text); if (typeof kind === 'string') found.set(key, { kind, min, max }); }

@@ -44,7 +44,7 @@ const checks: Checks = {
   webAccess: oneOf(['off', 'ask', 'on'], 'Invalid web access mode.'),
   webCareful: oneOf(['commands', 'all', 'off'], 'Invalid setting for careful mode after web search.'),
   projectInstructions: flag('Invalid project instructions setting.'), pruneResults: flag('Invalid setting for shortening old tool results.'),
-  projectMap: flag(), blockInstallScripts: flag(), offlineAuto: flag(),
+  projectMap: flag(), blockInstallScripts: flag(), offlineAuto: flag(), openAtStart: flag(),
   // Notes are edited per project; an empty text removes the project's notes.
   projectNotes: value => {
     if (!isObject(value) || Object.keys(value).length > 100) throw fail('Invalid project notes.');

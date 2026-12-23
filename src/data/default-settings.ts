@@ -56,5 +56,7 @@ export const defaults: Settings = {
   // After web search results in a turn: 'commands' (commands, notes, and checks wait for the rest of the turn),
   // 'all' (file changes wait too), or 'off'. Hidden characters and wording aimed at an AI always make everything wait.
   webCareful: 'commands',
+  // Show the page in the usual browser when the app starts.
+  openAtStart: true,
   systemPrompt: 'You are a helpful assistant. Answer in the language the user writes in. Be concise and practical.'
 };

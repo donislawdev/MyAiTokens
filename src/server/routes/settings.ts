@@ -10,7 +10,7 @@ import type { AppState } from '../state.ts';
 
 // Every request reads these choices once, when it starts, so they can change while other conversations run.
 // Limits, prices, and timeouts cannot: a request that is already running would not see them.
-const safeWhileRunning = ['sessionId', 'thinkingLevel', 'webAccess', 'autoApprove', 'templates', 'model', 'systemPrompt'];
+const safeWhileRunning = ['sessionId', 'thinkingLevel', 'webAccess', 'autoApprove', 'templates', 'model', 'systemPrompt', 'openAtStart'];
 
 async function saveSettings(state: AppState, { body }: Call) {
   const { store, connections } = state, input = await body();

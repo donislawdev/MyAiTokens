@@ -19,7 +19,7 @@ import { toast } from '../parts/toast.ts';
 import { fileSize, t } from '../texts/index.ts';
 import type { StorageView } from '../../src/page-data.ts';
 import type { Command } from '../../src/types.ts';
-import { problemText, section, type Form } from './settings-rows.ts';
+import { flagRow, problemText, rowsOf, section, type Form } from './settings-rows.ts';
 
 // --- Notes, checks, and allowed commands of the projects ---
 let notesOf = '';
@@ -101,4 +101,4 @@ function storage(form: Form): HTMLElement {
 const away = (label: string, href: string) => h('a', { class: 'button', href, target: '_blank', rel: 'noopener noreferrer' }, label);
 const about = () => section(t('app.about'), t('app.licence'), h('div', { class: 'row wrap' },
   h('strong', { class: 'grow' }, `${appName} ${page.app.version}`), away(t('app.project'), projectPage), away(t('app.report'), `${projectPage}/issues/new/choose`)));
-export const appPage = (form: Form): Node[] => [look(), notifications(form), storage(form), about()];
+export const appPage = (form: Form): Node[] => [look(), notifications(form), section(t('app.start'), '', rowsOf(flagRow(form, 'openAtStart'))), storage(form), about()];

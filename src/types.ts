@@ -86,7 +86,7 @@ export interface Settings {
   cacheMode: CacheMode; compactAt: number; compactKeep: number; summaryModel: string;
   commandTimeout: number; projectInstructions: boolean; pruneResults: boolean;
   commandRules: Record<string, Command[]>; templates: Template[]; projectNotes: Record<string, string>; checkCommands: Record<string, Command>;
-  exploreModel: string; trimTurnAt: number; projectMap: boolean; blockInstallScripts: boolean; offlineAuto: boolean;
+  exploreModel: string; trimTurnAt: number; projectMap: boolean; blockInstallScripts: boolean; offlineAuto: boolean; openAtStart: boolean;
   webCareful: 'commands' | 'all' | 'off'; systemPrompt: string;
 }
 

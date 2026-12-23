@@ -22,5 +22,6 @@ The first public version.
   month will have cost, and how long the budget lasts.
 - Three approval modes for changes to files and commands. Saved changes can be undone.
 - Web search, images and PDFs, reviews of changes and pull requests, and summaries of long conversations.
+- The page opens in your browser when the app starts. This can be turned off.
 - Three themes: Dark, Light and Dusk.
 - A demo with made-up answers that needs no key: `npm run demo`.

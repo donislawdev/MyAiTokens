@@ -9,9 +9,9 @@ import { errorCode } from '../values.ts';
 import type { Command } from '../types.ts';
 
 // Commands get only the variables they need to run, never the API key or other secrets of this app.
-export function safeEnvironment(): Record<string, string | undefined> {
+export function safeEnvironment(from: Record<string, string | undefined> = process.env): Record<string, string | undefined> {
   const environment: Record<string, string | undefined> = {};
-  for (const [key, value] of Object.entries(process.env)) {
+  for (const [key, value] of Object.entries(from)) {
     if (/^(path|pathext|systemroot|windir|comspec|temp|tmp|home|userprofile|homedrive|homepath|appdata|localappdata|programfiles|programfiles\(x86\)|systemdrive|lang|lc_all)$/i.test(key)) environment[key] = value;
   }
   return environment;

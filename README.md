@@ -70,7 +70,7 @@ are made up on your computer, so it needs no key, costs nothing and sends nothin
 ## Start with your own key
 
 1. In the folder of the app, run `npm start`. On Windows you can also double-click `start.cmd`.
-2. Open http://127.0.0.1:3210.
+2. The page opens in your browser. If it does not, open http://127.0.0.1:3210 yourself.
 3. Open **Settings**, then **Providers**, and paste the key of at least one provider.
 4. Open **Spending limits** and set a total budget you are comfortable with. A new installation starts
    with 20 USD, and 8 USD for a single message.
@@ -78,8 +78,9 @@ are made up on your computer, so it needs no key, costs nothing and sends nothin
 A key you paste is kept only until the app is closed. To keep it, copy `.env.example` to `.env`, write
 the key there and start the app again. `.env` is an ordinary text file, so protect it like a password.
 
-To stop the app, press Ctrl+C in its window. If something else already uses the port, write another
-number after `PORT=` in `.env`.
+To stop the app, press Ctrl+C in its window. Closing the page does not stop it. If something else already
+uses the port, write another number after `PORT=` in `.env`. **Settings - Look and data** turns off the
+opening of the page, and `npm start -- --no-open` does it once.
 
 ## Providers
 
