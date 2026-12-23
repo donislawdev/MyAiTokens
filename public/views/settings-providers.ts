@@ -61,9 +61,10 @@ async function reload(form: Form) {
   form.redraw();
 }
 
-async function disconnect(form: Form, { id, company, keySource, inEnvironment }: ProviderSummary) {
+// `saved` is what the switch says. After it was moved, `provider` is only as new as the last answer of the server.
+async function disconnect(form: Form, { id, company, keySource, inEnvironment }: ProviderSummary, saved: boolean) {
   if (
-    keySource === 'safe' &&
+    (saved || keySource === 'safe') &&
     !(await askConfirm({
       title: t('providers.forgetTitle', { company }),
       text: t('providers.forgetText'),
@@ -73,8 +74,8 @@ async function disconnect(form: Form, { id, company, keySource, inEnvironment }:
   ) {
     return;
   }
-  const { saved } = await post<{ saved: boolean }>('/api/disconnect', { provider: id });
-  if (saved) toast(t(inEnvironment ? 'providers.disconnectedForNow' : 'providers.disconnected'));
+  const { saved: forgotten } = await post<{ saved: boolean }>('/api/disconnect', { provider: id });
+  if (forgotten) toast(t(inEnvironment ? 'providers.disconnectedForNow' : 'providers.disconnected'));
   else toast(t('providers.notForgotten'), { kind: 'bad' });
   await reload(form);
 }
@@ -83,7 +84,7 @@ function origin({ keySource, inEnvironment }: ProviderSummary): HTMLElement {
   const elsewhere = inEnvironment ? 'providers.insteadOfEnvironment' : 'providers.unsaved';
   return h('p', { class: 'fine' }, t(keySource === 'environment' ? 'providers.fromEnvironment' : elsewhere));
 }
-function links(form: Form, provider: ProviderSummary): HTMLElement {
+function links(provider: ProviderSummary, leave: () => void): HTMLElement {
   const { configured, company, keyPage, pricingPage } = provider;
   return h(
     'div',
@@ -95,7 +96,7 @@ function links(form: Form, provider: ProviderSummary): HTMLElement {
       configured ? outside(t('providers.keys'), keyPage) : null,
       outside(t('providers.prices'), pricingPage)
     ),
-    configured ? button({ label: t('providers.disconnect'), kind: 'plain', small: true, onclick: () => disconnect(form, provider) }) : null
+    configured ? button({ label: t('providers.disconnect'), kind: 'plain', small: true, onclick: leave }) : null
   );
 }
 const keyField = ({ id, company, configured }: ProviderSummary) =>
@@ -208,7 +209,7 @@ function card(form: Form, provider: ProviderSummary): HTMLElement {
           }),
           place
         ),
-    links(form, provider),
+    links(provider, () => void disconnect(form, provider, !!remember)),
     dataFold(provider),
     more
   );
