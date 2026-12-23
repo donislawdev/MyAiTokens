@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- What macOS knows about the app. packaging/macos.ts puts the version in. -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleName</key><string>My AI Tokens</string>
+  <key>CFBundleDisplayName</key><string>My AI Tokens</string>
+  <!-- This name stands for the app and never changes. macOS remembers under it which folders the app may open. -->
+  <key>CFBundleIdentifier</key><string>dev.donislaw.myaitokens</string>
+  <key>CFBundleExecutable</key><string>MyAiTokens</string>
+  <key>CFBundleIconFile</key><string>app.icns</string>
+  <key>CFBundleShortVersionString</key><string>$(VERSION)</string>
+  <key>CFBundleVersion</key><string>$(VERSION)</string>
+  <!-- The oldest macOS for which Node.js is made. -->
+  <key>LSMinimumSystemVersion</key><string>13.5</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
+  <key>NSHighResolutionCapable</key><true/>
+  <key>NSHumanReadableCopyright</key><string>Copyright (C) 2026 DonislawDev. Licensed under the GNU General Public License version 3.</string>
+  <!-- macOS asks before the app opens a folder of these for the first time, and shows this text. -->
+  <key>NSDesktopFolderUsageDescription</key><string>A project that you opened is in this folder.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>A project that you opened is in this folder.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>A project that you opened is in this folder.</string>
+  <key>NSNetworkVolumesUsageDescription</key><string>A project that you opened is on this volume.</string>
+  <key>NSRemovableVolumesUsageDescription</key><string>A project that you opened is on this volume.</string>
+</dict>
+</plist>

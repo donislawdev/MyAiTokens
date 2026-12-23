@@ -1,13 +1,15 @@
 // What stops a release. The steps themselves need GitHub and the card with the key.
 import assert from 'node:assert/strict';
-import { cpSync, readFileSync, rmSync, writeFileSync, mkdtempSync, appendFileSync } from 'node:fs';
+import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { packageName, wixVersion } from '../packaging/build.ts';
 import { describeContents } from '../packaging/contents.ts';
-import { attested, changesOf, digestOf, files, folderProblems, packages, pageProblems, readmeCommands, readRuns, readSums, releaseFiles, repository, requiredWorkflows, writeSums } from '../packaging/release.ts';
+import { bundle, program } from '../packaging/macos.ts';
+import { attested, changesOf, digestOf, files, folderProblems, packages, pageProblems, readmeCommands, readRuns, readSums, releaseFiles, repository, requiredWorkflows, startedByGitHub, writeSums } from '../packaging/release.ts';
+import { changesBySigning, readArguments, stepNames } from '../packaging/sign.ts';
 import { daysLeft, signatureOf, signatureProblems } from '../packaging/signature.ts';
+import { wixVersion } from '../packaging/windows.ts';
 import { fuzz } from './support/random.ts';
 
 const root = path.join(import.meta.dirname, '..'), read = (file: string) => readFileSync(path.join(root, file), 'utf8');
@@ -24,13 +26,13 @@ test('the changes of a release come from its part of the changelog, and none are
 });
 
 test('a commit is released only after every check of it on main', () => {
-  const run = (workflowName: string, more = {}) => ({ workflowName, status: 'completed', conclusion: 'success', headBranch: 'main', event: 'push', ...more }), good = requiredWorkflows.map(name => run(name));
+  const run = (workflowName: string, more = {}) => ({ workflowName, status: 'completed', conclusion: 'success', headBranch: 'main', event: 'push', ...more }), good = [...requiredWorkflows.map(name => run(name)), run(startedByGitHub, { event: 'dynamic' })];
   assert.deepEqual(readRuns(good), { waiting: [], failed: [] });
   assert.deepEqual(readRuns([run('ci', { status: 'in_progress', conclusion: '' }), ...good]), { waiting: ['ci'], failed: [] }, 'the newest run decides');
   assert.deepEqual(readRuns([run('lint', { conclusion: 'cancelled' }), ...good]).failed, ['lint: cancelled']);
   // The same workflow for a pull request, or for another branch, says nothing about main.
   for (const other of [{ event: 'pull_request' }, { headBranch: 'x' }]) assert.match(readRuns([run('ci', other), ...good.slice(1)]).failed[0], /^ci: it has not run/);
-  assert.equal(readRuns([]).failed.length, requiredWorkflows.length);
+  assert.equal(readRuns([]).failed.length, requiredWorkflows.length + 1);
   for (const name of requiredWorkflows) assert.match(read(`.github/workflows/${name}.yml`), new RegExp(`^name: ${name}\\n[\\s\\S]*^on:\\n {2}push:\\n {4}branches: \\[main\\]`, 'm'));
 });
 
@@ -62,17 +64,44 @@ test('a missing, exchanged, or additional file is noticed', async t => {
 test('the README gives the commands that a release is checked with', () => {
   const [command, ...more] = readmeCommands(read('README.md'), '9.8.7'); assert.equal(more.length, 0);
   assert.deepEqual(command, attested(releaseFiles('9.8.7').msi));
-  assert.deepEqual(packages.map(name => path.basename(name)), [path.basename(packageName('zip')), path.basename(packageName('msi'))]);
+  // The table of the README names a file for every package.
+  for (const name of packages) assert.ok(read('README.md').includes(`\`...${name.split(/v[\d.]+-/)[1]}\``), name);
   assert.ok(read('README.md').includes(`https://github.com/${repository}/releases`));
   for (const name of ['ci', 'release', 'verify-release']) assert.ok(read(`.github/workflows/${name}.yml`).includes(`--global wix --version ${wixVersion}\n`), name);
 });
 
-test('the description of the contents names both parts, and belongs to these packages', () => {
-  const { packages: parts, relationships, creationInfo } = describeContents({ 'a.zip': '1'.repeat(64), 'a.msi': '2'.repeat(64) }, new Date('2027-01-02T03:04:05.678Z'));
+test('the description of the contents names all parts, and belongs to these packages', () => {
+  const { packages: parts, relationships, creationInfo } = describeContents(Object.fromEntries(packages.map((name, at) => [name, String(at).repeat(64)])), new Date('2027-01-02T03:04:05.678Z'));
   assert.equal(creationInfo.created, '2027-01-02T03:04:05Z');
-  assert.deepEqual(parts.map(({ name }) => name), ['a.zip', 'a.msi', 'My AI Tokens', 'Node.js']);
+  assert.deepEqual(parts.map(({ name }) => name), [...packages, 'My AI Tokens', 'Node.js', 'Node.js', 'Node.js']);
+  // Each package has the Node.js for its system.
+  const inside = (name: string) => relationships.filter(({ spdxElementId, relationshipType }) => relationshipType === 'CONTAINS' && spdxElementId === parts.find(part => part.name === name)!.SPDXID).map(({ relatedSpdxElement }) => parts.find(({ SPDXID }) => SPDXID === relatedSpdxElement)!.downloadLocation).at(-1);
+  assert.match(inside(files.msi)!, /win-x64\.zip$/); assert.equal(inside(files.zip), inside(files.msi)); assert.match(inside(files.macos)!, /darwin-arm64/); assert.match(inside(files.linux)!, /linux-x64/);
   const ids = new Set(['SPDXRef-DOCUMENT', ...parts.map(({ SPDXID }) => SPDXID)]);
-  assert.equal(relationships.length, 6); for (const { spdxElementId, relatedSpdxElement } of relationships) assert.ok(ids.has(spdxElementId) && ids.has(relatedSpdxElement));
+  assert.equal(relationships.length, 12); for (const { spdxElementId, relatedSpdxElement } of relationships) assert.ok(ids.has(spdxElementId) && ids.has(relatedSpdxElement));
+});
+
+test('what is typed for signing is a known step, and a Mac is only a name', async () => {
+  assert.deepEqual([readArguments(['ready']), readArguments(['page']), readArguments(['release', '--mac', 'me@mac.example'])], [{ step: 'ready' }, { step: 'page' }, { step: 'release', mac: 'me@mac.example' }]);
+  for (const bad of [[], ['Release'], ['constructor'], ['release'], ['release', '--mac'], ['release', 'me@mac'], ['local', '--mac', 'me@mac', 'more'], ['ready', '--mac', '']]) assert.throws(() => readArguments(bad), /^Error: Say /, bad.join(' '));
+  await fuzz(random => {
+    const typed = Array.from({ length: random.between(0, 4) }, () => random.pick([...stepNames, '--mac', '-oProxyCommand=x', '-l', 'a@-b', 'a b', 'a;b', '$(x)', 'me@mac', '192.0.2.7', '']));
+    let answer; try { answer = readArguments(typed); } catch { return; }
+    // Whatever comes through can be given to ssh.
+    if (answer.mac !== undefined) assert.ok(['me@mac', '192.0.2.7', ...stepNames].includes(answer.mac), answer.mac); else assert.equal(typed.length, 1);
+  });
+});
+
+test('a signed app differs from the one GitHub has built only by its signature', t => {
+  const work = mkdtempSync(path.join(tmpdir(), 'my-ai-tokens-signed-')), at = (side: string, name: string) => path.join(work, side, bundle, name);
+  t.after(() => rmSync(work, { recursive: true, force: true }));
+  const write = (side: string, name: string, text: string) => { mkdirSync(path.dirname(at(side, name)), { recursive: true }); writeFileSync(at(side, name), text); };
+  for (const side of ['before', 'after']) for (const name of [program, 'Contents/Info.plist', 'Contents/Resources/app/server.ts']) write(side, name, 'same');
+  const changes = () => changesBySigning(path.join(work, 'before'), path.join(work, 'after'));
+  write('after', program, 'signed'); write('after', 'Contents/_CodeSignature/CodeResources', 'x'); write('after', 'Contents/CodeResources', 'x'); assert.deepEqual(changes(), []);
+  write('after', 'Contents/Resources/app/server.ts', 'other'); write('after', 'Contents/Resources/more', 'x'); rmSync(at('after', 'Contents/Info.plist'));
+  assert.deepEqual(changes().sort(), ['Contents/Info.plist', 'Contents/Resources/app/server.ts', 'Contents/Resources/more'].map(name => `${bundle}/${name}`));
+  rmSync(at('after', program)); assert.ok(changes().includes(`${bundle}/${program}`), 'a missing program is never fine');
 });
 
 test('only a valid signature of our certificate, with a timestamp, is enough', async t => {

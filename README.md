@@ -67,26 +67,36 @@ npm run demo
 Open http://127.0.0.1:3310. The demo has example conversations and a small example project. The answers
 are made up on your computer, so it needs no key, costs nothing and sends nothing anywhere.
 
-## Install it on Windows
+## Install it
 
-Get one of the two files from the [releases page](https://github.com/donislawdev/MyAiTokens/releases).
-Both have everything in them, so there is no Node.js to install. If the page has no files yet, the first version is
-still being prepared, and the app runs [from its source](#run-it-on-macos-and-linux) on Windows too.
+Get the file for your computer from the [releases page](https://github.com/donislawdev/MyAiTokens/releases). There
+is nothing else to install. If the page has no files yet, the first version is still being prepared, and the app
+runs [from its source](#run-it-from-its-source) already.
 
-- **The installer**, `.msi` - adds the app to the Start menu, for every account of the computer. A newer
-  installer updates it.
-- **The ZIP** - extract all of it, then start `MyAiTokens.exe` from the new folder.
+| Your computer | File | How to start the app |
+|---|---|---|
+| Windows 10 or later | `...windows-x64.msi` | Install it, then open **My AI Tokens** from the Start menu |
+| Windows, without an installation | `...windows-x64.zip` | Extract all of it, then start `MyAiTokens.exe` from the new folder |
+| macOS 13.5 or later, with Apple silicon | `...macos-arm64.tar.gz` | Open the file, drag **My AI Tokens** into Applications, then open it there |
+| Linux, with an Intel or AMD processor | `...linux-x64.tar.gz` | `tar -xzf MyAiTokens-*-linux-x64.tar.gz`, then `./my-ai-tokens/my-ai-tokens` |
 
-The app opens a window that says where its page is, and then the page in your browser. It runs as long as
-that window is open.
+The app opens its page in your browser, and runs until you stop it:
+
+- **On Windows** it has a window that says where the page is. Close that window to stop the app.
+- **On macOS** it is in the Dock. A click there opens the page again, and **Quit** stops the app.
+- **On Linux** it runs in the terminal where you started it. Press Ctrl+C there to stop it.
+
+For a newer version, run the new installer, or put the new files in place of the old ones. Your conversations and
+settings are [somewhere else](#your-data) and stay.
 
 ### Checking a download
 
-The installer is signed, and so is `MyAiTokens.exe` in the ZIP. Windows shows the name of the publisher when it asks
-whether to run the installer, and in **Properties - Digital Signatures** of both.
+The installer for Windows is signed, and so is `MyAiTokens.exe` in the ZIP. Windows shows the name of the publisher
+when it asks whether to run the installer, and in **Properties - Digital Signatures** of both. The app for macOS is
+signed too, and Apple has checked it, so macOS opens it without a warning about an unknown developer.
 
 GitHub also states what is in the files. With its program [`gh`](https://cli.github.com/), this command says
-whether your file is the one that was published here. Put the version in place of `X.Y.Z`:
+whether your file is the one that was published here. Put in the name of your file:
 
 ```
 gh attestation verify MyAiTokens-vX.Y.Z-windows-x64.msi --repo donislawdev/MyAiTokens --predicate-type https://spdx.dev/Document/v2.3
@@ -95,9 +105,9 @@ gh attestation verify MyAiTokens-vX.Y.Z-windows-x64.msi --repo donislawdev/MyAiT
 The other files of a release, which start with `verify`, are the checksums, the same statement for a check without
 a connection, and a list of what is inside: the app and an unchanged Node.js.
 
-## Run it on macOS and Linux
+## Run it from its source
 
-On macOS and Linux, and on Windows if you prefer, the app runs from its source. It needs
+This works on every system, also on a Mac with an Intel processor or on Linux with an ARM one. It needs
 [Node.js](https://nodejs.org/) 24.12 or newer and nothing else:
 
 ```
@@ -108,9 +118,8 @@ npm start
 
 ## Start with your own key
 
-1. Start the app: from the Start menu, with `MyAiTokens.exe`, or with `npm start` in its folder.
-2. The page opens in your browser. If it does not, open the address from the window yourself, usually
-   http://127.0.0.1:3210.
+1. [Start the app](#install-it).
+2. The page opens in your browser. If it does not, open the address yourself, usually http://127.0.0.1:3210.
 3. Open **Settings**, then **Providers**, and paste the key of at least one provider.
 4. Open **Spending limits** and set a total budget you are comfortable with. A new installation starts
    with 20 USD, and 8 USD for a single message.
@@ -123,8 +132,8 @@ on a computer without a keyring, the key lasts until you close the app.
 On Linux this needs the program `secret-tool`, which is in the package `libsecret-tools` (Debian and Ubuntu)
 or `libsecret` (Fedora and Arch).
 
-You can also write the key into a file with the name `.env`, in the folder of the app or next to
-`MyAiTokens.exe`. [.env.example](.env.example) shows what it looks like. It is an ordinary text file, so
+You can also write the key into a file with the name `.env`: next to `MyAiTokens.exe`, next to `my-ai-tokens` on
+Linux, or in the folder of the source. The app for macOS does not read such a file. [.env.example](.env.example) shows what it looks like. It is an ordinary text file, so
 protect it like a password. A key in `.env` is used before a remembered one.
 
 To stop the app, close its window or press Ctrl+C there. Closing the page does not stop it. If something
@@ -207,8 +216,8 @@ Read it first, and keep your project in Git.
   documentation and is tested against simulated servers. With a real key, only the connection to Claude
   and its list of models have been checked. If something does not work with yours, please
   [open an issue](https://github.com/donislawdev/MyAiTokens/issues/new/choose).
-- Ready packages are made for Windows only, for computers with an Intel or AMD processor. Elsewhere you need
-  Node.js.
+- There are no ready packages for a Mac with an Intel processor, or for Windows and Linux with an ARM one. There
+  you need Node.js, and run the app [from its source](#run-it-from-its-source).
 - The interface is in English only. You can write to the models in any language they know.
 - It is made for one person on one computer. It has no accounts, so do not make it reachable from a
   network.
@@ -296,13 +305,17 @@ applies everywhere in this repository.
 
 ## Licence
 
-GPL-3.0-only, see [LICENSE](LICENSE). Free, no account, no telemetry.
+Copyright (C) 2026 DonislawDev. Free software under the GNU General Public License, version 3, see
+[LICENSE](LICENSE). What the models write for you belongs to you, not to this project.
 
 Names of companies and models belong to their owners and are used here only to say what the app works with.
 
 My AI Tokens is built with an AI-assisted workflow.
 
 ---
+
+If it saves you money or an afternoon, a star helps the next person find it - and you can
+[support the project](https://donislawdev.com/support/).
 
 <sub>Keywords: AI chat with own API key · BYOK AI client · AI coding assistant · LLM cost tracker · token budget ·
 Claude API client · OpenAI API client · Gemini API client · DeepSeek API client · Grok API client · local AI

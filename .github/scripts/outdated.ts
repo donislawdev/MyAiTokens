@@ -7,7 +7,7 @@ import { errorMessage } from '../../src/values.ts';
 
 export interface NodeRelease { version: string; date: string; security: boolean }
 export interface Tool { name: string; repository: string; file: string; pattern: RegExp }
-// WiX is missing here on purpose: packaging/build.ts says why it stays at its version.
+// WiX is missing here on purpose: packaging/windows.ts says why it stays at its version.
 export const tools: Tool[] = [
   { name: 'actionlint', repository: 'rhysd/actionlint', file: '.github/workflows/lint.yml', pattern: /actionlint@v([\d.]+)/ },
   { name: 'Semgrep', repository: 'semgrep/semgrep', file: '.github/workflows/security.yml', pattern: /semgrep:([\d.]+)@sha256/ }

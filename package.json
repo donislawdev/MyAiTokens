@@ -3,9 +3,29 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Chat and code with Claude, GPT, Gemini, DeepSeek, and Grok through your own API keys, on your computer, with a limit on what you spend.",
+  "description": "Chat and code with AI models through your own API keys, with a limit on what you spend.",
   "license": "GPL-3.0-only",
+  "author": {
+    "name": "DonislawDev",
+    "url": "https://donislawdev.com/"
+  },
   "homepage": "https://github.com/donislawdev/MyAiTokens",
+  "bugs": "https://github.com/donislawdev/MyAiTokens/issues",
+  "funding": "https://donislawdev.com/support/",
+  "keywords": [
+    "ai",
+    "ai-chat",
+    "ai-coding",
+    "anthropic",
+    "claude",
+    "openai",
+    "gemini",
+    "deepseek",
+    "grok",
+    "llm",
+    "token-usage",
+    "byok"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/donislawdev/MyAiTokens.git"

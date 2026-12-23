@@ -10,7 +10,8 @@ using System.Runtime.Versioning;
 [assembly: AssemblyTitle("My AI Tokens")]
 [assembly: AssemblyProduct("My AI Tokens")]
 [assembly: AssemblyCompany("DonislawDev")]
-[assembly: AssemblyCopyright("GPL-3.0-only")]
+[assembly: AssemblyDescription("Chat and code with AI models through your own API keys, with a limit on what you spend.")]
+[assembly: AssemblyCopyright("Copyright (C) 2026 DonislawDev. Licensed under the GNU General Public License version 3.")]
 [assembly: TargetFramework(".NETFramework,Version=v4.8")]
 
 static class Launcher

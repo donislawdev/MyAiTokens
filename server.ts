@@ -7,6 +7,7 @@ import { appName } from './public/core/brand.ts';
 import { createApp } from './src/server/app.ts';
 import { systemSafe } from './src/data/key-safe.ts';
 import { DataInUse } from './src/data/store.ts';
+import { isFromDock, terminalPath } from './src/project/terminal-path.ts';
 import { openPage, runningVersion } from './src/server/open-page.ts';
 import { portsToTry } from './src/server/port.ts';
 import { errorCode, errorMessage } from './src/values.ts';
@@ -27,7 +28,7 @@ async function alreadyRunning(problem: string): Promise<never> {
   const answers = await Promise.all(ports.map(async port => ({ address: at(port), version: await runningVersion(at(port)) }))), found = answers.find(({ version }) => version);
   if (!found) return stopWith(problem);
   // After an update the old one can still be running, with work that nobody should lose by surprise.
-  if (found.version !== manifest.version) return stopWith(`Version ${found.version} is still running at ${found.address}\nTo use version ${manifest.version}, close the window of the old one and start the app again.`);
+  if (found.version !== manifest.version) return stopWith(`Version ${found.version} is still running at ${found.address}\nTo use version ${manifest.version}, close the old one and start the app again.`);
   console.log(`\n${appName} is already running at ${found.address}\n`);
   if (show) await openPage(found.address);
   process.exit(0);
@@ -38,8 +39,8 @@ try { app = createApp({ safe: systemSafe }); }
 catch (error) { const problem = errorMessage(error); await (error instanceof DataInUse ? alreadyRunning(problem) : stopWith(problem)); throw error; }
 const { server, store } = app;
 // The page should already know the saved keys when it opens. A system that asks to be unlocked first does not keep it waiting for long.
-const savedKeys = app.openSavedKeys();
-await Promise.race([savedKeys, wait(5000, undefined, { ref: false })]);
+const savedKeys = app.openSavedKeys(), programs = isFromDock() ? terminalPath().then(found => { process.env.PATH = found ?? process.env.PATH; }) : undefined;
+await Promise.race([Promise.all([savedKeys, programs]), wait(5000, undefined, { ref: false })]);
 let address = '';
 for (const port of ports) {
   try { server.listen(port, '127.0.0.1'); await once(server, 'listening'); address = at(port); break; }

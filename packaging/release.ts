@@ -1,6 +1,7 @@
 // What a release has to fulfil, and the small steps that GitHub does for it. A release has four parts:
-//   1. A tag starts .github/workflows/release.yml. It checks the commit, builds the ZIP, tries it, and opens an empty draft.
-//   2. packaging/sign.ts, on the computer with the card that has the key: signs, and puts the packages into the draft.
+//   1. A tag starts .github/workflows/release.yml. It checks the commit, builds the packages on three systems, tries them, and
+//      opens an empty draft.
+//   2. packaging/sign.ts, on the computer with the card that has the key: signs, there and on a Mac, and puts the packages into the draft.
 //   3. .github/workflows/attest-release.yml: GitHub states what is in these packages.
 //   4. A person publishes the draft, and .github/workflows/verify-release.yml downloads everything like a user and checks it.
 // Every step is a command here: node packaging/release.ts <step> [folder] [value]
@@ -10,17 +11,18 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import manifest from '../package.json' with { type: 'json' };
 import { errorMessage } from '../src/values.ts';
+import { nameOf } from './files.ts';
 
 const root = path.join(import.meta.dirname, '..');
 export const repository = manifest.homepage.replace('https://github.com/', ''), tag = `v${manifest.version}`;
 export const statementType = 'https://spdx.dev/Document/v2.3';
 // The names that start with "verify" are only for checking a download, and GitHub lists the files of a release by their names.
 export const releaseFiles = (version: string) => ({
-  zip: `MyAiTokens-v${version}-windows-x64.zip`, msi: `MyAiTokens-v${version}-windows-x64.msi`,
+  msi: nameOf('windows-x64.msi', version), zip: nameOf('windows-x64.zip', version), macos: nameOf('macos-arm64.tar.gz', version), linux: nameOf('linux-x64.tar.gz', version),
   contents: `verify-MyAiTokens-v${version}.spdx.json`, sums: 'verify-SHA256SUMS.txt', statement: `verify-MyAiTokens-v${version}.sigstore.json`
 });
 export const files = releaseFiles(manifest.version);
-export const packages = [files.zip, files.msi];
+export const packages = [files.msi, files.zip, files.macos, files.linux];
 
 export const gh = (...args: string[]) => execFileSync('gh', args, { encoding: 'utf8', env: { ...process.env, GH_REPO: repository }, stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 5e7 });
 export const digestOf = (file: string) => createHash('sha256').update(readFileSync(file)).digest('hex');
@@ -41,19 +43,24 @@ const notes = () => `${changesOf(readFileSync(path.join(root, 'CHANGELOG.md'), '
 
 ## Download
 
-For Windows, take the installer, \`${files.msi}\`, or the ZIP. Neither needs anything else on the computer.
-The installer and the program in the ZIP are signed.
-For macOS and Linux, [the README](${manifest.homepage}#run-it-on-macos-and-linux) says how to start the app from its source.
+| Your computer | File |
+|---|---|
+| Windows 10 or later | \`${files.msi}\` installs the app. \`${files.zip}\` is the same without an installer |
+| macOS 13.5 or later, Apple silicon | \`${files.macos}\` |
+| Linux, Intel or AMD | \`${files.linux}\` |
+
+Nothing else has to be installed. [The README](${manifest.homepage}#install-it) says how to start each of them. The files for Windows and macOS are signed.
 
 The files that start with \`verify\` are for [checking a download](${manifest.homepage}#checking-a-download).
 `;
 
 // --- The commit ---
 interface Run { workflowName: string; status: string; conclusion: string; headBranch: string; event: string }
-// These run for every commit on main. A tag builds only what they have passed.
-export const requiredWorkflows = ['ci', 'lint', 'security', 'codeql'];
+// These run for every commit on main. A tag builds only what they have passed. GitHub itself starts CodeQL, which is switched on in the
+// settings of the repository and has no file here.
+export const requiredWorkflows = ['ci', 'lint', 'security'], startedByGitHub = 'CodeQL';
 export function readRuns(runs: Run[]): { waiting: string[]; failed: string[] } {
-  const last = requiredWorkflows.map(name => ({ name, run: runs.find(run => run.workflowName === name && run.headBranch === 'main' && run.event === 'push') }));
+  const last = [...requiredWorkflows, startedByGitHub].map(name => ({ name, run: runs.find(run => run.workflowName === name && run.headBranch === 'main' && run.event === (name === startedByGitHub ? 'dynamic' : 'push')) }));
   return {
     waiting: last.filter(({ run }) => run && run.status !== 'completed').map(({ name }) => name),
     failed: last.filter(({ run }) => !run || run.status === 'completed' && run.conclusion !== 'success').map(({ name, run }) => `${name}: ${run ? run.conclusion : 'it has not run for this commit on main'}`)

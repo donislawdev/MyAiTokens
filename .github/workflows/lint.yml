@@ -37,6 +37,10 @@ jobs:
         run: |
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
           "$(go env GOPATH)/bin/actionlint" -color
+      # ShellCheck is a part of this machine, and the check above uses it for the scripts inside of the workflows.
+      - name: the scripts of the packages
+        if: ${{ !cancelled() }}
+        run: shellcheck packaging/*.sh
       # The token lets it ask GitHub whether a pinned commit is the version that its comment says. Without "strict", a file that it cannot
       # read is only a warning above "No findings".
       - name: the workflows are safe

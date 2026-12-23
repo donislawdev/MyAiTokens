@@ -26,7 +26,8 @@ The first public version.
 - Web search, images and PDFs, reviews of changes and pull requests, and summaries of long conversations.
 - Your keys can be remembered: encrypted by Windows, in the Keychain of macOS, or in the keyring of a Linux
   desktop.
-- For Windows, a signed installer and a ZIP that need nothing else on the computer.
+- Ready to start, with nothing else to install: an installer and a ZIP for Windows, an app for macOS with Apple
+  silicon, and a package for Linux. The ones for Windows and macOS are signed.
 - The page opens in your browser when the app starts. This can be turned off.
 - Three themes: Dark, Light and Dusk.
 - A demo with made-up answers that needs no key: `npm run demo`.

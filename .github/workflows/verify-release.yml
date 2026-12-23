@@ -16,10 +16,14 @@ concurrency:
 
 jobs:
   verify:
-    name: download, check, and install
+    name: download, check, and start, ${{ matrix.os }}
     if: github.ref_type == 'tag'
-    runs-on: windows-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,13 +37,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       # From here on, dist/ has what was downloaded, and not what this computer could build.
-      - name: extract the ZIP
+      - name: take the packages
+        shell: bash
+        run: mkdir dist && cp published/MyAiTokens-* dist
+      # It makes a newer installer out of the files in the ZIP, to try an update.
+      - if: runner.os == 'Windows'
+        shell: pwsh
         run: |
-          New-Item -ItemType Directory dist | Out-Null
-          Copy-Item published/MyAiTokens-* dist
           Expand-Archive (Get-Item dist/*.zip) -DestinationPath dist
-      # It makes a newer installer out of these files, to try an update.
-      - run: dotnet tool install --global wix --version 5.0.2
+          dotnet tool install --global wix --version 5.0.2
       - name: the signatures, and the app itself
         run: npm run check:package
         env:

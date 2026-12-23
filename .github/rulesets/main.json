@@ -63,7 +63,15 @@
             "integration_id": 15368
           },
           {
-            "context": "the packages for Windows",
+            "context": "packages, ubuntu-latest",
+            "integration_id": 15368
+          },
+          {
+            "context": "packages, windows-latest",
+            "integration_id": 15368
+          },
+          {
+            "context": "packages, macos-latest",
             "integration_id": 15368
           },
           {
