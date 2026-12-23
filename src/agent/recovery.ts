@@ -10,7 +10,7 @@ import type { Emit, HistoryMessage, ThinkingLevel } from '../types.ts';
 const keptResults = ['update_plan', 'ask_user', 'remember', 'request_folder_access', 'request_web_access'];
 
 export class Recovery {
-  private context: {
+  private readonly context: {
     store: Store;
     history: HistoryMessage[];
     emit: Emit;

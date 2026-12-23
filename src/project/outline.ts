@@ -216,5 +216,10 @@ export async function readSymbol(workspace: Workspace, relative: string, name: u
   }
   const shown = await workspace.readLines(relative, from, Math.min(end, from + 1499));
   const others = found.slice(1, 6);
-  return `${shown}${end > from + 1499 ? `\n[${wanted} continues to line ${end}. Read the rest with read_file.]` : ''}${others.length ? `\n[Other declarations matching "${wanted}" start at line${others.length === 1 ? '' : 's'} ${others.join(', ')}.]` : ''}`;
+  const notes: string[] = [];
+  if (end > from + 1499) notes.push(`[${wanted} continues to line ${end}. Read the rest with read_file.]`);
+  if (others.length) {
+    notes.push(`[Other declarations matching "${wanted}" start at line${others.length === 1 ? '' : 's'} ${others.join(', ')}.]`);
+  }
+  return [shown, ...notes].join('\n');
 }

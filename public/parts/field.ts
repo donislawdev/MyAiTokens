@@ -60,7 +60,7 @@ function radios<T extends string>(
   );
   node.addEventListener('keydown', event => {
     const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-    const at = buttons.findIndex(item => item === event.target);
+    const at = buttons.indexOf(event.target as HTMLButtonElement);
     if (!by || at < 0) return;
     event.preventDefault();
     const next = (at + by + buttons.length) % buttons.length;

@@ -27,7 +27,7 @@ export class LocalSession {
   readonly csrf = secret();
   // The address of a page preview carries this secret instead of the session cookie, because the previewed page runs in a sandbox without cookies.
   readonly previewToken = secret();
-  private browser = secret();
+  private readonly browser = secret();
 
   // The Host header must name this server: a foreign name that points to 127.0.0.1 is a trick to get past the browser's rules.
   checkHost(request: IncomingMessage, port: number) {

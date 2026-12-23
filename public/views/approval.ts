@@ -14,13 +14,9 @@ function yes(action: ActionView): string {
   if (action.kind === 'memory') return t('ask.save');
   if (action.kind !== 'file') return t('ask.allow');
   const { directory, copyOf, renameTo, before, after } = action.payload;
-  return renameTo
-    ? t('ask.move')
-    : directory === 'remove' || (!directory && after === null)
-      ? t('ask.delete')
-      : directory || copyOf || before === null
-        ? t('ask.create')
-        : t('ask.save');
+  if (renameTo) return t('ask.move');
+  if (directory === 'remove' || (!directory && after === null)) return t('ask.delete');
+  return t(directory || copyOf || before === null ? 'ask.create' : 'ask.save');
 }
 function card(action: ActionView): HTMLElement {
   const about =

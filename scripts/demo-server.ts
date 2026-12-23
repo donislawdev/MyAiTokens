@@ -232,7 +232,7 @@ async function* stream(body, signal) {
 }
 const fetchImpl = async (url: string, { body, signal }: RequestInit) => {
   if (url.includes('/models')) return Response.json({ data: models, has_more: false });
-  const request = JSON.parse(String(body));
+  const request = JSON.parse(body as string);
   if (url.endsWith('/count_tokens')) return Response.json({ input_tokens: 15520 });
   return new Response(Readable.toWeb(Readable.from(stream(request, signal))) as ReadableStream, {
     headers: { 'content-type': 'text/event-stream' }

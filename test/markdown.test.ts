@@ -165,24 +165,15 @@ test('a table row with more cells than the header keeps all of them', () => {
 
 // Everything the parser found, as one text.
 const inlineText = nodes => nodes.map(node => node.text + (node.href ? ` ${node.href}` : '')).join('');
-const allText = blocks =>
-  blocks
-    .map(block =>
-      block.type === 'code'
-        ? `${block.lang} ${block.code}`
-        : block.type === 'heading'
-          ? inlineText(block.children)
-          : block.type === 'paragraph'
-            ? block.lines.map(inlineText).join('\n')
-            : block.type === 'quote'
-              ? allText(block.blocks)
-              : block.type === 'table'
-                ? [block.header, ...block.rows].map(row => row.map(inlineText).join(' ')).join('\n')
-                : block.type === 'list'
-                  ? block.items.map(item => `${item.lines.map(inlineText).join('\n')}\n${allText(item.blocks)}`).join('\n')
-                  : ''
-    )
-    .join('\n');
+const textOf = {
+  code: block => `${block.lang} ${block.code}`,
+  heading: block => inlineText(block.children),
+  paragraph: block => block.lines.map(inlineText).join('\n'),
+  quote: block => allText(block.blocks),
+  table: block => [block.header, ...block.rows].map(row => row.map(inlineText).join(' ')).join('\n'),
+  list: block => block.items.map(item => `${item.lines.map(inlineText).join('\n')}\n${allText(item.blocks)}`).join('\n')
+};
+const allText = blocks => blocks.map(block => textOf[block.type]?.(block) ?? '').join('\n');
 const marks = [
   '# ',
   '- ',

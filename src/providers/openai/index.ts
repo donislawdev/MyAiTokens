@@ -1,6 +1,6 @@
 // GPT, by OpenAI.
 import type { JsonObject } from '../../values.ts';
-import { isObject } from '../../values.ts';
+import { isObject, asText } from '../../values.ts';
 import { describeFrom, findModel } from '../catalogue.ts';
 import type { ModelRequest, ProviderDefinition } from '../contract.ts';
 import { explainStatus } from '../http.ts';
@@ -34,7 +34,7 @@ const dialect: Dialect = {
       if (status === 400 && (param === 'reasoning.summary' || (/verif/i.test(detail) && /summar/i.test(detail)))) {
         return { kind: 'option', option: 'showReasoning' };
       }
-      if (status === 400 && param !== undefined && /encrypted_content/.test(`${param} ${detail}`)) return { kind: 'reasoning' };
+      if (status === 400 && param !== undefined && /encrypted_content/.test(`${asText(param)} ${detail}`)) return { kind: 'reasoning' };
       return explainStatus(status, detail);
     }
   },

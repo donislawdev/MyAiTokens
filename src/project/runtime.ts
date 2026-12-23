@@ -21,11 +21,9 @@ interface WithNode extends Computer {
   own: string;
   packaged: boolean;
 }
+const withNode = (): WithNode => ({ ...thisComputer(), own: process.execPath, packaged });
 // What is started for `node`, `npm`, and `npx`. Any other program is returned as it is.
-export function nodeCommand(
-  { executable, args }: Command,
-  computer: WithNode = { ...thisComputer(), own: process.execPath, packaged }
-): Command {
+export function nodeCommand({ executable, args }: Command, computer = withNode()): Command {
   const windows = computer.platform === 'win32';
   const { dirname, join } = windows ? path.win32 : path.posix;
   const nodes = () => (computer.packaged ? [...installed('node', computer), computer.own] : [computer.own]);

@@ -5,7 +5,8 @@ import type { UsageRow } from '../../src/types.ts';
 type RowKind = 'exact' | 'estimate' | 'allowance' | 'corrected' | 'summary';
 export function rowKind({ estimated, note }: Pick<UsageRow, 'estimated' | 'note'>): RowKind {
   if (estimated) return /estimated from the tokens received/.test(note) ? 'estimate' : 'allowance';
-  return note.startsWith('Manually reconciled') ? 'corrected' : note.startsWith('Context compaction') ? 'summary' : 'exact';
+  if (note.startsWith('Manually reconciled')) return 'corrected';
+  return note.startsWith('Context compaction') ? 'summary' : 'exact';
 }
 
 // How long the budget lasts at the pace of the last two weeks. `days` counts whole days.

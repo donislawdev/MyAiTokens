@@ -187,7 +187,7 @@ export function promptsPage(form: Form): Node[] {
     t('prompts.section'),
     t('prompts.text'),
     list.length ? null : h('p', { class: 'quiet' }, t('prompts.none')),
-    ...list.map(card),
+    ...list.map((item, index) => card(item, index)),
     problem,
     h(
       'div',

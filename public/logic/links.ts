@@ -1,6 +1,6 @@
 // Links that a model wrote. After reading a web page or a file with hidden instructions, a model can be talked into writing a link that
 // carries text of this conversation to a stranger, in its address. So the page says what looks wrong before it opens one.
-import type { StoredMessage } from '../../src/types.ts';
+import type { ContentBlock, StoredMessage } from '../../src/types.ts';
 import { sourcesOf } from './turns.ts';
 
 type LinkRisk = 'unreadable' | 'secret' | 'password' | 'ip' | 'alphabet' | 'data' | 'unknown';
@@ -22,20 +22,18 @@ const readable = (text: string) => {
   }
 };
 
+const writtenLinks = (block: ContentBlock) =>
+  block.type === 'text' ? Array.from(block.text.matchAll(/https?:\/\/[^\s)\]>"']+/g), ([url]) => url) : [];
+
 // The sites this conversation got from a web search or from the user's own words. `searched`: whether there was a search at all.
 export function knownHosts(messages: StoredMessage[]): { hosts: Set<string>; searched: boolean } {
   const hosts = new Set<string>();
   let searched = false;
   for (const { role, content } of messages) {
-    for (const { url } of sourcesOf(content)) {
-      hosts.add(hostOf(url));
-      searched = true;
-    }
-    if (role === 'user') {
-      for (const block of content) {
-        if (block.type === 'text') for (const [url] of block.text.matchAll(/https?:\/\/[^\s)\]>"']+/g)) hosts.add(hostOf(url));
-      }
-    }
+    const found = sourcesOf(content).map(({ url }) => url);
+    if (found.length) searched = true;
+    if (role === 'user') found.push(...content.flatMap(writtenLinks));
+    for (const url of found) hosts.add(hostOf(url));
   }
   return { hosts, searched };
 }

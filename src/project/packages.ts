@@ -4,6 +4,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { Command, PackageFinding } from '../types.ts';
+import { asObject } from '../values.ts';
 
 const installWords: Record<string, string[]> = {
   npm: [
@@ -37,7 +38,8 @@ function installAt({ executable, args }: Command): number {
   const words = installWords[executable] ?? [];
   const first = args.findIndex(arg => !isOption(arg));
   const meant = (arg: string) => words.includes(String(arg).toLowerCase());
-  return first > 0 ? args.findIndex((arg, index) => index >= first && meant(arg)) : first === 0 && meant(args[0]) ? 0 : -1;
+  if (first > 0) return args.findIndex((arg, index) => index >= first && meant(arg));
+  return first === 0 && meant(args[0]) ? 0 : -1;
 }
 export function isInstall(command: Command): boolean {
   if (!Object.hasOwn(installWords, command?.executable) || !Array.isArray(command.args)) return false;
@@ -81,82 +83,53 @@ interface NamedPackage {
   source?: boolean;
 }
 export function packageNames(command: Command): NamedPackage[] {
-  let rest: string[];
-  if (isInstall(command)) {
-    const at = installAt(command);
-    rest = at < 0 ? [] : command.args.slice(at + 1);
-  } else if (isPipInstall(command)) rest = command.args.slice(command.args.indexOf('install') + 1);
-  else return [];
-  const names: NamedPackage[] = [];
-  for (let index = 0; index < rest.length; index++) {
-    const arg = String(rest[index]);
-    if (arg.startsWith('-')) {
-      // Options with a separate value (pip -r requirements.txt, -e path, --registry url) do not name packages.
-      if (
-        [
-          '-r',
-          '--requirement',
-          '-c',
-          '--constraint',
-          '-e',
-          '--editable',
-          '--registry',
-          '-i',
-          '--index-url',
-          '--extra-index-url',
-          '--target',
-          '-t',
-          '--prefix',
-          '--filter',
-          '-F',
-          '--tag'
-        ].includes(arg)
-      ) {
-        index++;
-      }
-      continue;
-    }
-    if (/^(\.|\/|[a-z]:|~|file:|git[+:]|https?:|github:)/i.test(arg) || (arg.includes('/') && !arg.startsWith('@'))) {
-      names.push({ raw: arg, name: arg, source: true });
-      continue;
-    }
-    const name = isPipInstall(command) ? arg.split(/[<>=!~;[ ]/)[0] : arg.replace(/^(@?[^@]+)@.*$/, '$1');
-    if (name) names.push({ raw: arg, name });
-  }
-  return names;
+  const python = isPipInstall(command);
+  return installed(command, python).flatMap((raw): NamedPackage[] => {
+    if (isSource(raw)) return [{ raw, name: raw, source: true }];
+    const name = python ? raw.split(/[<>=!~;[ ]/)[0] : raw.replace(/^(@?[^@]+)@.*$/, '$1');
+    return name ? [{ raw, name }] : [];
+  });
 }
+// What stands behind the word that means an install, without the options and their values.
+function installed(command: Command, python: boolean): string[] {
+  let at = -1;
+  if (python) at = command.args.indexOf('install');
+  else if (isInstall(command)) at = installAt(command);
+  const rest = at < 0 ? [] : command.args.slice(at + 1).map(String);
+  let value = false;
+  return rest.filter(arg => {
+    const skipped = value;
+    value = !skipped && withValue.has(arg);
+    return !skipped && !isOption(arg);
+  });
+}
+// Options with a separate value (pip -r requirements.txt, -e path, --registry url). Their values do not name packages.
+const withValue = new Set(
+  '-r --requirement -c --constraint -e --editable --registry -i --index-url --extra-index-url --target -t --prefix --filter -F --tag'.split(
+    ' '
+  )
+);
+const isSource = (arg: string) =>
+  /^(\.|\/|[a-z]:|~|file:|git[+:]|https?:|github:)/i.test(arg) || (arg.includes('/') && !arg.startsWith('@'));
 
 // The dependencies the project already uses, read from its manifest files.
-async function projectDependencies(root: string, python: boolean) {
-  const names = new Set<string>();
-  const read = async (file: string) => {
-    try {
-      return await fs.readFile(path.join(root, file), 'utf8');
-    } catch {
-      return '';
-    }
-  };
-  if (python) {
-    for (const line of (await read('requirements.txt')).split(/\r?\n/)) {
-      const name = line.trim().split(/[<>=!~;[ #]/)[0];
-      if (name && !name.startsWith('-')) names.add(normalizePip(name));
-    }
-    for (const match of (await read('pyproject.toml')).matchAll(
-      /^[ \t]*["']?([A-Za-z0-9][A-Za-z0-9._-]*)["']?\s*(?:[<>=!~[;,"']|=\s*["{])/gm
-    )) {
-      names.add(normalizePip(match[1]));
-    }
-  } else {
-    try {
-      const manifest = JSON.parse((await read('package.json')) || '{}');
-      for (const key of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']) {
-        for (const name of Object.keys(manifest[key] || {})) names.add(name);
-      }
-    } catch {
-      /* A broken package.json lists nothing. */
-    }
+async function projectDependencies(root: string, python: boolean): Promise<Set<string>> {
+  const read = (file: string) => fs.readFile(path.join(root, file), 'utf8').catch(() => '');
+  if (!python) return new Set(nodePackages(await read('package.json')));
+  const required = (await read('requirements.txt')).split(/\r?\n/).map(line => line.trim().split(/[<>=!~;[ #]/)[0]);
+  const declared = (await read('pyproject.toml')).matchAll(/^[ \t]*["']?([A-Za-z0-9][A-Za-z0-9._-]*)["']?\s*(?:[<>=!~[;,"']|=\s*["{])/gm);
+  const names = [...required.filter(name => name && !isOption(name)), ...Array.from(declared, ([, name]) => name)];
+  return new Set(names.map(normalizePip));
+}
+// A broken package.json lists nothing.
+function nodePackages(text: string): string[] {
+  try {
+    const manifest = asObject(JSON.parse(text));
+    const lists = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
+    return lists.flatMap(key => Object.keys(asObject(manifest[key])));
+  } catch {
+    return [];
   }
-  return names;
 }
 const normalizePip = (name: string) => name.toLowerCase().replace(/[-_.]+/g, '-');
 

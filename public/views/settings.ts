@@ -274,15 +274,11 @@ export function openSettings(start?: SettingsPage, provider = '') {
     const locked = edits.changed && edits.waitsForTasks && page.runs.size > 0;
     save.disabled = !edits.changed || locked;
     save.hidden = !edits.changed && !!pages[name].atOnce;
-    state.replaceChildren(
-      ...(locked
-        ? [note('warn', t('settings.locked'))]
-        : edits.changed
-          ? [h('p', { class: 'quiet' }, t('settings.unsaved'))]
-          : save.hidden
-            ? [h('p', { class: 'quiet' }, t('settings.atOnce'))]
-            : [])
-    );
+    const quiet = (text: string) => h('p', { class: 'quiet' }, text);
+    state.replaceChildren();
+    if (locked) state.append(note('warn', t('settings.locked')));
+    else if (edits.changed) state.append(quiet(t('settings.unsaved')));
+    else if (save.hidden) state.append(quiet(t('settings.atOnce')));
   }
   function draw(again = false) {
     const at = content.scrollTop;

@@ -253,7 +253,7 @@ test('somebody who starts the app for the first time finds out what is missing, 
   await page.click('Chat');
   await page.waitFor('What do you want to work on?');
   await page.click('Solve a problem');
-  await until('both texts', async () => /^My own words\n\nHelp me debug/.test(await typed()));
+  await until('both texts', async () => (await typed()).startsWith('My own words\n\nHelp me debug'));
   await page.click('css:#prompt');
   await page.key('Enter');
   await page.waitFor('Your message stays in the box');

@@ -12,7 +12,7 @@ const pageTokens = 40000;
 const tokensPerSearch = 15000;
 
 export class Web {
-  private context: TurnContext;
+  private readonly context: TurnContext;
   private granted: boolean;
   constructor(context: TurnContext) {
     this.context = context;

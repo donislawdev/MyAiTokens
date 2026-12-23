@@ -106,7 +106,8 @@ function locate(wanted: string): { x: number; y: number } | string {
   const y = top + height / 2;
   const there = document.elementFromPoint(x, y);
   if (!there || (!node.contains(there) && !there.contains(node))) {
-    return `"${wanted}" is covered by ${there ? `<${there.tagName.toLowerCase()} class="${there.getAttribute('class') ?? ''}">` : 'nothing (it is outside the window)'}`;
+    if (!there) return `"${wanted}" is outside the window`;
+    return `"${wanted}" is covered by <${there.tagName.toLowerCase()} class="${there.getAttribute('class') ?? ''}">`;
   }
   return { x, y };
 }
@@ -199,11 +200,16 @@ export class Page {
     return result.value;
   }
   async point(wanted: string): Promise<{ x: number; y: number }> {
-    let answer: { x: number; y: number } | string = '';
-    await until(`"${wanted}"`, async () => typeof (answer = await this.run(locate, wanted)) !== 'string', 5000).catch(() => {
-      throw new Error(String(answer));
+    let reason = '';
+    const look = async () => {
+      const answer = await this.run(locate, wanted);
+      if (typeof answer !== 'string') return answer;
+      reason = answer;
+      return null;
+    };
+    return until(`"${wanted}"`, look, 5000).catch((error: Error) => {
+      throw new Error(reason || error.message);
     });
-    return answer as unknown as { x: number; y: number };
   }
   async hover(wanted: string) {
     await this.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...(await this.point(wanted)) });

@@ -68,7 +68,9 @@ export function conversationMenu(id: string, title: string, pinned: boolean): { 
 
 function status(id: string): string {
   const live = page.runs.get(id);
-  return !live ? '' : live.waiting.size ? t('sidebar.waiting') : live.kind === 'compact' ? t('sidebar.summarizing') : t('sidebar.working');
+  if (!live) return '';
+  if (live.waiting.size) return t('sidebar.waiting');
+  return t(live.kind === 'compact' ? 'sidebar.summarizing' : 'sidebar.working');
 }
 function row(session: SessionSummary, snippet = ''): Entry {
   const { id, title, cost, pinned, tags, mode, repo } = session;

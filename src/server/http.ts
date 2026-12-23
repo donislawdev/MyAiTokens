@@ -21,9 +21,10 @@ export interface Route {
 }
 
 // `:id` in a pattern stands for an id made by this app (letters a-f, digits, and dashes) and becomes the next entry of `params`.
+const idPart = RegExp.escape(':id');
 export const route = (method: string, pattern: string, handle: Route['handle']): Route => ({
   method,
-  path: new RegExp(`^${pattern.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&').replace(/:id/g, '([a-f0-9-]+)')}$`),
+  path: new RegExp(`^${RegExp.escape(pattern).replaceAll(idPart, '([a-f0-9-]+)')}$`),
   handle
 });
 

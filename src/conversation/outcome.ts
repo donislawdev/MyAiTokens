@@ -22,6 +22,25 @@ export interface Outcome {
 
 const about = (problem: string, advice: string) => ({ problem, advice });
 
+function outOfRoom(assistant: string, text: string, lostCalls: boolean) {
+  if (lostCalls) {
+    return about(
+      `The output token limit was reached while ${assistant} was writing a tool call, so that call was discarded and nothing was run.`,
+      'Raise Maximum output tokens in Settings, or ask for a smaller step.'
+    );
+  }
+  if (text) {
+    return about(
+      'The output token limit was reached, so the answer is cut off.',
+      `Thinking and the answer share this limit. Ask ${assistant} to continue, or raise Maximum output tokens in Settings.`
+    );
+  }
+  return about(
+    `The output token limit was reached before ${assistant} produced an answer.`,
+    'Thinking also uses this limit. Raise Maximum output tokens in Settings, or choose a lower thinking level.'
+  );
+}
+
 function explain(
   { stop_reason, refusal }: MessageResult,
   assistant: string,
@@ -56,20 +75,7 @@ function explain(
     case 'max_tokens':
       return {
         state: 'cut',
-        ...(lost
-          ? about(
-              `The output token limit was reached while ${assistant} was writing a tool call, so that call was discarded and nothing was run.`,
-              'Raise Maximum output tokens in Settings, or ask for a smaller step.'
-            )
-          : text
-            ? about(
-                'The output token limit was reached, so the answer is cut off.',
-                `Thinking and the answer share this limit. Ask ${assistant} to continue, or raise Maximum output tokens in Settings.`
-              )
-            : about(
-                `The output token limit was reached before ${assistant} produced an answer.`,
-                'Thinking also uses this limit. Raise Maximum output tokens in Settings, or choose a lower thinking level.'
-              ))
+        ...outOfRoom(assistant, text, lost)
       };
     case null:
       return {

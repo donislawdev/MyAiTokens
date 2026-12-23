@@ -41,7 +41,7 @@ const separatorPattern = /^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?$/;
 const fencePattern = /^\s*(?:(`{3,})([^`]*)|(~{3,})(.*))$/s;
 // Alternatives in order: code, bold, strikethrough, link, italic with * (no space just inside), italic with _ (whole words only).
 const inlinePattern =
-  /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(~~[^~\n]+~~)|(\[[^\]\n]{1,300}\]\([^)\s]{1,2000}\))|(\*(?=[^*\s])[^*\n]*[^*\s]\*)|((?<![A-Za-z0-9_])_(?=[^_\s])[^_\n]*[^_\s]_(?![A-Za-z0-9_]))/g;
+  /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(~~[^~\n]+~~)|(\[[^\]\n]{1,300}\]\([^)\s]{1,2000}\))|(\*(?=[^*\s])[^*\n]*[^*\s]\*)|((?<!\w)_(?=[^_\s])[^_\n]*[^_\s]_(?!\w))/g;
 
 // Links must be plain http or https. javascript:, data:, and the rest stay as text.
 export function safeUrl(value: string): string | null {

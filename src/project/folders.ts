@@ -56,7 +56,7 @@ interface Located<P = string> {
   folder: AddedFolder | null;
 }
 export class FolderSet {
-  main: Workspace;
+  readonly main: Workspace;
   extras: AddedFolder[] = [];
   constructor(root: string, folders: ExtraFolder[] = []) {
     this.main = new Workspace(root);

@@ -71,12 +71,12 @@ const queries = (step: JsonObject): string[] => {
 
 // Puts the steps of an answer together from the events of its stream.
 class Answer {
-  private handlers: StreamHandlers;
-  private saves: boolean;
-  private steps = new Map<number, JsonObject>();
+  private readonly handlers: StreamHandlers;
+  private readonly saves: boolean;
+  private readonly steps = new Map<number, JsonObject>();
   // The arguments of the tool calls, which arrive as pieces of JSON.
   private written = new Map<number, string>();
-  private closed = new Set<number>();
+  private readonly closed = new Set<number>();
   private end: JsonObject | null = null;
   // Why Google's rules stopped the answer, if they did.
   private stopped: string | null = null;
@@ -276,7 +276,7 @@ function append(step: JsonObject, list: 'content' | 'summary', part: JsonObject)
 }
 
 export class GeminiClient implements ProviderClient {
-  private api: ApiClient;
+  private readonly api: ApiClient;
   constructor(fetchImpl?: FetchLike) {
     this.api = new ApiClient(api, fetchImpl);
   }

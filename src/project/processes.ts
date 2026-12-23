@@ -26,10 +26,10 @@ interface ProcessItem {
 }
 
 export class Processes {
-  perSession: number;
+  readonly perSession: number;
   total: number;
-  maxRuntime: number;
-  buffer: number;
+  readonly maxRuntime: number;
+  readonly buffer: number;
   items = new Map<string, ProcessItem>();
   constructor({ perSession = 5, total = 12, maxRuntime = 12 * 3600 * 1000, buffer = 200000 } = {}) {
     this.perSession = perSession;

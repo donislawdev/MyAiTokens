@@ -51,23 +51,28 @@ function open(state: AppState, { params: [id] }: Call): ConversationView {
   };
 }
 
+async function readChange(input: JsonObject, session: Session) {
+  const title = isText(input.title) ? input.title.trim().replace(/\s+/g, ' ') : '';
+  if (input.title !== undefined && (!title || title.length > 120)) throw fail('Enter a title of 1–120 characters.');
+  if (input.pinned !== undefined && typeof input.pinned !== 'boolean') throw fail('Invalid pin value.');
+  const tags = input.tags === undefined ? null : cleanTags(input.tags, true);
+  if (input.model !== undefined && input.model !== '' && !isModelName(input.model)) throw fail('Invalid model ID.');
+  if (input.folders !== undefined && session.mode !== 'code') throw fail('Only Code conversations can use folders.');
+  const folders = input.folders === undefined ? null : await cleanFolders(input.folders, session.repo);
+  return { title, pinned: input.pinned, tags, model: input.model, folders };
+}
+
 // Everything is checked before anything is saved, so a rejected change never leaves the others half applied.
 async function change(state: AppState, { params: [id], body }: Call) {
   const { store } = state;
   const session = state.conversation(id);
   const input = await body();
-  const title = isText(input.title) ? input.title.trim().replace(/\s+/g, ' ') : '';
-  if (input.title !== undefined && (!title || title.length > 120)) throw fail('Enter a title of 1–120 characters.');
-  if (input.pinned !== undefined && typeof input.pinned !== 'boolean') throw fail('Invalid pin value.');
-  const tags = input.tags === undefined ? null : cleanTags(input.tags, true);
   if (input.model !== undefined || input.folders !== undefined) state.requireIdle(id);
-  if (input.model !== undefined && input.model !== '' && !isModelName(input.model)) throw fail('Invalid model ID.');
-  if (input.folders !== undefined && session.mode !== 'code') throw fail('Only Code conversations can use folders.');
-  const folders = input.folders === undefined ? null : await cleanFolders(input.folders, session.repo);
+  const { title, pinned, tags, model, folders } = await readChange(input, session);
   if (title) store.title(id, title);
-  if (input.pinned !== undefined) store.setPinned(id, input.pinned);
+  if (pinned !== undefined) store.setPinned(id, pinned);
   if (tags) store.setTags(id, tags);
-  if (input.model !== undefined) store.setModel(id, input.model);
+  if (model !== undefined) store.setModel(id, model);
   if (folders && JSON.stringify(folders) !== JSON.stringify(session.folders)) {
     store.setFolders(id, folders);
     // Recorded like an action, so the next message tells the model and the Activity tab shows it.

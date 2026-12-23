@@ -27,7 +27,7 @@ interface Link {
 }
 
 export class Connections implements ModelAccess {
-  private links: Link[];
+  private readonly links: Link[];
   readonly saved: SavedKeys;
   // `clients` replaces the part that talks to an API; the tests and the demo use it.
   constructor(environment: Record<string, string | undefined>, clients: Record<string, ProviderClient> = {}, saved = new SavedKeys(null)) {

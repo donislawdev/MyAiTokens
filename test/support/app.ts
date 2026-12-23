@@ -65,14 +65,14 @@ interface AppFixtureOptions {
   message?: (request: any, auth: RequestAuth, handlers: Required<StreamHandlers>) => Promise<MessageResult>;
   modelList?: ModelInfo[];
   batches?: Partial<BatchClient>;
-  screenshot?: AppOptions['screenshot'];
+  screenshot?: NonNullable<AppOptions['screenshot']>;
   // May refuse a request, like the real API does.
   check?: (request: any) => void;
   // More providers (by their id) that have a key here. The same script answers for them.
   also?: string[];
   // Without it there is no key at all at first.
   withKey?: boolean;
-  safe?: AppOptions['safe'];
+  safe?: NonNullable<AppOptions['safe']>;
 }
 type TestApp = Awaited<ReturnType<typeof appFixture>>;
 // The app with a scripted model: a test pushes the answers it wants into `queue`, each one a response or a function that builds it from

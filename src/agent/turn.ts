@@ -14,7 +14,7 @@ import { FolderSet } from '../project/folders.ts';
 import { gitReview } from '../project/git.ts';
 import { verifyRoot } from '../project/paths.ts';
 import type { Processes } from '../project/processes.ts';
-import type { ModelAccess, ModelRequest } from '../providers/contract.ts';
+import type { ModelAccess, ModelRequest, TokenCount } from '../providers/contract.ts';
 import { providerOf } from '../providers/registry.ts';
 import { withSafety } from '../safety.ts';
 import type { Store } from '../data/store.ts';
@@ -24,6 +24,7 @@ import type {
   Emit,
   MessageResult,
   Price,
+  Rate,
   RequestContext,
   Session,
   Settings,
@@ -122,13 +123,13 @@ function noteDropped(content: ContentBlock[], dropped: string[], assistant: stri
 }
 
 class Turn {
-  private context: TurnContext;
-  private request: RequestContext;
-  private maxTokens: number;
-  private recovery: Recovery;
-  private web: Web;
+  private readonly context: TurnContext;
+  private readonly request: RequestContext;
+  private readonly maxTokens: number;
+  private readonly recovery: Recovery;
+  private readonly web: Web;
   private changes: Changes | null;
-  private handlers: ToolHandlers;
+  private readonly handlers: ToolHandlers;
   constructor(context: TurnContext, code: CodeContext | null, request: RequestContext) {
     this.context = context;
     this.request = request;
@@ -214,21 +215,14 @@ class Turn {
       dropMismatchedThinking(history, writtenFor, provider.reasoningScope);
       const request = this.modelRequest(tools);
       emit('status', { text: round > 1 ? 'Continuing with tool results…' : 'Counting tokens…' });
-      let counted;
-      try {
-        counted = await models.count(request, signal);
-      } catch (error) {
-        if (this.recovery.recover(error)) continue;
+      const counted = await models.count(request, signal).catch((error: unknown) => {
+        if (this.recovery.recover(error)) return null;
         throw error;
-      }
+      });
+      if (!counted) continue;
       signal.throwIfAborted();
-      // Read for every request: some prices depend on the hour, and a turn can take long.
       const inputTokens = counted.tokens;
-      const price = priceOf(settings);
-      const reserve = reserveFor(request, counted, price, this.web.allowance(price, inputTokens));
-      requests.guard(reserve, room =>
-        waysOut({ request, counted, settings, models, allowance: (rate, tokens) => this.web.allowance(rate, tokens) }, room)
-      );
+      const { price, reserve } = this.checkBudget(request, counted);
       emit('estimate', { inputTokens, reserve, round, ...(counted.estimated ? { approximate: true } : {}) });
       emit('status', { text: `Request sent. Waiting for ${assistant} to start…` });
       const progress = new RequestProgress(emit, { round, inputTokens, price, assistant });
@@ -242,11 +236,21 @@ class Turn {
         this.recovery.accepted();
         return { result: sent.result, writtenFor };
       }
+      if (sent.rejected && !progress.text && this.recovery.recover(sent.error)) continue;
       if (!sent.rejected) this.reportInterrupted(sent.usage, sent.cost);
-      else if (!progress.text && this.recovery.recover(sent.error)) continue;
       if (progress.text) this.keepPartial(progress.text, writtenFor);
       throw sent.error;
     }
+  }
+  // The most this request can cost, or an error when the budget has no room for it.
+  private checkBudget(request: ModelRequest, counted: TokenCount) {
+    const { settings, models, requests } = this.context;
+    // Read for every request: some prices depend on the hour, and a turn can take long.
+    const price = priceOf(settings);
+    const allowance = (rate: Rate, tokens: number) => this.web.allowance(rate, tokens);
+    const reserve = reserveFor(request, counted, price, allowance(price, counted.tokens));
+    requests.guard(reserve, room => waysOut({ request, counted, settings, models, allowance }, room));
+    return { price, reserve };
   }
   private modelRequest(tools: ClientTool[]): ModelRequest {
     const { session, settings, provider, history } = this.context;
@@ -367,8 +371,10 @@ export async function runAgent(input: AgentInput): Promise<void> {
   const summaryCost = await summarizeWhenLarge(input, settings);
   const { history, leftOut } = startingHistory(store, session.id, { provider, model, shorten: settings.pruneResults !== false });
   if (leftOut) {
+    const what = leftOut === 1 ? 'an image or PDF' : `${leftOut} images or PDFs`;
+    const were = leftOut === 1 ? 'it was' : 'they were';
     emit('notice', {
-      text: `${model.name} cannot read ${leftOut === 1 ? 'an image or PDF' : `${leftOut} images or PDFs`} of this conversation, so ${leftOut === 1 ? 'it was' : 'they were'} left out. Choose another model if they matter for the answer.`
+      text: `${model.name} cannot read ${what} of this conversation, so ${were} left out. Choose another model if they matter for the answer.`
     });
   }
   checkAttachmentLimits(history);

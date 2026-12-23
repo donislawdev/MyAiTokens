@@ -16,7 +16,7 @@ const succeeded = (run: CommandRun) => run.code === 0 && !run.timedOut && !run.c
 const noProcesses = 'Background processes are not available in this app.';
 
 export class Changes {
-  private context: CodeContext;
+  private readonly context: CodeContext;
   // Whether a file was changed since the project check last ran, and how often it ran in this turn.
   private changed = false;
   private checks = 0;
@@ -183,7 +183,8 @@ export class Changes {
     const started = await processes.start(session.id, payload, target.root, this.environment(payload, decision));
     // A moment for the first lines (a port number, an early error) so the model does not have to ask right away.
     const first = await processes.read(session.id, started.id, { waitMs: 3000, signal });
-    const content = `Started background process ${started.id}: ${started.command}\n${first.running ? 'It is running.' : `It already ended with exit code ${first.code}.`} Output so far:\n${first.output || '(none yet)'}`;
+    const state = first.running ? 'It is running.' : `It already ended with exit code ${first.code}.`;
+    const content = `Started background process ${started.id}: ${started.command}\n${state} Output so far:\n${first.output || '(none yet)'}`;
     return { content, failed: !first.running && first.code !== 0 };
   }
   private async readProcess(input: ToolInput): Promise<string> {
@@ -198,7 +199,10 @@ export class Changes {
     const waitMs = isInteger(input.wait_seconds) ? Math.min(30, Math.max(0, input.wait_seconds)) * 1000 : 0;
     if (waitMs) emit('status', { text: 'Waiting for process output…' });
     const result = await processes.read(session.id, input.id, { waitMs, signal });
-    return `[${result.id} · ${result.running ? 'running' : `ended with exit code ${result.code}`} · ${result.command}]${result.skipped ? `\n[${result.skipped.toLocaleString('en-US')} earlier characters were skipped.]` : ''}\n${result.output || '(no new output)'}`;
+    const state = result.running ? 'running' : `ended with exit code ${result.code}`;
+    const lines = [`[${result.id} · ${state} · ${result.command}]`];
+    if (result.skipped) lines.push(`[${result.skipped.toLocaleString('en-US')} earlier characters were skipped.]`);
+    return [...lines, result.output || '(no new output)'].join('\n');
   }
   private stopProcess(input: ToolInput): string {
     const { processes, session } = this.context;
@@ -255,7 +259,13 @@ export class Changes {
     });
     if (passed) return null;
     const tail = run.output.length > 8000 ? `[…]\n${run.output.slice(-8000)}` : run.output;
-    return `[Automatic project check after your changes: \`${commandLabel(check)}\` ${run.timedOut ? 'timed out' : `failed with exit code ${run.code}`}.${shown.outputId ? ` The full output is read_command_output id "${shown.outputId}".` : ''}]\n${tail}\n[Fix it if your changes caused it. If it failed before your changes or is unrelated, say so briefly and stop.]`;
+    const ending = run.timedOut ? 'timed out' : `failed with exit code ${run.code}`;
+    const whole = shown.outputId ? ` The full output is read_command_output id "${shown.outputId}".` : '';
+    return [
+      `[Automatic project check after your changes: \`${commandLabel(check)}\` ${ending}.${whole}]`,
+      tail,
+      '[Fix it if your changes caused it. If it failed before your changes or is unrelated, say so briefly and stop.]'
+    ].join('\n');
   }
 
   handlers(): ToolHandlers {

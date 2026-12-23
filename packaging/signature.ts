@@ -52,7 +52,7 @@ interface Certificate {
 // signtool finds a certificate by its SHA-1, and this project knows it by its SHA-256.
 export async function findCertificate(): Promise<Certificate | undefined> {
   const found = await powershell(
-    `ConvertTo-Json -Compress -InputObject @(Get-ChildItem Cert:\\CurrentUser\\My, Cert:\\LocalMachine\\My | Where-Object { $_.HasPrivateKey } | ForEach-Object { $c = $_; @{ thumbprint = $c.Thumbprint; certificate = ${digest}; ends = $c.NotAfter.ToUniversalTime().ToString("o") } })`
+    String.raw`ConvertTo-Json -Compress -InputObject @(Get-ChildItem Cert:\CurrentUser\My, Cert:\LocalMachine\My | Where-Object { $_.HasPrivateKey } | ForEach-Object { $c = $_; @{ thumbprint = $c.Thumbprint; certificate = ${digest}; ends = $c.NotAfter.ToUniversalTime().ToString("o") } })`
   );
   return (JSON.parse(found || '[]') as Certificate[]).find(({ certificate }) => certificate === pin.windows.certificate);
 }
@@ -60,7 +60,7 @@ export function daysLeft(ends: string, now = Date.now()): number {
   return Math.floor((Date.parse(ends) - now) / 86400000);
 }
 
-export function findSigntool(kits = 'C:\\Program Files (x86)\\Windows Kits\\10\\bin'): string | undefined {
+export function findSigntool(kits = String.raw`C:\Program Files (x86)\Windows Kits\10\bin`): string | undefined {
   const versions = existsSync(kits)
     ? readdirSync(kits)
         .filter(name => /^\d+(\.\d+)+$/.test(name))

@@ -11,11 +11,11 @@ import { errorMessage, isText } from '../values.ts';
 export type ShowMedia = (name: string, type: string, bytes: Uint8Array, pdf: boolean, description: string) => ToolResultPart[];
 
 export class FileReader {
-  private folders: FolderSet;
+  private readonly folders: FolderSet;
   // Shows an image or PDF to the model. Without it (the explorer), only text files can be read.
-  private showMedia: ShowMedia | null;
+  private readonly showMedia: ShowMedia | null;
   // What was read in this turn. An unchanged file is not sent a second time: its first result is still in the conversation.
-  private seen = new Map<string, string>();
+  private readonly seen = new Map<string, string>();
   constructor(folders: FolderSet, showMedia: ShowMedia | null) {
     this.folders = folders;
     this.showMedia = showMedia;
@@ -46,7 +46,7 @@ export class FileReader {
     const where = this.file(input);
     const shown = where.workspace.prefix + where.path;
     const text = await where.workspace.readLines(where.path, input.start_line, input.end_line);
-    const key = `${shown}\0${input.start_line ?? ''}\0${input.end_line ?? ''}`;
+    const key = JSON.stringify([shown, input.start_line, input.end_line]);
     const hash = createHash('sha256').update(text).digest('hex');
     if (this.seen.get(key) === hash) {
       return `[${shown} has not changed since you read it earlier in this turn (same lines). The earlier result above is still current.]`;

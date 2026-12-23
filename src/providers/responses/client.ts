@@ -1,5 +1,5 @@
 // Talks to a Responses API, whichever provider offers it.
-import type { ContentBlock, MessageResult, ModelInfo, Native, StopReason, Usage, WebSearchResult } from '../../types.ts';
+import type { ContentBlock, MessageResult, ModelInfo, Native, StopReason, ToolUseBlock, Usage, WebSearchResult } from '../../types.ts';
 import { asCount, asObject, asObjects, asText, isObject, isText, type JsonObject } from '../../values.ts';
 import type { FetchLike, ModelRequest, ProviderClient, RequestAuth, StreamHandlers, TokenCount } from '../contract.ts';
 import { ProviderError, type ErrorKind } from '../errors.ts';
@@ -54,13 +54,30 @@ const failures: Record<string, ErrorKind> = {
 // An answer that the provider's rules stopped, not a fault. Asking again changes nothing.
 const isPolicy = (code: string) => /policy|^invalid_prompt$|content_filter/.test(code);
 
+// The text of one kind of part of a message.
+const partsOf = (item: JsonObject, type: string, field: string) =>
+  asObjects(item.content)
+    .map(part => (part.type === type ? asText(part[field]) : ''))
+    .join('');
+// A call of a tool, or null when it is cut off or cannot be read.
+function readCall(item: JsonObject, native: Native): ToolUseBlock | null {
+  const name = asText(item.name);
+  const input = item.status === 'incomplete' ? null : readArguments(asText(item.arguments));
+  return input && name && isText(item.call_id) ? { type: 'tool_use', id: item.call_id, name, input, native } : null;
+}
+function searchInput(item: JsonObject) {
+  const { query, url, queries } = asObject(item.action);
+  if (isText(url)) return { url };
+  return { query: asText(query) || (Array.isArray(queries) ? queries.filter(isText).join('; ') : '') };
+}
+
 // Puts an answer together from the events of its stream.
 class Answer {
-  private handlers: StreamHandlers;
-  private dialect: Dialect;
+  private readonly handlers: StreamHandlers;
+  private readonly dialect: Dialect;
   // Finished parts of the answer by their place, and the names of the tools that are being called.
-  private done = new Map<number, JsonObject>();
-  private names = new Map<number, string>();
+  private readonly done = new Map<number, JsonObject>();
+  private readonly names = new Map<number, string>();
   private paragraph = '';
   private end: JsonObject | null = null;
   private items: JsonObject[] = [];
@@ -143,28 +160,20 @@ class Answer {
       const native: Native = { provider, item };
       if (item.type === 'reasoning') return [{ type: 'thinking', thinking: reasoningText(item), native }];
       if (item.type === 'message') {
-        const written = asObjects(item.content)
-          .map(part => (part.type === 'output_text' ? asText(part.text) : ''))
-          .join('');
-        return written ? [{ type: 'text', text: written, native }] : [];
+        const text = partsOf(item, 'output_text', 'text');
+        return text ? [{ type: 'text', text, native }] : [];
       }
       if (item.type === 'function_call') {
-        const name = asText(item.name);
-        const input = item.status === 'incomplete' ? null : readArguments(asText(item.arguments));
-        if (input && name && isText(item.call_id)) return [{ type: 'tool_use', id: item.call_id, name, input, native }];
-        discarded.push(name || 'tool');
-        return [];
+        const call = readCall(item, native);
+        if (!call) discarded.push(asText(item.name) || 'tool');
+        return call ? [call] : [];
       }
-      if (item.type === 'web_search_call') {
-        const id = asText(item.id) || `${asText(this.end?.id) || 'search'}-${index}`;
-        const { query, url, queries } = asObject(item.action);
-        const input = isText(url) ? { url } : { query: asText(query) || (Array.isArray(queries) ? queries.filter(isText).join('; ') : '') };
-        return [
-          { type: 'server_tool_use', id, name: isPage(item) ? 'web_fetch' : 'web_search', input, native },
-          { type: 'web_search_tool_result', tool_use_id: id, content: results.get(item) ?? [] }
-        ];
-      }
-      return [];
+      if (item.type !== 'web_search_call') return [];
+      const id = asText(item.id) || `${asText(this.end?.id) || 'search'}-${index}`;
+      return [
+        { type: 'server_tool_use', id, name: isPage(item) ? 'web_fetch' : 'web_search', input: searchInput(item), native },
+        { type: 'web_search_tool_result', tool_use_id: id, content: results.get(item) ?? [] }
+      ];
     });
   }
   private refused(explanation: string): MessageResult {
@@ -186,10 +195,7 @@ class Answer {
       throw this.error(asText(error.code), asText(error.message));
     }
     if (reason === 'content_filter') return this.refused(`${company} stopped the answer because of its content rules.`);
-    const refusal = items
-      .flatMap(item => asObjects(item.content))
-      .map(part => (part.type === 'refusal' ? asText(part.refusal) : ''))
-      .join('');
+    const refusal = items.map(item => partsOf(item, 'refusal', 'refusal')).join('');
     if (refusal) return this.refused(refusal);
     const discarded: string[] = [];
     const content = this.content(discarded);
@@ -199,8 +205,8 @@ class Answer {
   }
 }
 export class ResponsesClient implements ProviderClient {
-  private api: ApiClient;
-  private dialect: Dialect;
+  private readonly api: ApiClient;
+  private readonly dialect: Dialect;
   constructor(dialect: Dialect, fetchImpl?: FetchLike) {
     this.dialect = dialect;
     this.api = new ApiClient(dialect.api, fetchImpl);

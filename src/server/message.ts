@@ -6,7 +6,7 @@ import { cutOffMessage, isCutOff, mediaLimits, mediaProblem, sniffMedia } from '
 import { locate, turnStarts } from '../conversation/context.ts';
 import { isDeclined } from '../conversation/thinking.ts';
 import type { Store } from '../data/store.ts';
-import type { AttachmentBlock, ContentBlock, ModelInfo, Session, StoredMessage, TextBlock } from '../types.ts';
+import type { AttachmentBlock, Compaction, ContentBlock, ModelInfo, Session, StoredMessage, TextBlock } from '../types.ts';
 import { isObject, isText, type JsonObject } from '../values.ts';
 import { fail } from './http.ts';
 
@@ -96,6 +96,15 @@ function notesSince(store: Store, session: Pick<Session, 'id' | 'repo' | 'folder
   return notes;
 }
 
+function editable(history: StoredMessage[], id: string, compaction: Compaction | null): StoredMessage {
+  const index = history.findIndex(message => message.id === id);
+  if (index < 0 || !turnStarts(history).includes(index)) throw fail('Only your own messages can be edited.', 404);
+  if (index < locate(history, compaction)) {
+    throw fail('This message is already part of the summary. Fork the conversation or edit a newer message.', 409);
+  }
+  return history[index];
+}
+
 export function readMessage(
   store: Store,
   session: Pick<Session, 'id' | 'repo' | 'folders'>,
@@ -117,15 +126,7 @@ export function readMessage(
     if (start === undefined) throw fail('There is nothing to retry yet.', 404);
     return { kind: 'retry', from: history[start].id };
   }
-  let edited: StoredMessage | null = null;
-  if (editFrom) {
-    const index = history.findIndex(message => message.id === editFrom);
-    if (index < 0 || !starts.includes(index)) throw fail('Only your own messages can be edited.', 404);
-    if (index < locate(history, store.compaction(session.id))) {
-      throw fail('This message is already part of the summary. Fork the conversation or edit a newer message.', 409);
-    }
-    edited = history[index];
-  }
+  const edited = editFrom ? editable(history, editFrom, store.compaction(session.id)) : null;
   const text = isText(input.text) ? input.text.trim() : '';
   if (!text || !isText(input.text) || input.text.length > messageLimit) throw fail('Write a message of 1–400,000 characters.');
   const { texts, media } = readAttachments(input.attachments ?? [], model);

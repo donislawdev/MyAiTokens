@@ -9,7 +9,7 @@ type ReviewTarget = { kind: 'changes' } | { kind: 'pr'; number: number; url: str
 // "https://github.com/owner/repo/pull/123/files" -> { kind: 'pr', number: 123, url }. A branch or tag name -> { kind: 'branch', name }.
 // Empty input means the uncommitted changes. Anything else is refused with a message for the user.
 export function parseReviewTarget(input: unknown): ReviewTarget {
-  const text = String(input ?? '').trim();
+  const text = typeof input === 'string' ? input.trim() : '';
   if (!text) return { kind: 'changes' };
   const pull = /^https?:\/\/[^\s/]+\/([^\s/]+)\/([^\s/]+)\/pull\/(\d{1,9})(?:[/?#]\S*)?$/i.exec(text);
   if (pull) {

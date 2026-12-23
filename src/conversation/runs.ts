@@ -45,37 +45,60 @@ const blank = (): Live => ({
 // Keeps the part of a run that the screen shows but the database does not: the answer being written, reasoning, live command output.
 function reduce(run: Run, { type, data }: AnyRunEvent) {
   const live = run.live;
-  if (type === 'text') live.draft += data.text;
-  else if (type === 'thinking') live.thinking += data.text;
-  else if (type === 'message') {
-    live.draft = '';
-    live.thinking = '';
-  } else if (type === 'status') live.status = data.text;
-  else if (type === 'estimate') live.estimate = data;
-  else if (type === 'progress') live.progress = data;
-  else if (type === 'usage') {
-    live.turnCost += data.cost || 0;
-    live.cacheRead += data.tokens?.cache_read_input_tokens || 0;
-    live.progress = null;
-  } else if (type === 'output') live.outputs[data.id] = ((live.outputs[data.id] || '') + data.text).slice(-64000);
-  else if (type === 'notice') live.notices = [...live.notices, { text: data.text, error: false }].slice(-50);
-  else if (type === 'error') {
-    live.notices = [...live.notices, { text: data.message, error: true, ...(data.ways ? { ways: data.ways } : {}) }].slice(-50);
-  } else if (type === 'action') {
-    if (data.status === 'pending') live.waiting.add(data.id);
-    else live.waiting.delete(data.id);
-  } else if (type === 'reserve') run.reserved.set(data.id, data.amount);
-  else if (type === 'settle') run.reserved.delete(data.id);
+  switch (type) {
+    case 'text':
+      live.draft += data.text;
+      break;
+    case 'thinking':
+      live.thinking += data.text;
+      break;
+    case 'message':
+      live.draft = '';
+      live.thinking = '';
+      break;
+    case 'status':
+      live.status = data.text;
+      break;
+    case 'estimate':
+      live.estimate = data;
+      break;
+    case 'progress':
+      live.progress = data;
+      break;
+    case 'usage':
+      live.turnCost += data.cost || 0;
+      live.cacheRead += data.tokens?.cache_read_input_tokens || 0;
+      live.progress = null;
+      break;
+    case 'output':
+      live.outputs[data.id] = ((live.outputs[data.id] || '') + data.text).slice(-64000);
+      break;
+    case 'notice':
+      live.notices = [...live.notices, { text: data.text, error: false }].slice(-50);
+      break;
+    case 'error':
+      live.notices = [...live.notices, { text: data.message, error: true, ...(data.ways ? { ways: data.ways } : {}) }].slice(-50);
+      break;
+    case 'action':
+      if (data.status === 'pending') live.waiting.add(data.id);
+      else live.waiting.delete(data.id);
+      break;
+    case 'reserve':
+      run.reserved.set(data.id, data.amount);
+      break;
+    case 'settle':
+      run.reserved.delete(data.id);
+  }
 }
 
 export class Runs {
   active = new Map<string, Run>(); // conversation id -> run
-  recent = new Map<string, { notices: Notice[]; finished: number }>(); // conversation id -> what the last finished run left to read (notices and errors)
-  log: (RunEvent & { bytes: number })[] = [];
+  readonly recent = new Map<string, { notices: Notice[]; finished: number }>(); // conversation id -> what the last finished run left to read (notices and errors)
+  readonly log: (RunEvent & { bytes: number })[] = [];
   bytes = 0;
   seq = 0;
-  maxBytes: number;
-  listeners = new Set<Listener>();
+  readonly maxBytes: number;
+  readonly listeners = new Set<Listener>();
   constructor({ maxBytes = 4e6 } = {}) {
     this.maxBytes = maxBytes;
   }

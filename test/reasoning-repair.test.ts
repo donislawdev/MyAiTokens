@@ -27,6 +27,16 @@ const signed = (signature, text = 'Answer.') => ({
   ]
 });
 
+// One step of a turn: some reasoning, then a tool call.
+const step = (signature, id) => () => ({
+  content: [
+    { type: 'thinking', thinking: 'Hm.', signature },
+    { type: 'tool_use', id, name: 'list_files', input: {} }
+  ],
+  usage,
+  stop_reason: 'tool_use'
+});
+
 test('allowing web access in the middle of a turn does not break the turn, although it changes the tool list', async t => {
   const app = await appFixture(t, { check: checkBinding });
   await app.request('/api/settings', { webAccess: 'ask' });
@@ -96,14 +106,6 @@ test('a refused signature later in the same turn is recovered again, instead of 
     }
   });
   const session = await app.create('code');
-  const step = (signature, id) => () => ({
-    content: [
-      { type: 'thinking', thinking: 'Hm.', signature },
-      { type: 'tool_use', id, name: 'list_files', input: {} }
-    ],
-    usage,
-    stop_reason: 'tool_use'
-  });
   app.queue.push(step('bad-1', 'l1'), step('bad-2', 'l2'), step('bad-3', 'l3'), textResponse('Done.'));
   const events = await turn(app, session, { text: 'List three times' });
   assert.ok(!events.some(event => event.type === 'error'), JSON.stringify(events.filter(event => event.type === 'error')));
@@ -123,14 +125,6 @@ test('the API is asked to drop only the reasoning that no longer fits', async t 
   });
   await app.request('/api/settings', { thinkingLevel: 'high' });
   const session = await app.create('code');
-  const step = (signature, id) => () => ({
-    content: [
-      { type: 'thinking', thinking: 'Hm.', signature },
-      { type: 'tool_use', id, name: 'list_files', input: {} }
-    ],
-    usage,
-    stop_reason: 'tool_use'
-  });
   app.queue.push(step('stale', 'l1'), step('fine', 'l2'), textResponse('Done.'));
   const events = await turn(app, session, { text: 'List twice' });
   assert.ok(!events.some(event => event.type === 'error'));

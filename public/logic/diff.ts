@@ -103,12 +103,8 @@ function removedFirst(lines: DiffLine[]): DiffLine[] {
 
 // `before` is null for a new file, and `after` is null for a deleted one. `left` says how many unchanged lines of a large file were left
 // out before and after these texts.
-export function diffLines(
-  before: string | null | undefined,
-  after: string | null | undefined,
-  context = 3,
-  left = { start: 0, end: 0 }
-): Diff {
+const everythingHere = { start: 0, end: 0 };
+export function diffLines(before: string | null | undefined, after: string | null | undefined, context = 3, left = everythingHere): Diff {
   const a = split(before ?? '');
   const b = split(after ?? '');
   let start = 0;

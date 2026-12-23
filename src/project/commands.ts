@@ -194,13 +194,17 @@ export async function commandLine(input: Command, root: string): Promise<Command
   await verifyRoot(root);
   return nodeCommand(input);
 }
-export function notFound(error: unknown, executable: string): unknown {
-  if (errorCode(error) !== 'ENOENT') return error;
-  const script = process.platform === 'win32' && ['pnpm', 'yarn'].includes(executable);
-  return new Error(
-    `${executable} was not found. ${script ? `On Windows, ${executable} installed through npm is a script that cannot run without a shell. Run it through npx instead: executable "npx", args ["${executable}", …].` : executable === 'npm' || executable === 'npx' ? 'It comes with Node.js, which does not seem to be installed on this computer: https://nodejs.org' : 'Check that it is installed and on PATH.'}`
-  );
+function howToGet(executable: string): string {
+  if (process.platform === 'win32' && ['pnpm', 'yarn'].includes(executable)) {
+    return `On Windows, ${executable} installed through npm is a script that cannot run without a shell. Run it through npx instead: executable "npx", args ["${executable}", …].`;
+  }
+  if (executable === 'npm' || executable === 'npx') {
+    return 'It comes with Node.js, which does not seem to be installed on this computer: https://nodejs.org';
+  }
+  return 'Check that it is installed and on PATH.';
 }
+export const notFound = (error: unknown, executable: string): unknown =>
+  errorCode(error) === 'ENOENT' ? new Error(`${executable} was not found. ${howToGet(executable)}`) : error;
 // What the model receives of a command's output: all of it when short, otherwise the beginning and the end, where errors and
 // summaries are. The whole text is returned as `full` so the caller can keep it for read_command_output.
 const outputPreview = { head: 4000, tail: 24000 };

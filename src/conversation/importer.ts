@@ -3,15 +3,15 @@
 import { isModelName } from '../providers/registry.ts';
 import { cleanTags } from './tags.ts';
 import type { AttachmentBlock, ContentBlock, Mode, Role, ToolResultPart } from '../types.ts';
-import { isObject, isText, type JsonObject } from '../values.ts';
+import { isObject, isText, type JsonObject, asText } from '../values.ts';
 import { turnStarts } from './context.ts';
 
 // The export holds a placeholder, not the file. Without a blob id the app shows the name and tells the model the file is gone.
 const cleanAttachment = (block: JsonObject): AttachmentBlock => ({
   type: 'attachment',
   kind: block.kind === 'pdf' ? 'pdf' : 'image',
-  name: String(block.name ?? 'file').slice(0, 200),
-  media_type: typeof block.media_type === 'string' ? block.media_type.slice(0, 100) : '',
+  name: (asText(block.name) || 'file').slice(0, 200),
+  media_type: asText(block.media_type).slice(0, 100),
   blob: ''
 });
 
@@ -121,6 +121,34 @@ export interface ImportedConversation {
   compaction: { summary: string; fromIndex: number } | null;
 }
 
+function readMessage(message: unknown, index: number) {
+  if (
+    !isObject(message) ||
+    (message.role !== 'user' && message.role !== 'assistant') ||
+    !Array.isArray(message.content) ||
+    !message.content.length ||
+    message.content.length > 500
+  ) {
+    throw new Error(`Message ${index + 1} is malformed.`);
+  }
+  const role: Role = message.role;
+  const content = message.content.map(block => cleanBlock(block, role, index + 1));
+  const written = Date.parse(asText(message.created));
+  return {
+    oldId: asText(message.id),
+    role,
+    content,
+    created: new Date(Number.isNaN(written) ? Date.now() : written).toISOString(),
+    ctx: cleanWriter(message.ctx, role, content)
+  };
+}
+function readCompaction(earlier: unknown, messages: ReturnType<typeof readMessage>[]): ImportedConversation['compaction'] {
+  if (!isObject(earlier) || typeof earlier.summary !== 'string' || earlier.summary.length > 200000) return null;
+  const fromIndex = messages.findIndex(message => message.oldId && message.oldId === earlier.from_id);
+  // Starting anywhere else could separate a tool call from its result. Without the summary, the whole conversation is sent.
+  return turnStarts(messages).includes(fromIndex) ? { summary: earlier.summary, fromIndex } : null;
+}
+
 // Returns what saveImport expects. The system instructions and tools that the conversation was sent with are in the file, but they are not
 // taken over: nobody would see them, and a file from somebody else could tell the model anything with them. It gets new ones with its next
 // message, like a new conversation. Its own instructions (`instructions`) are shown.
@@ -134,52 +162,16 @@ export function validateImport(data: unknown): ImportedConversation {
   const repo = mode === 'code' && typeof session.repo === 'string' ? session.repo : '';
   if (mode === 'code' && !repo) throw new Error('The export is a Code conversation without a project folder.');
   if (!data.messages.length || data.messages.length > 5000) throw new Error('The export must contain between 1 and 5,000 messages.');
-  const messages = data.messages.map((message: unknown, index) => {
-    if (
-      !isObject(message) ||
-      (message.role !== 'user' && message.role !== 'assistant') ||
-      !Array.isArray(message.content) ||
-      !message.content.length ||
-      message.content.length > 500
-    ) {
-      throw new Error(`Message ${index + 1} is malformed.`);
-    }
-    const created =
-      typeof message.created === 'string' && !Number.isNaN(Date.parse(message.created))
-        ? new Date(message.created).toISOString()
-        : new Date().toISOString();
-    const role: Role = message.role;
-    const content = message.content.map(block => cleanBlock(block, role, index + 1));
-    return {
-      oldId: typeof message.id === 'string' ? message.id : '',
-      role,
-      content,
-      created,
-      ctx: cleanWriter(message.ctx, role, content)
-    };
-  });
+  const messages = data.messages.map(readMessage);
   checkToolPairs(messages);
-  const title =
-    typeof session.title === 'string' && session.title.trim()
-      ? session.title.trim().replace(/\s+/g, ' ').slice(0, 120)
-      : 'Imported conversation';
-  const instructions = typeof session.instructions === 'string' ? session.instructions.slice(0, 16000) : '';
-  const model = isModelName(session.model) ? session.model : '';
-  let compaction: ImportedConversation['compaction'] = null;
-  const earlier = data.compaction;
-  if (isObject(earlier) && typeof earlier.summary === 'string' && earlier.summary.length <= 200000) {
-    const fromIndex = messages.findIndex(message => message.oldId && message.oldId === earlier.from_id);
-    // Starting anywhere else could separate a tool call from its result. Without the summary, the whole conversation is sent.
-    if (turnStarts(messages).includes(fromIndex)) compaction = { summary: earlier.summary, fromIndex };
-  }
   return {
-    title,
+    title: asText(session.title).trim().replace(/\s+/g, ' ').slice(0, 120) || 'Imported conversation',
     mode,
     repo,
     tags: cleanTags(session.tags),
-    model,
-    instructions,
+    model: isModelName(session.model) ? session.model : '',
+    instructions: asText(session.instructions).slice(0, 16000),
     messages: messages.map(({ role, content, created, ctx }) => ({ role, content, created, ctx })),
-    compaction
+    compaction: readCompaction(data.compaction, messages)
   };
 }

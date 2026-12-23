@@ -249,18 +249,12 @@ test('a whole-project batch is previewed first, skips lock files, and a large re
   assert.equal(created[0].length, 40);
   assert.match(JSON.stringify(created[0][0].request.system), /SEVERITY: <critical\|high\|medium\|low\|none>/);
   const answer = text => ({ content: [{ type: 'text', text }], usage: { input_tokens: 100, output_tokens: 50 }, stop_reason: 'end_turn' });
-  results = Array.from({ length: 40 }, (_, index) => ({
-    id: `f${index}`,
-    result: answer(
-      index === 0
-        ? 'SEVERITY: critical \u2014 SQL injection\nDetails of the injection.'
-        : index < 3
-          ? `SEVERITY: high \u2014 Race ${index}\nDetails ${index}.`
-          : index < 10
-            ? `severity: LOW - minor ${index}`
-            : 'SEVERITY: none \u2014 nothing to report'
-    )
-  }));
+  const reviewOf = (index: number) => {
+    if (index === 0) return 'SEVERITY: critical \u2014 SQL injection\nDetails of the injection.';
+    if (index < 3) return `SEVERITY: high \u2014 Race ${index}\nDetails ${index}.`;
+    return index < 10 ? `severity: LOW - minor ${index}` : 'SEVERITY: none \u2014 nothing to report';
+  };
+  results = Array.from({ length: 40 }, (_, index) => ({ id: `f${index}`, result: answer(reviewOf(index)) }));
   assert.equal((await app.pollBatches()).length, 1);
   const report = app.store.messages(session.id)[1].content[0].text;
   assert.match(report, /Findings: 1 critical, 2 high, 7 low, 30 none\./);

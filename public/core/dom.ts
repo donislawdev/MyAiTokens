@@ -126,9 +126,7 @@ export function show(box: Element, entries: Entry[]) {
   const before = lists.get(box) ?? new Map<string, Kept>();
   const after = new Map<string, Kept>();
   const [focusedKey, holder] = [...before].find(([, { node }]) => node.contains(document.activeElement)) ?? [];
-  const position = holder
-    ? [holder.node, ...holder.node.querySelectorAll(reachable)].findIndex(node => node === document.activeElement)
-    : -1;
+  const position = holder ? [holder.node, ...holder.node.querySelectorAll(reachable)].indexOf(document.activeElement as HTMLElement) : -1;
   for (const { key, stamp = '', draw } of entries) {
     const old = before.get(key);
     after.set(key, old?.stamp === stamp ? old : { stamp, node: draw() });

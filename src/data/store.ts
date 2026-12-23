@@ -56,7 +56,7 @@ export class DataInUse extends Error {
 }
 
 export class Store {
-  db: DatabaseSync;
+  readonly db: DatabaseSync;
   readonly file: string;
   constructor(directory: string) {
     // On Linux and macOS, only this user may look into it. Windows keeps the folders of users apart by itself.

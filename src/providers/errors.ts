@@ -14,10 +14,10 @@ export type ErrorKind =
   | 'request'; // anything else the provider refused
 
 export class ProviderError extends Error {
-  kind: ErrorKind;
+  readonly kind: ErrorKind;
   // The HTTP status, when the API refused the request. Then nothing was generated, so nothing was billed.
-  status?: number;
-  option?: RequestOption;
+  readonly status?: number;
+  readonly option?: RequestOption;
   constructor(message: string, about: { kind: ErrorKind; status?: number; option?: RequestOption; cause?: unknown }) {
     super(message, { cause: about.cause });
     this.name = 'ProviderError';

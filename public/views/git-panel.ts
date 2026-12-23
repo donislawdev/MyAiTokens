@@ -65,15 +65,9 @@ async function openChange({ status, path }: ChangedFile) {
 function wordOf(status: string): string {
   if (status === '??') return t('git.status.new');
   if (/U|AA|DD/.test(status)) return t('git.status.conflict');
-  return t(
-    /[RC]/.test(status)
-      ? 'git.status.renamed'
-      : status.includes('D')
-        ? 'git.status.deleted'
-        : status.includes('A')
-          ? 'git.status.new'
-          : 'git.status.changed'
-  );
+  if (/[RC]/.test(status)) return t('git.status.renamed');
+  if (status.includes('D')) return t('git.status.deleted');
+  return t(status.includes('A') ? 'git.status.new' : 'git.status.changed');
 }
 function row(file: ChangedFile): Entry {
   const { path, status, sensitive, original } = file;

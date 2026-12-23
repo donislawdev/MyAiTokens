@@ -24,7 +24,7 @@ type PaidResult =
 
 export class PaidRequests {
   turnCost: number;
-  private context: {
+  private readonly context: {
     store: Store;
     session: Session;
     settings: Settings;

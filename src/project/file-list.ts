@@ -82,22 +82,17 @@ async function openFolder(root: string, folder: string): Promise<{ folders: stri
 // Level by level, so that a project with more files than fit is known by its upper folders everywhere, not by one folder in full depth.
 async function walk(root: string, most: number): Promise<{ files: string[]; capped: boolean }> {
   const files: string[] = [];
-  let level = [''];
+  const folders = [''];
   let opened = 0;
-  while (level.length) {
-    const deeper: string[] = [];
-    for (const chunk of chunks(level, 32)) {
-      opened += chunk.length;
-      if (opened > maxFolders) return { files: files.sort(), capped: true };
-      for (const found of await Promise.all(chunk.map(folder => openFolder(root, folder)))) {
-        for (const file of found.files) files.push(file);
-        for (const folder of found.folders) deeper.push(folder);
-      }
-      if (files.length > most) return { files: files.slice(0, most).sort(), capped: true };
+  while (opened < folders.length && opened < maxFolders && files.length <= most) {
+    const next = folders.slice(opened, opened + 32);
+    opened += next.length;
+    for (const found of await Promise.all(next.map(folder => openFolder(root, folder)))) {
+      for (const file of found.files) files.push(file);
+      for (const folder of found.folders) folders.push(folder);
     }
-    level = deeper;
   }
-  return { files: files.sort(), capped: false };
+  return { files: files.slice(0, most).sort(), capped: opened < folders.length || files.length > most };
 }
 // Answers whether a listed file lies in real folders of the project, not behind a link or junction that could lead out of it.
 // Each folder is looked at once.

@@ -20,8 +20,8 @@ export function forPage(action: Action): ActionView {
 }
 
 export class Approvals {
-  private store: Store;
-  private waiting = new Map<string, (decision: Decision) => void>();
+  private readonly store: Store;
+  private readonly waiting = new Map<string, (decision: Decision) => void>();
   constructor(store: Store) {
     this.store = store;
   }

@@ -55,19 +55,16 @@ export function diffView(key: string, { before, after, left: around }: Pick<File
   );
 }
 
+const gitHead = /^(diff |index |\+\+\+ |--- |new file|deleted file|similarity|rename )/;
+function kindOf(row: string): string {
+  if (gitHead.test(row)) return 'meta';
+  if (row.startsWith('@@')) return 'hunk';
+  if (row.startsWith('+')) return 'added';
+  return row.startsWith('-') ? 'removed' : '';
+}
 // The lines of `git diff`, coloured by their first character.
 export function gitView(text: string): HTMLElement {
   if (!text.trim()) return h('p', { class: 'quiet' }, t('git.noDifference'));
-  const kindOf = (row: string) =>
-    /^(diff |index |\+\+\+ |--- |new file|deleted file|similarity|rename )/.test(row)
-      ? 'meta'
-      : row.startsWith('@@')
-        ? 'hunk'
-        : row.startsWith('+')
-          ? 'added'
-          : row.startsWith('-')
-            ? 'removed'
-            : '';
   return h(
     'div',
     { class: 'diff' },

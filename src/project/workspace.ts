@@ -15,8 +15,8 @@ const notUtf8 = () =>
   new Error('This file is not valid UTF-8 text. It may be damaged, or saved in another encoding such as Windows-1250 or UTF-16.');
 
 export class Workspace {
-  root: string;
-  prefix: string;
+  readonly root: string;
+  readonly prefix: string;
   // prefix is how the model names this folder in results: '' for the project, '@name/' for a folder added to the conversation.
   constructor(root: string, prefix = '') {
     this.root = root;
@@ -36,33 +36,34 @@ export class Workspace {
     for (const key of ['path', 'new_path', 'directory']) if (typeof result[key] === 'string') result[key] = this.relativize(result[key]);
     return result as T;
   }
+  // The part of a path that is on the disk, from the root on. No step of it may be a link.
+  private async existing(segments: string[], allowNew: boolean): Promise<string> {
+    let current = this.root;
+    for (const [index, segment] of segments.entries()) {
+      const next = path.join(current, segment);
+      const info = await fs.lstat(next).catch((error: unknown) => {
+        if (errorCode(error) === 'ENOENT' && allowNew) return null;
+        throw error;
+      });
+      if (!info) break;
+      if (info.isSymbolicLink()) throw new Error('Symbolic links and directory junctions are excluded.');
+      if (index < segments.length - 1 && !info.isDirectory()) throw new Error('A parent path is not a directory.');
+      current = next;
+    }
+    return current;
+  }
   async resolve(relative: unknown, allowNew = false, checkIgnored = true): Promise<string> {
     await verifyRoot(this.root);
     if (!allowedPath(relative)) throw new Error('This path is outside the workspace or is excluded from model access.');
     const segments = relative.split(/[\\/]/);
-    let current = this.root;
-    let existing = this.root;
-    for (let index = 0; index < segments.length; index++) {
-      current = path.join(current, segments[index]);
-      try {
-        const info = await fs.lstat(current);
-        if (info.isSymbolicLink()) throw new Error('Symbolic links and directory junctions are excluded.');
-        if (index < segments.length - 1 && !info.isDirectory()) throw new Error('A parent path is not a directory.');
-        existing = current;
-      } catch (error) {
-        if (errorCode(error) === 'ENOENT' && allowNew) break;
-        throw error;
-      }
-    }
+    const existing = await this.existing(segments, allowNew);
     if (checkIgnored) {
       // A path that comes from outside (the model, an approved proposal) must pass the rules under its canonical spelling too:
       // on Windows a protected file can also be reached by its 8.3 short name (such as ENV~1 for .env). Paths from the project
       // listing are real names already, so the extra lookup is skipped for them.
       const canonical = path.relative(this.root, await fs.realpath(existing));
-      if (
-        canonical &&
-        (canonical === '..' || canonical.startsWith(`..${path.sep}`) || path.isAbsolute(canonical) || !allowedPath(canonical))
-      ) {
+      const outside = canonical === '..' || canonical.startsWith(`..${path.sep}`) || path.isAbsolute(canonical);
+      if (outside || (canonical && !allowedPath(canonical))) {
         throw new Error('This path is outside the workspace or is excluded from model access.');
       }
       // Files that .gitignore hides (docs, tools, local scripts) are still project files and can be read; only the fixed exclusions above apply.

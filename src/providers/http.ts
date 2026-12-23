@@ -1,7 +1,7 @@
 // Talking to an API, the same way for every provider: only the listed addresses, no redirects, a time limit, readable errors,
 // and answers that arrive as a stream of events.
 import { isObject, isText, type JsonObject } from '../values.ts';
-import type { FetchLike, RequestAuth } from './contract.ts';
+import type { FetchLike, RequestAuth, RequestOption } from './contract.ts';
 import { ProviderError, type ErrorKind } from './errors.ts';
 
 interface Endpoint {
@@ -18,7 +18,7 @@ export interface ApiDescription {
   endpoints: Endpoint[];
   headers(auth: RequestAuth, body: unknown): Record<string, string>;
   // What an error answer means. `detail` is the provider's own sentence.
-  explain(status: number, detail: string, payload: unknown): { kind: ErrorKind; option?: ProviderError['option'] };
+  explain(status: number, detail: string, payload: unknown): { kind: ErrorKind; option?: RequestOption };
 }
 interface Outgoing extends RequestAuth {
   body?: unknown;
@@ -87,8 +87,8 @@ export function explainStatus(status: number, detail: string): { kind: ErrorKind
 }
 
 export class ApiClient {
-  private api: ApiDescription;
-  private fetch: FetchLike;
+  private readonly api: ApiDescription;
+  private readonly fetch: FetchLike;
   constructor(api: ApiDescription, fetchImpl: FetchLike = fetch) {
     this.api = api;
     this.fetch = fetchImpl;

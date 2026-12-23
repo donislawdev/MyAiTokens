@@ -49,7 +49,7 @@ export function sourcesOf(content: ContentBlock[]): Source[] {
   const found = new Map<string, string>();
   const add = (address: unknown, title: unknown) => {
     const url = webAddress(address);
-    if (url && !found.has(url)) found.set(url, String(title || new URL(url).hostname).slice(0, 160));
+    if (url && !found.has(url)) found.set(url, (typeof title === 'string' && title ? title : new URL(url).hostname).slice(0, 160));
   };
   for (const block of content) {
     if (block.type === 'web_search_tool_result' && Array.isArray(block.content)) {

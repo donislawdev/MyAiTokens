@@ -65,26 +65,43 @@ export function fromSnapshot(snapshot: RunSnapshot, actions: ActionView[], known
 
 // The changes an event makes to what is shown while the task runs. Messages and actions belong to the open conversation (see core/tasks.ts).
 export function follow(live: Live, { type, data }: AnyRunEvent, now = Date.now()) {
-  if (type === 'text') live.draft += data.text;
-  else if (type === 'thinking') live.thinking += data.text;
-  else if (type === 'message') {
-    live.draft = '';
-    live.thinking = '';
-  } else if (type === 'status') live.status = data.text;
-  else if (type === 'estimate') live.estimate = data;
-  else if (type === 'progress') {
-    live.progress = data;
-    live.progressAt = now;
-  } else if (type === 'usage') {
-    live.turnCost += data.cost || 0;
-    live.cacheRead += data.tokens?.cache_read_input_tokens || 0;
-    live.progress = null;
-    if (data.estimated) live.estimated = true;
-  } else if (type === 'action') {
-    if (data.status === 'pending') live.waiting.add(data.id);
-    else live.waiting.delete(data.id);
-  } else if (type === 'notice') live.notices.push({ text: data.text, error: false });
-  else if (type === 'error') live.notices.push({ text: data.message, error: true, ...(data.ways ? { ways: data.ways } : {}) });
+  switch (type) {
+    case 'text':
+      live.draft += data.text;
+      break;
+    case 'thinking':
+      live.thinking += data.text;
+      break;
+    case 'message':
+      live.draft = '';
+      live.thinking = '';
+      break;
+    case 'status':
+      live.status = data.text;
+      break;
+    case 'estimate':
+      live.estimate = data;
+      break;
+    case 'progress':
+      live.progress = data;
+      live.progressAt = now;
+      break;
+    case 'usage':
+      live.turnCost += data.cost || 0;
+      live.cacheRead += data.tokens?.cache_read_input_tokens || 0;
+      live.progress = null;
+      if (data.estimated) live.estimated = true;
+      break;
+    case 'action':
+      if (data.status === 'pending') live.waiting.add(data.id);
+      else live.waiting.delete(data.id);
+      break;
+    case 'notice':
+      live.notices.push({ text: data.text, error: false });
+      break;
+    case 'error':
+      live.notices.push({ text: data.message, error: true, ...(data.ways ? { ways: data.ways } : {}) });
+  }
 }
 
 // Something worth saying while nothing seems to happen. 'lost': nothing at all has arrived for a while, not even a sign of life.

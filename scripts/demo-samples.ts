@@ -28,7 +28,7 @@ export async function addSamples(store: Store, project: string, files: Record<st
   const regex = store.createSession('chat');
   store.title(regex.id, 'Explain a regular expression');
   store.setPinned(regex.id, true);
-  store.addMessage(regex.id, 'user', text('What does ^\\d{2}-\\d{3}$ match?'), daysAgo(1, 10));
+  store.addMessage(regex.id, 'user', text(String.raw`What does ^\d{2}-\d{3}$ match?`), daysAgo(1, 10));
   store.addMessage(
     regex.id,
     'assistant',

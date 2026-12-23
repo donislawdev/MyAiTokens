@@ -78,11 +78,8 @@ for (const port of ports) {
     const taken = errorCode(error) === 'EADDRINUSE';
     if (taken && port !== ports.at(-1)) continue;
     store.close();
-    await alreadyRunning(
-      taken
-        ? `${ports.length > 1 ? `The ports from ${ports[0]} to ${port} are` : `Port ${port} is`} in use. Set a different PORT in .env.`
-        : errorMessage(error)
-    );
+    const tried = ports.length > 1 ? `The ports from ${ports[0]} to ${port} are` : `Port ${port} is`;
+    await alreadyRunning(taken ? `${tried} in use. Set a different PORT in .env.` : errorMessage(error));
   }
 }
 console.log(

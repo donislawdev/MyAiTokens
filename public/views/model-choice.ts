@@ -47,6 +47,8 @@ export const thinkingChoices = (model: string): Choice<ThinkingLevel>[] =>
   }));
 export function thinkingNote(model: string): string {
   const { known, budget, canStop } = thinkingOf(page.app, model, 'auto');
-  return !known ? t('thinking.unknown') : budget ? t('thinking.budget') : canStop ? '' : t('thinking.always');
+  if (!known) return t('thinking.unknown');
+  if (budget) return t('thinking.budget');
+  return canStop ? '' : t('thinking.always');
 }
 export const modelLabel = (id: string) => modelInfo(page.app, id).name;

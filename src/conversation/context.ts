@@ -13,6 +13,7 @@ import type {
   StoredMessage,
   TextBlock,
   ToolResultBlock,
+  ToolResultPart,
   ToolUseBlock
 } from '../types.ts';
 import type { Store } from '../data/store.ts';
@@ -39,27 +40,22 @@ export function turnStarts(messages: ApiMessage[]): number[] {
 }
 
 // What a tool result contains, as text. Images and PDFs read from the project are only named.
-const describeResult = (content: ToolResultBlock['content']) =>
-  typeof content === 'string'
-    ? content
-    : Array.isArray(content)
-      ? content
-          .map(item =>
-            item?.type === 'text'
-              ? item.text
-              : item?.type === 'attachment'
-                ? `[Attached ${item.kind}: ${item.name}. Its content is not included in this transcript.]`
-                : ''
-          )
-          .filter(Boolean)
-          .join('\n')
-      : JSON.stringify(content ?? '');
+const describeAttachment = ({ kind, name }: AttachmentBlock) =>
+  `[Attached ${kind}: ${name}. Its content is not included in this transcript.]`;
+function describePart(part: ToolResultPart): string {
+  if (part?.type === 'text') return part.text;
+  return part?.type === 'attachment' ? describeAttachment(part) : '';
+}
+function describeResult(content: ToolResultBlock['content']): string {
+  if (typeof content === 'string') return content;
+  return Array.isArray(content) ? content.map(describePart).filter(Boolean).join('\n') : JSON.stringify(content ?? '');
+}
 
 export function describeBlock(block: ContentBlock): string {
   if (block.type === 'text') return clip(block.text, 20000);
   if (block.type === 'tool_use') return `[Tool call ${block.name}: ${clip(JSON.stringify(block.input ?? {}), 1500)}]`;
   if (block.type === 'tool_result') return `[Tool result${block.is_error ? ' (error)' : ''}: ${clip(describeResult(block.content), 3000)}]`;
-  if (block.type === 'attachment') return `[Attached ${block.kind}: ${block.name}. Its content is not included in this transcript.]`;
+  if (block.type === 'attachment') return describeAttachment(block);
   if (block.type === 'server_tool_use') {
     return `[${block.name === 'web_fetch' ? 'Web page' : 'Web search'}: ${clip(JSON.stringify(block.input ?? {}), 300)}]`;
   }
@@ -161,6 +157,15 @@ export function expandBlock(store: Pick<Store, 'blob'>, block: ContentBlock): Co
   return block;
 }
 
+// How many pictures and documents a result has, and how many characters of text.
+function extentOf(content: ToolResultBlock['content']): { media: number; size: number } {
+  if (typeof content === 'string') return { media: 0, size: content.length };
+  if (!Array.isArray(content)) return { media: 0, size: 0 };
+  return {
+    media: content.filter(item => item?.type === 'image' || item?.type === 'document').length,
+    size: content.reduce((sum, item) => sum + (item?.type === 'text' ? item.text.length : 0), 0)
+  };
+}
 // Every step of a Code turn resends everything the earlier steps read. Once a turn is finished, its large tool results (file contents,
 // search results, images) are replaced by a one-line note saying what they were, so later turns do not pay for them again.
 // The model can read the file again if it needs it. Only the request changes; stored messages stay as they are.
@@ -179,21 +184,15 @@ export function pruneOldResults(history: HistoryMessage[], { minChars = 1500 } =
     if (message.role !== 'user' || !message.content.some(block => block.type === 'tool_result')) continue;
     const content = message.content.map((block): ContentBlock => {
       if (block.type !== 'tool_result' || block.is_error) return block;
-      const parts = Array.isArray(block.content) ? block.content : null;
-      const media = parts ? parts.filter(item => item?.type === 'image' || item?.type === 'document').length : 0;
-      const size =
-        typeof block.content === 'string'
-          ? block.content.length
-          : parts
-            ? parts.reduce((sum, item) => sum + (item?.type === 'text' ? item.text.length : 0), 0)
-            : 0;
+      const { media, size } = extentOf(block.content);
       if (!media && size <= minChars) return block;
       const call = calls.get(block.tool_use_id);
       const what = call ? `${call.name} ${clip(JSON.stringify(call.input ?? {}), 200)}` : 'a tool';
+      const extent = media ? `${media} image/PDF file${media === 1 ? '' : 's'}` : `${size.toLocaleString('en-US')} characters`;
       pruned++;
       return {
         ...block,
-        content: `[Earlier result of ${what} (${media ? `${media} image/PDF file${media === 1 ? '' : 's'}` : `${size.toLocaleString('en-US')} characters`}) was removed from this request to save tokens. Run the tool again if you need it.]`
+        content: `[Earlier result of ${what} (${extent}) was removed from this request to save tokens. Run the tool again if you need it.]`
       };
     });
     history[index] = { ...message, content };

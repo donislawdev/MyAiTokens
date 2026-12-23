@@ -108,7 +108,7 @@ export function tabs<T extends string>(
   );
   bar.addEventListener('keydown', event => {
     const by = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-    const at = nodes.findIndex(node => node === event.target);
+    const at = nodes.indexOf(event.target as HTMLButtonElement);
     if (!by || at < 0) return;
     event.preventDefault();
     const next = (at + by + nodes.length) % nodes.length;

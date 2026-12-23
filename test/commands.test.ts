@@ -380,6 +380,11 @@ test('package installs run without install scripts, and names close to known pac
     ['lodash']
   );
   assert.deepEqual(packageNames({ executable: 'yarn', args: ['--cwd', 'web'] }), []);
+  // The word behind an option is its value even when it looks like an option, so what follows is a package again.
+  assert.deepEqual(
+    packageNames({ executable: 'python', args: ['-m', 'pip', 'install', '-r', '-e', 'reqests'] }).map(item => item.name),
+    ['reqests']
+  );
   assert.equal(withoutScripts({ executable: 'npm', args: ['run', 'install'] }), null);
   assert.deepEqual(
     packageNames({ executable: 'npm', args: ['i', '-D', 'lodash@4', '@types/node@^20', '--registry', 'https://r'] }).map(item => item.name),

@@ -223,7 +223,7 @@ async function finish(id: string, totals: Partial<Money> = {}) {
 
 function matchRuns(active: ActiveRun[]) {
   for (const { id, kind, startedAt } of active) if (!page.runs.has(id)) page.runs.set(id, newLive(kind, startedAt));
-  for (const [id, live] of [...page.runs]) if (!live.sending && !active.some(run => run.id === id)) void finish(id);
+  for (const [id, live] of page.runs) if (!live.sending && !active.some(run => run.id === id)) void finish(id);
   startTicker();
   changed('run', 'app');
 }

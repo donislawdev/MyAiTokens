@@ -4,7 +4,7 @@ import type { Action, ActionKind, ActionPayloads, ActionStatus, Emit, Session } 
 import type { Approve, Decision } from './turn-context.ts';
 
 export class Actions {
-  private context: { store: Store; session: Session; emit: Emit; signal: AbortSignal; approve: Approve };
+  private readonly context: { store: Store; session: Session; emit: Emit; signal: AbortSignal; approve: Approve };
   constructor(context: Actions['context']) {
     this.context = context;
   }

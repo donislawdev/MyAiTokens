@@ -86,12 +86,12 @@ function ending(
 // Puts an answer together from the events of its stream.
 class Answer {
   // Partial until the end, so nothing about a block can be relied on before `result`.
-  private blocks: any[] = [];
-  private inputs = new Map<number, string>();
+  private readonly blocks: any[] = [];
+  private readonly inputs = new Map<number, string>();
   private usage: Usage = {};
   private end: Ending = {};
   private complete = false;
-  private handlers: StreamHandlers;
+  private readonly handlers: StreamHandlers;
   constructor(handlers: StreamHandlers) {
     this.handlers = handlers;
   }
@@ -211,7 +211,7 @@ interface BatchLine {
   };
 }
 class AnthropicBatches implements BatchClient {
-  private api: ApiClient;
+  private readonly api: ApiClient;
   constructor(client: ApiClient) {
     this.api = client;
   }

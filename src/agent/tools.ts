@@ -35,8 +35,7 @@ export const tools: ClientTool[] = [
   },
   {
     name: 'search_files',
-    description:
-      'Search the whole project text (also files that .gitignore hides, such as docs and tools) for a case-insensitive string, fast even in tens of thousands of files. Set regex to true to use a regular expression in Perl syntax, such as \\bname\\s*=. Returns "path:line: text" matches, 60 per call: when more exist, the result names the offset for the next page. Use path to limit the search to files whose path contains a string, and context (0-3) to include surrounding lines. mode "files" returns only the matching files with their match counts: use it first for common words, then search one file. Dependencies, build output, and secrets are never searched. No matches means no matches in the project.',
+    description: String.raw`Search the whole project text (also files that .gitignore hides, such as docs and tools) for a case-insensitive string, fast even in tens of thousands of files. Set regex to true to use a regular expression in Perl syntax, such as \bname\s*=. Returns "path:line: text" matches, 60 per call: when more exist, the result names the offset for the next page. Use path to limit the search to files whose path contains a string, and context (0-3) to include surrounding lines. mode "files" returns only the matching files with their match counts: use it first for common words, then search one file. Dependencies, build output, and secrets are never searched. No matches means no matches in the project.`,
     input_schema: schema(
       {
         query: string,

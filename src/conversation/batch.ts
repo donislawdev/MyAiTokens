@@ -11,7 +11,7 @@ import { listFiles } from '../project/file-list.ts';
 import { Workspace } from '../project/workspace.ts';
 import { gitChanges } from '../project/git.ts';
 import { withSafety } from '../safety.ts';
-import { chunks, errorMessage, errorStatus, isInteger, isText } from '../values.ts';
+import { chunks, errorMessage, errorStatus, isInteger, isText, asText } from '../values.ts';
 import type { BatchRequest, ModelAccess } from '../providers/contract.ts';
 import { findProvider, providerOf } from '../providers/registry.ts';
 import type { BatchPreview, ChangedFile } from '../page-data.ts';
@@ -344,7 +344,7 @@ export function readBatchReport(
   entries: BatchEntry[],
   { path = '', severity, offset = 0, limit = 20000 }: { path?: unknown; severity?: unknown; offset?: unknown; limit?: number } = {}
 ): string {
-  const needle = String(path || '').toLowerCase();
+  const needle = asText(path).toLowerCase();
   const lowest = isText(severity) && severities.includes(severity) ? severities.indexOf(severity) : severities.length;
   const chosen = entries
     .filter(entry => entry.path.toLowerCase().includes(needle) && severityRank(entry.severity) <= lowest + 0.5)

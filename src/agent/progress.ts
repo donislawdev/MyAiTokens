@@ -7,15 +7,15 @@ import type { Emit, Price, Progress, Usage } from '../types.ts';
 export class RequestProgress {
   // The answer received so far, kept in case the request is cut off.
   text = '';
-  private emit: Emit;
-  private about: { round: number; inputTokens: number; price: Price; assistant: string };
+  private readonly emit: Emit;
+  private readonly about: { round: number; inputTokens: number; price: Price; assistant: string };
   private observed: Usage = {};
   private phase = 'waiting';
-  private meter = new OutputMeter();
-  private began = Date.now();
+  private readonly meter = new OutputMeter();
+  private readonly began = Date.now();
   private lastToken = this.began;
   private lastEvent = this.began;
-  private ticker: NodeJS.Timeout;
+  private readonly ticker: NodeJS.Timeout;
   constructor(emit: Emit, about: RequestProgress['about']) {
     this.emit = emit;
     this.about = about;

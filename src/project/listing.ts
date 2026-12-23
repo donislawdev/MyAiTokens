@@ -8,7 +8,7 @@ export function formatListing(files: string[], directory: unknown = '', contains
     typeof directory === 'string' && directory ? `${withoutEnd(directory.replaceAll('\\', '/').replace(/^\/+/, ''), '/')}/` : '';
   const needle = typeof contains === 'string' ? contains.toLowerCase() : '';
   const inside = files.filter(file => (!prefix || file.startsWith(prefix)) && (!needle || file.toLowerCase().includes(needle)));
-  const where = `${prefix ? ` under ${prefix}` : ''}${needle ? ` containing "${contains}"` : ''}`;
+  const where = (prefix && ` under ${prefix}`) + (needle && ` containing "${contains}"`);
   const more = capped
     ? `\n[The project has more files than could be listed. Only ${files.length.toLocaleString('en-US')} of them were looked at.]`
     : '';

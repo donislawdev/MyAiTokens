@@ -97,7 +97,7 @@ export async function syntaxProblem(name: string, after: unknown, before?: unkno
 // Kept in memory for the conversation that ran the command, the latest 30 only; they are gone after a restart.
 export class Outputs {
   items = new Map<string, { sessionId: string; text: string }>();
-  max: number;
+  readonly max: number;
   constructor(max = 30) {
     this.max = max;
   }
