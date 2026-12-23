@@ -35,13 +35,13 @@ jobs:
       - name: the scan stops a file that is bad on purpose
         run: |
           node .github/scripts/semgrep-gate.ts plant "$RUNNER_TEMP/scan/planted"
-          docker run --rm --volume "$RUNNER_TEMP/scan:/scan" "$(sed -n 's/^FROM //p' .github/scanners/semgrep/Dockerfile)" \
+          docker run --rm --user "$(id -u)" --cap-drop ALL --security-opt no-new-privileges --env HOME=/tmp --volume "$RUNNER_TEMP/scan:/scan" "$(sed -n 's/^FROM //p' .github/scanners/semgrep/Dockerfile)" \
             semgrep scan --config p/default --metrics off --disable-version-check --json --output /scan/planted.json /scan/planted
           node .github/scripts/semgrep-gate.ts has-to-stop "$RUNNER_TEMP/scan/planted.json"
       # The public rules, without an account. The code is read here and sent nowhere.
       - name: scan
         run: |
-          docker run --rm --volume "$PWD:/src:ro" --volume "$RUNNER_TEMP/scan:/scan" --workdir /src "$(sed -n 's/^FROM //p' .github/scanners/semgrep/Dockerfile)" \
+          docker run --rm --user "$(id -u)" --cap-drop ALL --security-opt no-new-privileges --env HOME=/tmp --volume "$PWD:/src:ro" --volume "$RUNNER_TEMP/scan:/scan" --workdir /src "$(sed -n 's/^FROM //p' .github/scanners/semgrep/Dockerfile)" \
             semgrep scan --oss-only --no-git-ignore --metrics off --disable-version-check \
               --config p/default --config p/typescript --config p/nodejs --config p/csharp --config p/github-actions \
               --json --output /scan/semgrep.json .
@@ -79,8 +79,9 @@ jobs:
           gate=.github/scripts/osv-gate.ts scans="$RUNNER_TEMP/osv"
           image=$(sed -n 's/^FROM //p' .github/scanners/osv-scanner/Dockerfile)
           scan() {
-            docker run --rm --volume "$1:/src:ro" --workdir /src "$image" \
-              scan source --no-resolve --all-packages --format json --recursive . > "$2" || [ $? -eq 1 ]
+            local folder=$1 result=$2
+            docker run --rm --user "$(id -u)" --cap-drop ALL --security-opt no-new-privileges --volume "$folder:/src:ro" --workdir /src "$image" \
+              scan source --no-resolve --all-packages --format json --recursive . > "$result" || [ $? -eq 1 ]
           }
           node "$gate" plant "$scans/planted"
           scan "$scans/planted" "$scans/planted.json"

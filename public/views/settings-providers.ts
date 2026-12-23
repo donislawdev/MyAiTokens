@@ -66,25 +66,27 @@ function card(form: Form, provider: ProviderSummary): HTMLElement {
   const fields = h('form', { class: 'provider-key' }, key, connect);
   // A key that is connected already is saved or forgotten at once. Otherwise the switch says what Connect does.
   let remember = canSave() && !inEnvironment ? !configured || keySource === 'safe' : undefined;
-  const place = h('p', { class: 'fine' }, wherever(!!remember)), warnUnless = (saved: boolean | null) => { if (saved === false) toast(t(remember ? 'providers.notSaved' : 'providers.notForgotten'), { kind: 'bad' }); };
+  const place = h('p', { class: 'fine' }, wherever(!!remember)), warnUnless = (saved: boolean | null, wanted: boolean | undefined) => { if (saved === false) toast(t(wanted ? 'providers.notSaved' : 'providers.notForgotten'), { kind: 'bad' }); };
   const change = async (on: boolean) => {
     remember = on; place.replaceChildren(wherever(on));
     if (!configured) return;
     const { saved } = await post<{ saved: boolean }>('/api/connection/remember', { provider: id, remember: on }).catch(() => ({ saved: false }));
-    warnUnless(saved);
+    warnUnless(saved, on);
     await reload(form);
   };
   key.addEventListener('input', () => name(verb()));
   fields.addEventListener('submit', async event => {
     event.preventDefault();
     problem.replaceChildren();
+    // The switch can be moved while the provider is still answering.
+    const wanted = remember;
     if (!key.value.trim() && !configured) { key.focus(); return; }
     connect.disabled = true; connect.setAttribute('aria-busy', 'true'); name(t('providers.checking'));
     try {
-      const { models, saved } = await post<{ models: ModelInfo[]; saved: boolean | null }>('/api/connection', { provider: id, key: key.value.trim() || undefined, workspaceId: workspace?.value.trim(), remember });
+      const { models, saved } = await post<{ models: ModelInfo[]; saved: boolean | null }>('/api/connection', { provider: id, key: key.value.trim() || undefined, workspaceId: workspace?.value.trim(), remember: wanted });
       key.value = '';
       toast(t('providers.models', { count: models.length }), { kind: 'good' });
-      warnUnless(saved);
+      warnUnless(saved, wanted);
       await reload(form);
     } catch (error) {
       problem.replaceChildren(note('bad', messageOf(error)));

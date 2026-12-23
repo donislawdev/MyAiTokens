@@ -32,7 +32,8 @@ async function loadGit() {
     page.git = status; problem = '';
   } catch (error) { problem = messageOf(error); }
   changed('git');
-  await loadBatches().catch(() => { /* The list of batches is not worth a message of its own; the button there says what is wrong. */ });
+  // Nobody waits for this. The files are there already.
+  void loadBatches().catch(() => { /* The list of batches is not worth a message of its own; the button there says what is wrong. */ });
 }
 // Asking for the batches also makes the app fetch results that are ready.
 async function loadBatches() {
@@ -124,7 +125,8 @@ export function gitPanel(shown: () => boolean): HTMLElement {
     if (!shown()) return;
     const id = openId(), { git } = page;
     if (of !== id) { of = id; problem = ''; left.clear(); }
-    if (id && !git && !problem && asking !== id) { asking = id; void loadGit().finally(() => { asking = ''; }); }
+    // Something may have changed again while Git was working. Then this asks once more.
+    if (id && !git && !problem && asking !== id) { asking = id; void loadGit().finally(() => { asking = ''; changed('git'); }); }
     showOne(head, JSON.stringify([id, git?.available, git?.available ? [git.branch, git.tracking, git.files.length, git.truncated, git.skippedFilters] : git?.message, problem, busy()]), () => {
       if (!id) return empty(t('panel.codeOnly'), 'git');
       if (problem) return note('bad', problem, button({ label: t('start.retry'), small: true, onclick: loadGit }));
