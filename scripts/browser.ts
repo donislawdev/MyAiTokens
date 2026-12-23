@@ -172,8 +172,9 @@ export class Page {
       if (errorText) this.errors.push(`${errorText} ${url}`);
     };
     const drawn = () => this.run(() => !!document.querySelector('.shell')).catch(() => false);
-    // A browser drops what it is loading when the network of the computer changes, and a machine of the CI has only just got its network.
-    const dropped = () => this.errors.some(error => error.includes('ERR_NETWORK_CHANGED'));
+    // What the computer does to a page and the app cannot help. A browser drops what it is loading when the network changes, and a machine
+    // of the CI has only just got its network. Windows can also be out of room for one more connection for a moment.
+    const dropped = () => this.errors.some(error => /ERR_NETWORK_CHANGED|ERR_NO_BUFFER_SPACE/.test(error));
     await load();
     try {
       await until(`${url} to be drawn`, async () => {
