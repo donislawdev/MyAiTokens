@@ -58,7 +58,7 @@ test('a known vulnerability stops the change that brings it, and only that one',
   assert.deepEqual(decideOsv({ results: [] }), { stops: [], notes: [] });
   for (const broken of [{}, { results: null }] as OsvReport[]) assert.throws(() => decideOsv(broken), /not a report/);
   // A lock file that nobody read is not the same as one without vulnerabilities.
-  assert.deepEqual(unread(report('a', [])), ['.github/lint/requirements.txt']);
+  assert.deepEqual(unread(report('a', [])), ['scripts/lint/requirements.txt']);
   assert.deepEqual(unread({ results: [{ source: { path: 'package-lock.json' }, packages: [] }] }), lockFiles);
   const tracked = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).split('\n');
   assert.deepEqual(
@@ -68,7 +68,7 @@ test('a known vulnerability stops the change that brings it, and only that one',
 });
 
 test('every scanner is an image that nobody can replace, and Dependabot watches it', () => {
-  const folder = '.github/scanners';
+  const folder = 'scripts/scanners';
   const workflows = readdirSync(path.join(root, '.github/workflows'))
     .map(name => read(`.github/workflows/${name}`))
     .join('\n');
@@ -78,7 +78,10 @@ test('every scanner is an image that nobody can replace, and Dependabot watches 
     assert.match(read(`${folder}/${name}/Dockerfile`), /^(?:#.*\n)+FROM [\w./-]+:v?[\d.]+@sha256:[0-9a-f]{64}\n$/, name);
     assert.ok(workflows.includes(`$(sed -n 's/^FROM //p' ${folder}/${name}/Dockerfile)`), name);
   }
-  assert.ok(read('.github/dependabot.yml').includes(`directories: ["/${folder}/*"]`));
+  const watched = read('.github/dependabot.yml');
+  assert.ok(watched.includes(`directories: ["/${folder}/*"]`));
+  // GitHub refuses its pull requests there, and the only sign of it is a failed run that nobody looks at.
+  assert.ok(!/director(y|ies):.*\.github/.test(watched));
 });
 
 test('what becomes old without a change here is found: Node.js of the packages, WiX, and the prices', () => {

@@ -33,7 +33,7 @@ do not add one that does.
 
 GitHub also looks at the spelling, at the workflows, and for code that is known to be dangerous. If one of these
 stops your change and you think that it is wrong, say so in the pull request. The words and names that are right
-as they are stand in `.github/lint/typos.toml`.
+as they are stand in `scripts/lint/typos.toml`.
 
 ### What people download
 

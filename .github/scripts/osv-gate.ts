@@ -25,7 +25,7 @@ interface Finding {
 }
 
 // Every file here that names packages of others. A clean scan and a scan that did not find the files look the same.
-export const lockFiles = ['package-lock.json', '.github/lint/requirements.txt'];
+export const lockFiles = ['package-lock.json', 'scripts/lint/requirements.txt'];
 export function unread(report: Report): string[] {
   const read = (report.results ?? []).filter(({ packages }) => packages?.length).map(({ source }) => source.path.replaceAll('\\', '/'));
   return lockFiles.filter(file => !read.some(name => name === file || name.endsWith(`/${file}`)));

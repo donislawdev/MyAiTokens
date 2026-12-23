@@ -28,13 +28,13 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/lint"
           "$RUNNER_TEMP/lint/bin/pip" install --disable-pip-version-check --quiet \
-            --require-hashes --only-binary :all: --requirement .github/lint/requirements.txt
+            --require-hashes --only-binary :all: --requirement scripts/lint/requirements.txt
           echo "$RUNNER_TEMP/lint/bin" >> "$GITHUB_PATH"
       # Mistakes that GitHub reports only when a workflow runs, also in the scripts inside of the steps.
       - name: the workflows are valid
         if: ${{ !cancelled() }}
         run: |
-          image=$(sed -n 's/^FROM //p' .github/scanners/actionlint/Dockerfile)
+          image=$(sed -n 's/^FROM //p' scripts/scanners/actionlint/Dockerfile)
           docker run --rm --user "$(id -u)" --cap-drop ALL --security-opt no-new-privileges --volume "$PWD:/repo:ro" --workdir /repo "$image" -color
       # ShellCheck is a part of this machine.
       - name: the scripts of the packages
@@ -49,4 +49,4 @@ jobs:
         run: zizmor --no-progress --strict-collection .github
       - name: spelling
         if: ${{ !cancelled() }}
-        run: typos --config .github/lint/typos.toml
+        run: typos --config scripts/lint/typos.toml
