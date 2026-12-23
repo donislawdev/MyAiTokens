@@ -65,7 +65,7 @@ export async function checkScreens(looks: Look[]) {
   };
   const names = looks.map(({ theme, width }) => `${theme} ${width} px`).join(', ');
   // Two files open pages at the same time. More pages than processors make each of them slow, and nothing is ready any sooner.
-  const concurrency = Math.min(8, Math.max(2, Math.floor(os.availableParallelism() / 2)));
+  const concurrency = Math.min(6, Math.max(2, Math.floor(os.availableParallelism() / 2)));
   test(`every screen in ${names}: nothing is cut, covered, unnamed, too faint, or wider than the window`, { concurrency }, async context => {
     await Promise.all(looks.flatMap(look => Object.entries(screens).map(([name, open]) => context.test(`${name}, ${look.theme}, ${look.width} px`, async () => {
       const page = await person(look, (running.includes(name) ? busy : demo).address);

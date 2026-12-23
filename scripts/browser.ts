@@ -6,8 +6,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { findBrowser } from '../src/project/screenshot.ts';
 
-// The machines of the CI have a fraction of the speed of a computer that somebody works on.
-const patience = process.env.CI ? 4 : 1;
+// Waiting longer takes time only when something is really missing. A computer that also does other work needs it, and the machines of the CI
+// have a fraction of its speed.
+const patience = process.env.CI ? 4 : 2;
 const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 export async function until<T>(what: string, check: () => Promise<T> | T, ms = 8000): Promise<NonNullable<T>> {
   const most = ms * patience;
