@@ -13,8 +13,8 @@ export const defaults: Settings = {
   autoApprove: 'manual',
   // off | ask (the model must request permission for each turn) | on
   webAccess: 'off', webMaxUses: 5,
-  // Warn when this percentage of the budget is used (0 = never) and optionally cap spending per calendar day (0 = no cap).
-  budgetAlert: 80, dailyLimit: 0,
+  // Warn when this percentage of the budget is used (0 = never) and optionally cap spending per calendar day and month (0 = no cap).
+  budgetAlert: 80, dailyLimit: 0, monthlyLimit: 0,
   // Cap on what one conversation may spend, including the request being sent (0 = none).
   sessionLimit: 0,
   // Minutes the app waits for a decision on a file change, command, or web access request before treating it as rejected.

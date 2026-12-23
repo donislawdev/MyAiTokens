@@ -90,13 +90,14 @@ function search(text: string) {
 }
 
 function budget(): HTMLElement {
-  const { settings, spentToday } = page.app, { spent, left, total, share, level } = budgetUse(page.app);
+  const { settings, spentToday, spentMonth } = page.app, { spent, left, total, share, level } = budgetUse(page.app);
   const running = [...page.runs.values()].reduce((sum, run) => sum + (run.progress?.cost ?? 0), 0);
   return h('button', { type: 'button', class: 'budget', 'data-tip': t('budget.openHint'), onclick: () => openSpending() },
     h('span', { class: `budget-left ${level}` }, t('budget.left', { amount: wholeMoney(left) })),
     meter(share, level, t('budget.of', { spent: wholeMoney(spent), total: wholeMoney(total) })),
     h('span', { class: 'fine' }, t('budget.of', { spent: wholeMoney(spent), total: wholeMoney(total) })),
     settings.dailyLimit > 0 ? h('span', { class: 'fine' }, t('budget.today', { spent: wholeMoney(spentToday), limit: wholeMoney(settings.dailyLimit) })) : null,
+    settings.monthlyLimit > 0 ? h('span', { class: 'fine' }, t('budget.month', { spent: wholeMoney(spentMonth), limit: wholeMoney(settings.monthlyLimit) })) : null,
     running > 0.00005 ? h('span', { class: 'fine' }, t('budget.running', { amount: money(running) })) : null);
 }
 
@@ -119,8 +120,8 @@ export function sidebar(): HTMLElement {
       h('button', { type: 'button', class: 'label', 'aria-pressed': name === tag, 'data-tip': t('sidebar.filterByTag', { tag: name }), onclick: () => { tag = name === tag ? '' : name; changed('app'); } }, `#${name}`))) : null);
     const shown = entries();
     show(list, shown.length ? shown : [{ key: 'none', stamp: String(!!hits || !!tag), draw: () => h('p', { class: 'empty' }, hits || tag ? t('sidebar.noMatch') : t('sidebar.empty')) }]);
-    const { spent, spentToday, settings } = page.app;
-    showOne(money_, JSON.stringify([spent, spentToday, settings.budget, settings.externalSpend, settings.dailyLimit, settings.budgetAlert, [...page.runs.values()].map(run => run.progress?.cost)]), budget);
+    const { spent, spentToday, spentMonth, settings } = page.app;
+    showOne(money_, JSON.stringify([spent, spentToday, spentMonth, settings.budget, settings.externalSpend, settings.dailyLimit, settings.monthlyLimit, settings.budgetAlert, [...page.runs.values()].map(run => run.progress?.cost)]), budget);
     warnAboutBudget();
   });
   return h('aside', { class: 'sidebar', 'aria-label': t('sidebar.label') },

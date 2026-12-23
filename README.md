@@ -31,8 +31,8 @@ or endorsed by Anthropic, OpenAI, Google, DeepSeek or xAI.
 
 **What it can do**
 
-- **Keep spending within your limits** - a total budget, and limits for a day, a conversation and a
-  single message. Before each request the app sets aside the most it could cost. If that does not fit,
+- **Keep spending within your limits** - a total budget, and limits for a day, a month, a conversation
+  and a single message. Before each request the app sets aside the most it could cost. If that does not fit,
   nothing is sent.
 - **Show where the money went** - by day, by model and by request, with what the cache saved you. All
   of it can be downloaded as CSV.

@@ -6,7 +6,7 @@ import { allTags, groupsOf, recentProjects } from '../public/logic/groups.ts';
 import * as models from '../public/logic/models.ts';
 import { baseName, pathParts } from '../public/logic/paths.ts';
 import { checkNumber, Edits, numberRules, readNumber, textLimits, type NumberSetting } from '../public/logic/settings-form.ts';
-import { rowKind } from '../public/logic/usage.ts';
+import { budgetTime, rowKind } from '../public/logic/usage.ts';
 import { usageCsv } from '../src/costs/stats.ts';
 import { defaults } from '../src/data/default-settings.ts';
 import { mediaLimits } from '../src/media.ts';
@@ -150,4 +150,9 @@ test('the page and the downloaded table say the same about what a request cost',
     const status = usageCsv([{ id: 'x', session_id: 's', model: 'm', tokens: { input_tokens: 1, output_tokens: 1 }, cost: 1, estimated, created: '2026-12-22', note }]).split('\r\n')[1].split(',')[9];
     assert.equal(status, same[kind]);
   }
+});
+
+test('how long the budget lasts is said only when it is known', () => {
+  const time = (left: number, pace: number | null) => { const found = budgetTime(left, { pace }); return found.kind === 'days' ? found.days : found.kind; };
+  assert.deepEqual([time(10, null), time(10, 0), time(0, 1), time(0, null), time(0.9, 1), time(1, 1), time(10, 3), time(365, 1), time(366, 1)], ['early', 'idle', 'empty', 'empty', 'today', 1, 3, 365, 'long']);
 });

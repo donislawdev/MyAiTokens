@@ -4,7 +4,7 @@ import manifest from '../../package.json' with { type: 'json' };
 import type { TakeScreenshot } from '../agent/turn-context.ts';
 import { pollAll } from '../conversation/batch.ts';
 import { Runs, type Run } from '../conversation/runs.ts';
-import { startOfToday } from '../costs/budget.ts';
+import { startOfMonth, startOfToday } from '../costs/budget.ts';
 import { compareModels } from '../costs/comparison.ts';
 import { bundledPrices } from '../costs/pricing.ts';
 import { Processes } from '../project/processes.ts';
@@ -38,7 +38,10 @@ export class AppState {
 
   // Reserved money of requests in flight counts for the spending guard but is not spent yet; the screen shows what is settled.
   settled(total: number) { return Math.max(0, total - this.runs.reservedTotal()); }
-  money(): Money { return { spent: this.settled(this.store.spent()), inFlight: this.runs.reservedTotal() }; }
+  money(): Money {
+    const { store } = this;
+    return { spent: this.settled(store.spent()), inFlight: this.runs.reservedTotal(), spentToday: this.settled(store.spentSince(startOfToday())), spentMonth: this.settled(store.spentSince(startOfMonth())) };
+  }
   emitFor(run: Run): Emit {
     return (type, data) => { this.runs.emit(run, type, type === 'usage' || type === 'estimate' ? { ...data, ...this.money() } : type === 'action' ? forPage(data as Action) as typeof data : data); };
   }
@@ -75,7 +78,7 @@ export class AppState {
   summary(): AppSummary {
     const { store, connections, runs, session } = this, settings = store.settings(), prices = bundledPrices();
     return {
-      version: manifest.version, previewToken: session.previewToken, settings, sessions: store.sessions(), ...this.money(), spentToday: this.settled(store.spentSince(startOfToday())),
+      version: manifest.version, previewToken: session.previewToken, settings, sessions: store.sessions(), ...this.money(),
       configured: connections.configured, providers: connections.summary(), models: connections.models, catalogue: this.knownModels(),
       smallModels: connections.smallModels(), prices, activeSessions: runs.brief(), safetyPrompt: SAFETY_PROMPT
     };

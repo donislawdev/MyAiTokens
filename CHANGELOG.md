@@ -13,12 +13,13 @@ The first public version.
 
 - Chat and work on code with Claude, GPT, Gemini, DeepSeek and Grok through your own API keys. The model can
   be changed in the middle of a conversation.
-- A total budget and limits for a day, a conversation and a single message. A request that could go over a
-  limit is not sent.
+- A total budget and limits for a day, a month, a conversation and a single message. A request that could go
+  over a limit is not sent.
 - When a limit stops a request, the app offers a shorter answer or a less expensive model that fits, and one
   click sends it. A task that failed can be sent again without losing anything.
 - See what the same work would have cost with other models, for one conversation and for the last 30 days.
-- A record of spending by day, by model and by request, with a download as CSV.
+- A record of spending by day, by model and by request, with a download as CSV, and a forecast: what this
+  month will have cost, and how long the budget lasts.
 - Three approval modes for changes to files and commands. Saved changes can be undone.
 - Web search, images and PDFs, reviews of changes and pull requests, and summaries of long conversations.
 - Three themes: Dark, Light and Dusk.

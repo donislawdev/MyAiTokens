@@ -14,9 +14,8 @@ import { openId, page, titleOf } from './page.ts';
 const queued = new Map<string, RunEvent[]>(), included = new Map<string, number>();
 let source: EventSource | null = null, retry = 0, lastSeq = 0, wasConnected = false, catchingUp = false, ticker = 0;
 
-const applyMoney = ({ spent, inFlight }: Partial<Money>) => {
-  if (typeof spent === 'number') page.app.spent = spent;
-  if (typeof inFlight === 'number') page.app.inFlight = inFlight;
+const applyMoney = (totals: Partial<Money>) => {
+  for (const name of ['spent', 'inFlight', 'spentToday', 'spentMonth'] as const) { const amount = totals[name]; if (typeof amount === 'number') page.app[name] = amount; }
 };
 export async function refreshApp() { page.app = await get<AppSummary>('/api/state'); changed('app'); }
 
@@ -90,7 +89,7 @@ function apply(event: RunEvent) {
   else if (type === 'estimate') { applyMoney(data); if (here) here.contextTokens = data.inputTokens; changed('app'); }
   else if (type === 'usage') {
     const cost = data.cost || 0, summary = page.app.sessions.find(session => session.id === id);
-    applyMoney(data); page.app.spentToday += cost;
+    applyMoney(data);
     if (summary) summary.cost += cost;
     changed('app');
   }

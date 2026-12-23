@@ -5,7 +5,7 @@ import type { Rate, Settings } from '../../src/types.ts';
 export interface NumberRule { min: number; max: number; whole?: boolean; unit: 'usd' | 'tokens' | 'seconds' | 'minutes' | 'percent' | 'requests' | 'searches' | 'turns' }
 export const numberRules = {
   budget: { min: 0.01, max: 1e6, unit: 'usd' }, externalSpend: { min: 0, max: 1e6, unit: 'usd' }, budgetAlert: { min: 0, max: 100, whole: true, unit: 'percent' },
-  dailyLimit: { min: 0, max: 1e6, unit: 'usd' }, sessionLimit: { min: 0, max: 1e6, unit: 'usd' }, turnLimit: { min: 0.001, max: 10000, unit: 'usd' },
+  dailyLimit: { min: 0, max: 1e6, unit: 'usd' }, monthlyLimit: { min: 0, max: 1e6, unit: 'usd' }, sessionLimit: { min: 0, max: 1e6, unit: 'usd' }, turnLimit: { min: 0.001, max: 10000, unit: 'usd' },
   maxRounds: { min: 1, max: 200, whole: true, unit: 'requests' }, maxTokens: { min: 128, max: 1280000, whole: true, unit: 'tokens' }, webMaxUses: { min: 1, max: 10, whole: true, unit: 'searches' },
   compactAt: { min: 0, max: 2000000, whole: true, unit: 'tokens' }, compactKeep: { min: 1, max: 10, whole: true, unit: 'turns' }, trimTurnAt: { min: 0, max: 2000000, whole: true, unit: 'tokens' },
   commandTimeout: { min: 5, max: 1800, whole: true, unit: 'seconds' }, approvalTimeout: { min: 1, max: 1440, whole: true, unit: 'minutes' }

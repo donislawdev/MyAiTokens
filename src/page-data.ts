@@ -15,10 +15,11 @@ export interface ProviderSummary {
   dataUse: DataUse;
 }
 export interface ActiveRun { id: string; kind: string; startedAt: number; waiting: number }
-export interface Money { spent: number; inFlight: number }
+// What was spent since the beginning, today, and this month. `inFlight` is set aside for requests that are running now and part of none of them.
+export interface Money { spent: number; inFlight: number; spentToday: number; spentMonth: number }
 export interface AppSummary extends Money {
   version: string;
-  previewToken: string; settings: Settings; sessions: SessionSummary[]; spentToday: number;
+  previewToken: string; settings: Settings; sessions: SessionSummary[];
   // `models` can be used now; `catalogue` also describes the ones that need a key first.
   configured: boolean; providers: ProviderSummary[]; models: ModelInfo[]; catalogue: ModelInfo[]; prices: Record<string, Price>;
   // Empty means "choose automatically"; this is what that comes to for each provider that has a key.
@@ -63,6 +64,8 @@ export interface UsageTotals { requests: number; cost: number; saved: number; in
 // The same requests with other models. `left` is how many were charged but say nothing about another model, `used` the models that did the work.
 export interface Comparison { requests: number; left: number; paid: number; used: string[]; costs: Record<string, number> }
 export interface UsageDay { date: string; cost: number; estimated: number; requests: number }
+// `pace` is what a day costs, and `monthEnd` what this month will have cost at that pace. Both are null when the app is too new to tell.
 export interface UsageStats {
-  total: UsageTotals; week: UsageTotals; compaction: UsageTotals; byModel: Record<string, UsageTotals>; pending: { requests: number; cost: number }; days: UsageDay[];
+  pace: number | null; monthEnd: number | null;
+  total: UsageTotals; week: UsageTotals; month: UsageTotals; compaction: UsageTotals; byModel: Record<string, UsageTotals>; pending: { requests: number; cost: number }; days: UsageDay[];
 }

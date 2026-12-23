@@ -7,13 +7,15 @@ export function startOfToday(now = new Date()) {
   start.setHours(0, 0, 0, 0);
   return start.toISOString();
 }
+// Midnight before the first day of this month, on the clock of this computer.
+export const startOfMonth = (now = new Date()) => new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
 
 export const money = (value: number) => `$${value.toFixed(value < 0.1 ? 4 : 2)}`;
 // The cost is rounded up and what is left is rounded down, so that two amounts that do not fit never look equal.
 const rounded = (value: number, round: (value: number) => number) => { const units = value < 0.1 ? 1e4 : 100; return money(round(value * units) / units); };
 
 type Spending = Pick<Store, 'spent' | 'spentBy' | 'spentSince'>;
-type Limits = Pick<Settings, 'budget' | 'externalSpend' | 'turnLimit' | 'sessionLimit' | 'dailyLimit'>;
+type Limits = Pick<Settings, 'budget' | 'externalSpend' | 'turnLimit' | 'sessionLimit' | 'dailyLimit' | 'monthlyLimit'>;
 interface Limit { left: number; of: string; help: string }
 // Every limit that is set, and what is left of it. The names in quotes are the ones in Settings.
 function limitsOf(store: Spending, settings: Limits, turnCost: number, now: Date, sessionId: string): Limit[] {
@@ -23,7 +25,8 @@ function limitsOf(store: Spending, settings: Limits, turnCost: number, now: Date
   // One long Code session cannot use up the whole budget. This counts everything the conversation has spent.
   const conversation = sessionId && settings.sessionLimit > 0 && { left: settings.sessionLimit - store.spentBy(sessionId), of: 'the limit for this conversation', help: `Start a new conversation, summarize the older messages, raise "Limit for a conversation" in Settings, ${cheaper}.` };
   const day = settings.dailyLimit > 0 && { left: settings.dailyLimit - store.spentSince(startOfToday(now)), of: 'the limit for today', help: `Go on tomorrow, raise "Limit for a day" in Settings, ${cheaper}.` };
-  return [total, turn, conversation, day].filter(limit => !!limit);
+  const month = settings.monthlyLimit > 0 && { left: settings.monthlyLimit - store.spentSince(startOfMonth(now)), of: 'the limit for this month', help: `Go on next month, raise "Limit for a month" in Settings, ${cheaper}.` };
+  return [total, turn, conversation, day, month].filter(limit => !!limit);
 }
 // Returns an explanation when a request must not start, or null when it may proceed.
 export function guardMessage(store: Spending, settings: Limits, reserve: number, turnCost = 0, now = new Date(), sessionId = ''): string | null {

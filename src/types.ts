@@ -82,7 +82,7 @@ export interface Settings {
   budget: number; externalSpend: number; turnLimit: number; maxTokens: number; maxRounds: number;
   model: string; thinkingLevel: ThinkingLevel; priceOverrides: Record<string, Rate>;
   autoApprove: ApprovalMode; webAccess: WebAccess; webMaxUses: number;
-  budgetAlert: number; dailyLimit: number; sessionLimit: number; approvalTimeout: number;
+  budgetAlert: number; dailyLimit: number; monthlyLimit: number; sessionLimit: number; approvalTimeout: number;
   cacheMode: CacheMode; compactAt: number; compactKeep: number; summaryModel: string;
   commandTimeout: number; projectInstructions: boolean; pruneResults: boolean;
   commandRules: Record<string, Command[]>; templates: Template[]; projectNotes: Record<string, string>; checkCommands: Record<string, Command>;

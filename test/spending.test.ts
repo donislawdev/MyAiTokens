@@ -58,16 +58,19 @@ test('generation reserves spending durably before the provider starts and settle
   assert.equal(app.store.spent(), 0.0004);
 });
 
-test('the daily limit blocks requests before they start, and new settings are validated', async t => {
+test('the limits for a day and a month block requests before they start, and new settings are validated', async t => {
   const app = await appFixture(t); const session = await app.create();
   assert.equal((await app.request('/api/settings', { dailyLimit: 0.01 })).status, 200);
   const blocked = await collectEvents(await app.request(`/api/sessions/${session.id}/run`, { text: 'Too costly' }));
   assert.match(blocked.find(event => event.type === 'error')!.data.message, /limit for today/); assert.equal(app.requests(), 0);
-  await app.request('/api/settings', { dailyLimit: 0 });
+  await app.request('/api/settings', { dailyLimit: 0, monthlyLimit: 0.01 });
+  const stopped = await collectEvents(await app.request(`/api/sessions/${session.id}/run`, { text: 'Still too costly' }));
+  assert.match(stopped.find(event => event.type === 'error')!.data.message, /limit for this month/); assert.equal(app.requests(), 0);
+  await app.request('/api/settings', { monthlyLimit: 0 });
   assert.ok(!(await collectEvents(await app.request(`/api/sessions/${session.id}/run`, { text: 'Fine' }))).some(event => event.type === 'error'));
   const state = await (await app.request('/api/state')).json();
-  assert.ok(state.spentToday > 0); assert.ok(Math.abs(state.spentToday - state.spent) < 1e-9);
-  for (const body of [{ budgetAlert: 101 }, { dailyLimit: -1 }, { approvalTimeout: 0 }, { approvalTimeout: 1441 }]) assert.equal((await app.request('/api/settings', body)).status, 400, JSON.stringify(body));
+  assert.ok(state.spent > 0); assert.deepEqual([state.spentToday, state.spentMonth], [state.spent, state.spent]);
+  for (const body of [{ budgetAlert: 101 }, { dailyLimit: -1 }, { monthlyLimit: -1 }, { monthlyLimit: '5' }, { approvalTimeout: 0 }, { approvalTimeout: 1441 }]) assert.equal((await app.request('/api/settings', body)).status, 400, JSON.stringify(body));
   assert.equal((await app.request('/api/settings', { approvalTimeout: 1440, budgetAlert: 0 })).status, 200);
 });
 
@@ -144,7 +147,7 @@ test('a spending reservation of one conversation counts against the budget of an
 
 test('a refused request says which limit stopped it, how much is missing, and what to change by its name in Settings', () => {
   const spent = { spent: () => 12, spentBy: () => 3, spentSince: () => 4 };
-  const reason = (settings: object, turnCost = 0) => guardMessage(spent, { budget: 100, externalSpend: 0, turnLimit: 50, sessionLimit: 0, dailyLimit: 0, ...settings }, 2.501, turnCost, new Date(), 'conversation') ?? '';
+  const reason = (settings: object, turnCost = 0) => guardMessage(spent, { budget: 100, externalSpend: 0, turnLimit: 50, sessionLimit: 0, dailyLimit: 0, monthlyLimit: 0, ...settings }, 2.501, turnCost, new Date(), 'conversation') ?? '';
   assert.equal(reason({}), '');
   for (const [settings, turnCost, expected] of [
     [{ budget: 15, externalSpend: 1 }, 0, /up to \$2\.51, and only \$2\.00 is left of your total budget\. Raise "Total budget"/],
@@ -153,7 +156,8 @@ test('a refused request says which limit stopped it, how much is missing, and wh
     [{ turnLimit: 2 }, 0, /only \$2\.00 is left of the money for one turn\. Raise "Money for a turn"/],
     [{ turnLimit: 5 }, 2.5, /only \$2\.50 is left of the money for one turn\. Send another message to go on/],
     [{ sessionLimit: 5 }, 0, /only \$2\.00 is left of the limit for this conversation.*"Limit for a conversation"/],
-    [{ dailyLimit: 4.0625 }, 0, /only \$0\.0625 is left of the limit for today.*"Limit for a day"/]
+    [{ dailyLimit: 4.0625 }, 0, /only \$0\.0625 is left of the limit for today.*"Limit for a day"/],
+    [{ monthlyLimit: 6 }, 0, /only \$2\.00 is left of the limit for this month\. Go on next month, raise "Limit for a month"/]
   ] as const) {
     const text = reason(settings, turnCost);
     assert.match(text, expected);
@@ -163,7 +167,7 @@ test('a refused request says which limit stopped it, how much is missing, and wh
 
 test('what is refused never looks as if it would fit', () => fuzz(random => {
   const left = random.next() * random.pick([0.001, 0.2, 20]), reserve = left + random.next() * random.pick([1e-6, 0.01, 5]) + 1e-9;
-  const text = guardMessage({ spent: () => 0, spentBy: () => 0, spentSince: () => 0 }, { budget: left, externalSpend: 0, turnLimit: 1000, sessionLimit: 0, dailyLimit: 0 }, reserve) ?? '';
+  const text = guardMessage({ spent: () => 0, spentBy: () => 0, spentSince: () => 0 }, { budget: left, externalSpend: 0, turnLimit: 1000, sessionLimit: 0, dailyLimit: 0, monthlyLimit: 0 }, reserve) ?? '';
   const [cost, rest] = [...text.matchAll(/\$([\d.]+\d)/g)].map(([, amount]) => Number(amount));
   assert.ok(cost > rest, text);
 }));

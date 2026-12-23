@@ -166,7 +166,7 @@ for (const [index, days] of [0, 0, 1, 1, 2, 3, 5, 6, 8, 11, 12, 15, 19, 21, 26].
   spend(target.id, ['claude-opus-5-6', 'openai:gpt-6.2-sol', 'gemini:gemini-helium'][index % 3], days,
     { input_tokens: 9000 + index * 1700, cache_creation_input_tokens: 12000, cache_read_input_tokens: 90000 + index * 4000, output_tokens: 14000 + index * 2100 }, index === 7);
 }
-store.saveSettings({ ...store.settings(), budget: 40, dailyLimit: 5, templates: [{ name: 'Changelog entry', text: 'Write a changelog entry for this change.' }] });
+store.saveSettings({ ...store.settings(), budget: 40, dailyLimit: 5, monthlyLimit: 25, templates: [{ name: 'Changelog entry', text: 'Write a changelog entry for this change.' }] });
 
 await app.loadModels();
 // PORT=0 takes any free port, for the checks that start a demo of their own.
