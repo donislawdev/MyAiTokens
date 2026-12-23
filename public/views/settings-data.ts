@@ -3,14 +3,14 @@ import { commandText } from '../actions/project.ts';
 import { refreshApp } from '../actions/tasks.ts';
 import { get, post, remove } from '../core/api.ts';
 import { useNotifications, wantsNotifications } from '../core/attention.ts';
-import { appName, author, projectPage, supportPage } from '../core/brand.ts';
+import { appName, author, projectPage } from '../core/brand.ts';
 import { h } from '../core/dom.ts';
 import { page } from '../core/page.ts';
 import { currentTheme, themes, useTheme } from '../core/theme.ts';
 import { baseName } from '../logic/paths.ts';
 import { textLimits } from '../logic/settings-form.ts';
 import { loaded, note } from '../parts/bits.ts';
-import { button } from '../parts/button.ts';
+import { button, linkButton } from '../parts/button.ts';
 import { codeBox } from '../parts/code.ts';
 import { askConfirm } from '../parts/dialog.ts';
 import { pictures, setting, toggle } from '../parts/field.ts';
@@ -19,7 +19,8 @@ import { toast } from '../parts/toast.ts';
 import { fileSize, t } from '../texts/index.ts';
 import type { StorageView } from '../../src/page-data.ts';
 import type { Command } from '../../src/types.ts';
-import { away, flagRow, problemText, rowsOf, section, type Form } from './settings-rows.ts';
+import { donateLink, gitHubLink } from './project-links.ts';
+import { flagRow, problemText, rowsOf, section, type Form } from './settings-rows.ts';
 
 // --- Notes, checks, and allowed commands of the projects ---
 let notesOf = '';
@@ -100,5 +101,5 @@ function storage(form: Form): HTMLElement {
 }
 const about = () => section(t('app.about'), '', h('div', { class: 'row about' }, h('img', { src: '/icon.svg', alt: '' }),
   h('div', { class: 'grow' }, h('strong', null, `${appName} ${page.app.version}`), h('p', { class: 'quiet' }, t('app.author', { author })), h('p', { class: 'quiet' }, t('app.licence')))),
-h('div', { class: 'row wrap' }, away(t('app.project'), projectPage), away(t('app.report'), `${projectPage}/issues/new/choose`), away(t('app.donate'), supportPage)));
+  h('div', { class: 'row wrap' }, gitHubLink(), donateLink(), linkButton({ label: t('app.report'), href: `${projectPage}/issues/new/choose` })));
 export const appPage = (form: Form): Node[] => [look(), notifications(form), section(t('app.start'), '', rowsOf(flagRow(form, 'openAtStart'))), storage(form), about()];

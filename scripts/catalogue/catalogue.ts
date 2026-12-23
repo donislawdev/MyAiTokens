@@ -4,7 +4,7 @@ import { h, icon, loadIcons, type IconName } from '../../public/core/dom.ts';
 import { currentTheme, themes, useTheme } from '../../public/core/theme.ts';
 import { empty, fold, label, loaded, loading, meter, note, pathText, tabs } from '../../public/parts/bits.ts';
 import { stoppedNote } from '../../public/views/stopped-note.ts';
-import { button, type ButtonOptions } from '../../public/parts/button.ts';
+import { button, linkButton, type ButtonOptions } from '../../public/parts/button.ts';
 import { codeBox } from '../../public/parts/code.ts';
 import { askConfirm, askText, openDialog } from '../../public/parts/dialog.ts';
 import { diffView, gitView } from '../../public/parts/diff-view.ts';
@@ -34,7 +34,8 @@ function buttons(): HTMLElement {
     ...kinds.map(([name, options]) => sample(name, inRow(button(options), button({ ...options, icon: 'check' }), button({ ...options, small: true }), button({ ...options, disabled: true }), button({ ...options, icon: 'pencil', only: 'icon' })))),
     sample('switched on, and open', inRow(button({ label: 'Panel', pressed: true }), button({ label: 'List', expanded: true }))),
     sample('works for two seconds, then fails', inRow(button({ label: 'Start', onclick: () => wait(2000) }), button({ label: 'Fail', onclick: async () => { await wait(500); throw new Error('The connection was lost. Try again.'); } }))),
-    sample('too long', button({ label: long, icon: 'file' })));
+    sample('a link that looks like a button', inRow(linkButton({ label: 'Get a key', href: 'https://example.com/' }), linkButton({ label: 'Donate', href: 'https://example.com/', icon: 'heart', kind: 'plain', small: true, tip: 'Why somebody would go there' }))),
+    sample('too long', button({ label: long, icon: 'file' }), linkButton({ label: long, href: 'https://example.com/' })));
 }
 function bits(): HTMLElement[] {
   const tabsFor = (value: string, extra = {}): HTMLElement => { const box = h('div'), draw = (now: string) => box.replaceChildren(tabs('Tabs', [{ value: 'one', label: 'Overview' }, { value: 'two', label: 'Activity', count: 3 }, { value: 'three', label: 'Files' }], now, draw, extra)); draw(value); return box; };

@@ -119,7 +119,8 @@ export function composerView(): HTMLElement {
   const place = h('div', { class: 'composer' }, editing, files, text, h('div', { class: 'composer-bar' },
     button({ label: t('composer.attach'), icon: 'attach', only: 'icon', kind: 'plain', tip: t('composer.attachHint'), onclick: () => file.click() }), promptMenu(), options, act), file, h('div', { class: 'composer-drop', 'aria-hidden': 'true' }, icon('attach'), t('composer.dropHere')));
   const grow = () => { text.style.height = 'auto'; text.style.height = `${text.scrollHeight}px`; };
-  const submit = () => { if (!busy()) void send(); };
+  // The box is emptied here and not with the next drawing, so a letter typed right after Enter belongs to the next message.
+  const submit = () => { if (!busy()) { void send(); text.value = composer.text; } };
 
   text.addEventListener('input', () => { write({ text: text.value }); });
   text.addEventListener('keydown', event => {

@@ -17,6 +17,7 @@ import { toast } from '../parts/toast.ts';
 import { money, t, wholeMoney } from '../texts/index.ts';
 import type { SearchHit } from '../../src/page-data.ts';
 import type { SessionSummary } from '../../src/types.ts';
+import { donateLink, gitHubLink } from './project-links.ts';
 import { openSettings } from './settings.ts';
 import { budgetTexts, openSpending } from './spending.ts';
 
@@ -126,7 +127,8 @@ export function sidebar(): HTMLElement {
     h('div', { class: 'brand' }, h('img', { src: '/favicon.svg', alt: '' }), h('span', { class: 'grow cut' }, appName), importer, file),
     h('div', { class: 'sidebar-top' }, fresh, searchField(t('sidebar.search'), search), tags),
     list,
-    h('div', { class: 'sidebar-foot' }, money_, button({ label: t('sidebar.settings'), icon: 'settings', kind: 'plain', onclick: () => openSettings() })));
+    h('div', { class: 'sidebar-foot' }, money_, button({ label: t('sidebar.settings'), icon: 'settings', kind: 'plain', onclick: () => openSettings() }),
+      h('div', { class: 'sidebar-links' }, gitHubLink({ kind: 'plain', small: true }), donateLink({ kind: 'plain', small: true }))));
 }
 
 // Once, at the moment when the warning level is reached, and not each time the page is opened.

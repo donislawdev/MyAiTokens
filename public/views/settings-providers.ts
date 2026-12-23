@@ -6,7 +6,7 @@ import { h, icon } from '../core/dom.ts';
 import { page } from '../core/page.ts';
 import { modelInfo } from '../logic/models.ts';
 import { fold, label, note } from '../parts/bits.ts';
-import { button } from '../parts/button.ts';
+import { button, linkButton } from '../parts/button.ts';
 import { askConfirm } from '../parts/dialog.ts';
 import { toggle } from '../parts/field.ts';
 import { outside } from '../parts/markdown-view.ts';
@@ -14,7 +14,7 @@ import { toast } from '../parts/toast.ts';
 import { country, day, t } from '../texts/index.ts';
 import type { ProviderSummary } from '../../src/page-data.ts';
 import type { DataUse, ModelInfo } from '../../src/types.ts';
-import { away, section, type Form } from './settings-rows.ts';
+import { section, type Form } from './settings-rows.ts';
 
 function kept({ keptDays, keptModels }: DataUse): string {
   if (!keptDays) return t('data.keptUnknown');
@@ -50,7 +50,7 @@ function origin({ keySource, inEnvironment }: ProviderSummary): HTMLElement {
 function links(form: Form, provider: ProviderSummary): HTMLElement {
   const { configured, company, keyPage, pricingPage } = provider;
   return h('div', { class: 'row wrap' },
-    configured ? null : away(t('providers.getKey', { company }), keyPage, 'small'),
+    configured ? null : linkButton({ label: t('providers.getKey', { company }), href: keyPage, small: true }),
     h('span', { class: 'row grow fine' }, configured ? outside(t('providers.keys'), keyPage) : null, outside(t('providers.prices'), pricingPage)),
     configured ? button({ label: t('providers.disconnect'), kind: 'plain', small: true, onclick: () => disconnect(form, provider) }) : null);
 }

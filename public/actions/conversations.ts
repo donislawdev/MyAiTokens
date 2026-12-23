@@ -2,7 +2,7 @@
 import { download, get, messageOf, patch, post, remove } from '../core/api.ts';
 import { changed } from '../core/changes.ts';
 import { h } from '../core/dom.ts';
-import { clearComposer, composer, forgetDraft, keepComposerFor, switchComposer, write } from '../core/composer.ts';
+import { clearComposer, composer, forgetDraft, keepComposerFor, switchComposer, takeMessage, write } from '../core/composer.ts';
 import { busy, keyMissing, live, mode, model, openId, page, panelFits, panelWanted, project, summaryOf, titleOf } from '../core/page.ts';
 import { windows } from '../core/windows.ts';
 import type { Attachment } from '../logic/attachments.ts';
@@ -100,18 +100,18 @@ async function start(again: boolean) {
   if (busy()) return;
   if (keyMissing()) { askForKey(); return; }
   if (mode() === 'code' && !project()) { windows.project(); return; }
-  const { text, attachments, editing } = composer, messages = page.open?.messages ?? [];
-  const replaced = editing && !again ? messages.findIndex(message => message.id === editing) : -1;
+  const { editing } = composer, replaced = editing && !again ? (page.open?.messages ?? []).findIndex(message => message.id === editing) : -1;
   if (replaced >= 0 && !await mayDiscard(replaced, false)) return;
   // Locks the box at once, so a second Enter cannot start a second turn.
   page.sending = true; page.problems = []; changed('run', 'open');
+  let taken = again ? null : takeMessage();
   let id = openId();
   try {
     id ??= await create();
-    await launch(id, again ? { retry: true } : { text: text.trim(), attachments: attachments.map(sentFile), ...(replaced >= 0 ? { editFrom: editing } : {}) });
-    if (!again) { if (openId() === id) clearComposer(); else forgetDraft(id); }
+    await launch(id, taken ? { text: taken.message.text.trim(), attachments: taken.message.attachments.map(sentFile), ...(replaced >= 0 ? { editFrom: editing } : {}) } : { retry: true });
+    taken = null;
     await catchUpWith(id);
-  } catch (error) { neverStarted(id, error); }
+  } catch (error) { taken?.putBack(); neverStarted(id, error); }
   finally { page.sending = false; changed('run', 'open', 'app'); }
 }
 const sentFile = ({ name, kind, text, dataUrl }: Attachment) => kind === 'text' ? { name, text } : { name, data: dataUrl?.slice(dataUrl.indexOf(',') + 1) };
