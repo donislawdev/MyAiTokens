@@ -2,7 +2,7 @@
 // and Node.js as nodejs.org publishes it for each system.
 import path from 'node:path';
 import manifest from '../package.json' with { type: 'json' };
-import { nodeAddress, type Build } from './files.ts';
+import { kinds, nodeAddress, nodeIn, type Build } from './files.ts';
 import runtime from './runtime.json' with { type: 'json' };
 
 const sha256 = (checksumValue: string) => ({ algorithm: 'SHA256', checksumValue });
@@ -12,9 +12,7 @@ const ours = {
   supplier: `Organization: ${manifest.author.name}`,
   copyrightText: 'Copyright (C) 2026 DonislawDev. Licensed under the GNU General Public License version 3.'
 };
-// Which Node.js is in a package, by the name of the package.
-const buildIn = (name: string): Build =>
-  /windows/.test(name) ? 'win-x64.zip' : /macos/.test(name) ? 'darwin-arm64.tar.gz' : 'linux-x64.tar.gz';
+const buildIn = (name: string): Build => nodeIn[kinds.find(kind => name.endsWith(kind))!];
 const nodeId = (build: Build) => `SPDXRef-node-${build.split('.')[0]}`;
 
 export function describeContents(digests: Record<string, string>, created = new Date()) {

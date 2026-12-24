@@ -11,7 +11,7 @@ export async function makeMacos() {
   const contents = path.join(app, 'Contents');
   const resources = path.join(contents, 'Resources');
   mkdirSync(path.join(contents, 'MacOS'), { recursive: true });
-  await fill(resources, 'darwin-arm64.tar.gz');
+  await fill(resources, 'macos-arm64.tar.gz');
   cpSync(path.join(import.meta.dirname, 'app.icns'), path.join(resources, 'app.icns'));
   const about = readFileSync(path.join(import.meta.dirname, 'Info.plist'), 'utf8').replaceAll('$(VERSION)', version);
   const oldest = /<key>LSMinimumSystemVersion<\/key><string>([\d.]+)</.exec(about)![1];

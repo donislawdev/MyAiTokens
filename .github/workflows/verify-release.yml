@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-latest]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -44,7 +44,7 @@ jobs:
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          Expand-Archive (Get-Item dist/*.zip) -DestinationPath dist
+          Expand-Archive (Get-Item "dist/*-windows-$env:RUNNER_ARCH.zip") -DestinationPath dist
           dotnet tool install --global wix --version 5.0.2
       - name: the signatures, and the app itself
         run: npm run check:package

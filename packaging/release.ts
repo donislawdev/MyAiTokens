@@ -1,5 +1,5 @@
 // What a release has to fulfil, and the small steps that GitHub does for it. A release has four parts:
-//   1. A tag starts .github/workflows/release.yml. It checks the commit, builds the packages on three systems, tries them, and
+//   1. A tag starts .github/workflows/release.yml. It checks the commit, builds every package on a computer of its kind, tries it, and
 //      opens an empty draft.
 //   2. packaging/sign.ts, on the computer with the card that has the key: signs, there and on a Mac, and puts the packages into the draft.
 //   3. .github/workflows/attest-release.yml: GitHub states what is in these packages.
@@ -12,24 +12,21 @@ import path from 'node:path';
 import manifest from '../package.json' with { type: 'json' };
 import { findProgram } from '../src/project/programs.ts';
 import { errorMessage } from '../src/values.ts';
-import { nameOf } from './files.ts';
+import { kinds, nameOf } from './files.ts';
 
 const root = path.join(import.meta.dirname, '..');
 export const repository = manifest.homepage.replace('https://github.com/', '');
 export const tag = `v${manifest.version}`;
 const statementType = 'https://spdx.dev/Document/v2.3';
 // The names that start with "verify" are only for checking a download, and GitHub lists the files of a release by their names.
-export const releaseFiles = (version: string) => ({
-  msi: nameOf('windows-x64.msi', version),
-  zip: nameOf('windows-x64.zip', version),
-  macos: nameOf('macos-arm64.tar.gz', version),
-  linux: nameOf('linux-x64.tar.gz', version),
-  contents: `verify-MyAiTokens-v${version}.spdx.json`,
+export const files = {
+  contents: `verify-MyAiTokens-${tag}.spdx.json`,
   sums: 'verify-SHA256SUMS.txt',
-  statement: `verify-MyAiTokens-v${version}.sigstore.json`
-});
-export const files = releaseFiles(manifest.version);
-export const packages = [files.msi, files.zip, files.macos, files.linux];
+  statement: `verify-MyAiTokens-${tag}.sigstore.json`
+};
+export const packages = kinds.map(kind => nameOf(kind));
+// The computers of GitHub that build them, by the names in .github/workflows/release.yml.
+export const machines = ['ubuntu-latest', 'ubuntu-24.04-arm', 'windows-latest', 'windows-11-arm', 'macos-latest'];
 
 export const gh = (...args: string[]) =>
   execFileSync(findProgram('gh'), args, {
@@ -67,9 +64,11 @@ const notes = () => `${changesOf(readFileSync(path.join(root, 'CHANGELOG.md'), '
 
 | Your computer | File |
 |---|---|
-| Windows 10 or later | \`${files.msi}\` installs the app. \`${files.zip}\` is the same without an installer |
-| macOS 13.5 or later, Apple silicon | \`${files.macos}\` |
-| Linux, Intel or AMD | \`${files.linux}\` |
+| Windows 10 or later, Intel or AMD | \`${nameOf('windows-x64.msi')}\` installs the app. \`${nameOf('windows-x64.zip')}\` is the same without an installer |
+| Windows 11, ARM | \`${nameOf('windows-arm64.msi')}\` or \`${nameOf('windows-arm64.zip')}\` |
+| macOS 13.5 or later, Apple silicon | \`${nameOf('macos-arm64.tar.gz')}\` |
+| Linux, Intel or AMD | \`${nameOf('linux-x64.tar.gz')}\` |
+| Linux, ARM with 64 bits | \`${nameOf('linux-arm64.tar.gz')}\` |
 
 Nothing else has to be installed. [The README](${manifest.homepage}#install-it) says how to start each of them. The files for Windows and macOS are signed.
 

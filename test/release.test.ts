@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { describeContents } from '../packaging/contents.ts';
+import { kinds, nameOf, type Kind } from '../packaging/files.ts';
 import { bundle, program } from '../packaging/macos.ts';
 import {
   attested,
@@ -12,12 +13,12 @@ import {
   digestOf,
   files,
   folderProblems,
+  machines,
   packages,
   pageProblems,
   readmeCommands,
   readRuns,
   readSums,
-  releaseFiles,
   repository,
   requiredWorkflows,
   startedByGitHub,
@@ -96,10 +97,11 @@ test('a missing, exchanged, or additional file is noticed', async t => {
   const sums = Object.fromEntries([...packages, files.contents].map(name => [name, digestOf(at(name))]));
   writeFileSync(at(files.sums), writeSums(sums));
   assert.deepEqual(folderProblems(folder), []);
-  appendFileSync(at(files.msi), '!');
-  assert.deepEqual(folderProblems(folder), [`${files.msi} is not the file that was signed.`]);
-  writeFileSync(at(files.sums), writeSums({ [files.zip]: sums[files.zip] }));
-  assert.ok(folderProblems(folder).includes(`The list of checksums does not name ${files.msi}.`));
+  const [first, second] = packages;
+  appendFileSync(at(first), '!');
+  assert.deepEqual(folderProblems(folder), [`${first} is not the file that was signed.`]);
+  writeFileSync(at(files.sums), writeSums({ [second]: sums[second] }));
+  assert.ok(folderProblems(folder).includes(`The list of checksums does not name ${first}.`));
 
   await fuzz(random => {
     const list = Object.fromEntries(
@@ -127,7 +129,7 @@ test('a missing, exchanged, or additional file is noticed', async t => {
 test('the README gives the commands that a release is checked with', () => {
   const [command, ...more] = readmeCommands(read('README.md'), '9.8.7');
   assert.equal(more.length, 0);
-  assert.deepEqual(command, attested(releaseFiles('9.8.7').msi));
+  assert.deepEqual(command, attested(nameOf('windows-x64.msi', '9.8.7')));
   // The table of the README names a file for every package.
   for (const name of packages) assert.ok(read('README.md').includes(`\`...${name.split(/v[\d.]+-/)[1]}\``), name);
   assert.ok(read('README.md').includes(`https://github.com/${repository}/releases`));
@@ -145,24 +147,34 @@ test('the description of the contents names all parts, and belongs to these pack
   assert.equal(creationInfo.created, '2027-01-02T03:04:05Z');
   assert.deepEqual(
     parts.map(({ name }) => name),
-    [...packages, 'My AI Tokens', 'Node.js', 'Node.js', 'Node.js']
+    [...packages, 'My AI Tokens', ...Array(5).fill('Node.js')]
   );
   // Each package has the Node.js for its system.
-  const inside = (name: string) =>
+  const inside = (kind: Kind) =>
     relationships
       .filter(
         ({ spdxElementId, relationshipType }) =>
-          relationshipType === 'CONTAINS' && spdxElementId === parts.find(part => part.name === name)!.SPDXID
+          relationshipType === 'CONTAINS' && spdxElementId === parts.find(({ name }) => name === nameOf(kind))!.SPDXID
       )
       .map(({ relatedSpdxElement }) => parts.find(({ SPDXID }) => SPDXID === relatedSpdxElement)!.downloadLocation)
       .at(-1);
-  assert.match(inside(files.msi)!, /win-x64\.zip$/);
-  assert.equal(inside(files.zip), inside(files.msi));
-  assert.match(inside(files.macos)!, /darwin-arm64/);
-  assert.match(inside(files.linux)!, /linux-x64/);
+  for (const kind of kinds) {
+    const [system, processor] = kind.split('.')[0].split('-');
+    const node = { windows: 'win', macos: 'darwin', linux: 'linux' }[system];
+    assert.ok(inside(kind)!.includes(`-${node}-${processor}.`), `${kind}: ${inside(kind)}`);
+  }
   const ids = new Set(['SPDXRef-DOCUMENT', ...parts.map(({ SPDXID }) => SPDXID)]);
-  assert.equal(relationships.length, 12);
+  assert.equal(relationships.length, 3 * packages.length);
   for (const { spdxElementId, relatedSpdxElement } of relationships) assert.ok(ids.has(spdxElementId) && ids.has(relatedSpdxElement));
+});
+
+test('every package is built and tried on a computer of its kind, and signing takes all of them', () => {
+  for (const name of ['release', 'verify-release']) {
+    assert.ok(read(`.github/workflows/${name}.yml`).includes(`\n        os: [${machines.join(', ')}]\n`), name);
+  }
+  // Every change is tried on the same computers, and not only a release.
+  const [, checks] = read('.github/workflows/ci.yml').split('\njobs:\n');
+  for (const machine of machines) assert.ok(new RegExp(`(os: \\[|runs-on: |, )${machine}[,\\]\\n]`).test(checks), machine);
 });
 
 test('what is typed for signing is a known step, and a Mac is only a name', async () => {
