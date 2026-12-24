@@ -59,6 +59,15 @@ test('a replacement that makes no sense, or that is too large to look at, is ref
   assert.equal((await proposeReplacement(workspace, { old_text: 'here', new_text: '' }, 'f10')).changes.length, 2);
 });
 
+test('only the files that would change count toward the size that can be changed at once', async t => {
+  const text = `LOAD\n${'a line of a file that is long enough\n'.repeat(25000)}`;
+  const large = Array.from({ length: 12 }, (_, index) => [`large${index}.txt`, text]);
+  const workspace = await project(t, { ...Object.fromEntries(large), 'small.txt': 'load\n' });
+  const { changes, otherCase } = await proposeReplacement(workspace, { old_text: 'load', new_text: 'open' }, '');
+  assert.deepEqual([changes.length, otherCase.length], [1, 12]);
+  await assert.rejects(proposeReplacement(workspace, { old_text: 'LOAD', new_text: 'OPEN' }, ''), /too large to change at once/);
+});
+
 test('fuzz: a literal replacement is the same as cutting the text and joining it again', async t => {
   const workspace = await project(t, {});
   const file = path.join(workspace.root, 'a.txt');

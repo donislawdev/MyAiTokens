@@ -154,6 +154,8 @@ test('the events of a stream are the same however the network cuts it', async ()
     fuzz(async random => assert.deepEqual(await read(parse, split(random, encode(sent), 9)), [{ text: 'Cześć 🦊' }, { a: 1 }]));
   await check(parseSSE);
   await check(parseLines, '{"text":"Cześć 🦊"}\r\n\n5\n{"a":1}\n{"cut":');
+  // The last line may have no end of its own.
+  await check(parseLines, '{"text":"Cześć 🦊"}\n{"a":1}');
   // The same check notices a reader that decodes every piece on its own.
   await assert.rejects(
     check(async function* (body) {
@@ -215,10 +217,12 @@ for (const provider of providers) {
     }));
 
   test(`${provider.id}: an answer that breaks off anywhere is an error, never a shorter answer`, async () => {
-    for (let length = 0; length < whole.length; length++) {
+    // Of an answer in lines, the end of the last line says nothing new.
+    const needed = whole.length - (sample.lines ? 1 : 0);
+    for (let length = 0; length < needed; length++) {
       await assert.rejects(ask(provider, () => stream([whole.slice(0, length)])).answer, refusedAs('network'), `cut after ${length} bytes`);
     }
-    await ask(provider, () => stream([whole])).answer;
+    await ask(provider, () => stream([whole.slice(0, needed)])).answer;
     await assert.rejects(
       ask(provider, () => stream([written([...sample.answer.events.slice(0, 5), sample.broken])])).answer,
       refusedAs('overloaded')

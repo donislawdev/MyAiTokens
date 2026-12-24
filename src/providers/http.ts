@@ -45,8 +45,8 @@ const maxEvent = 8e6;
 const maxFile = 200e6;
 
 // The text up to each `end`. A connection can cut the stream anywhere, also inside a character or a line ending. What comes after the last
-// `end` was cut off, so it is left out.
-async function* pieces(body: AsyncIterable<Uint8Array>, end: string): AsyncGenerator<string> {
+// `end` was cut off, so it is left out, unless `whole` can tell that nothing is missing.
+async function* pieces(body: AsyncIterable<Uint8Array>, end: string, whole?: (rest: string) => boolean): AsyncGenerator<string> {
   const decoder = new TextDecoder();
   let buffer = '';
   for await (const chunk of body) {
@@ -59,6 +59,7 @@ async function* pieces(body: AsyncIterable<Uint8Array>, end: string): AsyncGener
     }
     if (buffer.length > maxEvent) throw new ProviderError('The answer contained an event that is too large.', { kind: 'network' });
   }
+  if (whole?.(buffer)) yield buffer;
 }
 function readEvent(text: string): JsonObject | null {
   try {
@@ -66,6 +67,14 @@ function readEvent(text: string): JsonObject | null {
     return isObject(event) ? event : null;
   } catch (cause) {
     throw new ProviderError('The answer contained an event that could not be read.', { kind: 'network', cause });
+  }
+}
+function isJson(text: string): boolean {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
   }
 }
 export type ParseStream = (body: AsyncIterable<Uint8Array>) => AsyncGenerator<any>;
@@ -81,9 +90,9 @@ export const parseSSE: ParseStream = async function* (body) {
     if (event) yield event;
   }
 };
-// The same for an API that sends one JSON object per line.
+// The same for an API that sends one JSON object per line. The last line may have no end of its own, and one that was cut off is not JSON.
 export const parseLines: ParseStream = async function* (body) {
-  for await (const line of pieces(body, '\n')) {
+  for await (const line of pieces(body, '\n', isJson)) {
     const event = line.trim() ? readEvent(line) : null;
     if (event) yield event;
   }

@@ -53,8 +53,11 @@ export async function proposeReplacement(workspace: Workspace, input: ReplaceInp
       count++;
       return to;
     });
-    if (count) result.changes.push({ payload: { repo: workspace.root, path, before, after }, count });
-    else if (!before.includes(from)) result.otherCase.push(path);
+    if (!count) {
+      if (!before.includes(from)) result.otherCase.push(path);
+      continue;
+    }
+    result.changes.push({ payload: { repo: workspace.root, path, before, after }, count });
     size += before.length + after.length;
     if (size > maxCharacters) throw new Error('These files are too large to change at once. Narrow it with path, and go folder by folder.');
   }

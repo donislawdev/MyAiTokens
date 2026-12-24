@@ -10,6 +10,7 @@ import {
   isCallExpression,
   isIdentifier,
   isImportDeclaration,
+  isNamedImports,
   isPropertyAccessExpression,
   isStringLiteral,
   isTemplateLiteralToken,
@@ -58,7 +59,8 @@ function waysOf(file: Code): Way[] {
     if (isImportDeclaration(node) && isStringLiteral(node.moduleSpecifier) && node.importClause?.phaseModifier === undefined) {
       const { text } = node.moduleSpecifier;
       const way = modules[(text.startsWith('node:') ? text : `node:${text}`).replace(/^(node:\w+)\/.*/, '$1')];
-      if (way) found.add(asks(node) ? 'connects' : way);
+      if (text === 'http' || text === 'node:http') for (const one of waysOfHttp(node, file.text)) found.add(one);
+      else if (way) found.add(way);
     }
     if (isCallExpression(node) && isPropertyAccessExpression(node.expression) && node.expression.name.text === 'listen')
       found.add('listens');
@@ -66,8 +68,19 @@ function waysOf(file: Code): Way[] {
   });
   return [...found].sort();
 }
-// The module of the server can ask as well.
-const asks = ({ importClause }: ImportDeclaration) => /^\{ (request|get|Agent) \}$/.test(importClause?.getText() ?? '');
+// The module of the server can ask as well: with a part of it, under any name, or through the whole module.
+const asking = /^(request|get|Agent)$/;
+function waysOfHttp({ importClause }: ImportDeclaration, text: string): Way[] {
+  const bindings = importClause?.namedBindings;
+  if (bindings && isNamedImports(bindings)) {
+    return bindings.elements
+      .filter(({ isTypeOnly }) => !isTypeOnly)
+      .map(({ propertyName, name }) => (asking.test((propertyName ?? name).text) ? 'connects' : 'listens'));
+  }
+  const whole = (bindings ?? importClause)?.name?.getText() ?? '';
+  const used = [...text.matchAll(/([\w$]+)\s*\??\.\s*(\w+)/g)].filter(([, module]) => module === whole).map(([, , part]) => part);
+  return used.some(part => asking.test(part)) ? ['connects', 'listens'] : ['listens'];
+}
 // Not a type, and not the name of a property that is called the same.
 function isValue(node: Node): boolean {
   const { parent } = node;
@@ -91,7 +104,11 @@ test('only the places in the list can connect, listen, or start a program', () =
     ["import { connect } from 'node:tls';", 'connects'],
     ["import * as dns from 'dns/promises';", 'connects'],
     ["import { request } from 'node:http';", 'connects'],
-    ["import { createServer, request } from 'node:http';", 'listens'],
+    ["import { createServer, request } from 'node:http';", 'connects,listens'],
+    ["import { get as ask, Agent } from 'http';", 'connects'],
+    ["import http from 'node:http'; http.createServer();", 'listens'],
+    ["import * as web from 'node:http'; web.request('http://a');", 'connects,listens'],
+    ["import { createServer, type Agent } from 'node:http';", 'listens'],
     ["import { execFile } from 'child_process';", 'starts a program'],
     ['server.listen(0);', 'listens'],
     ["import type { Server } from 'node:http';", ''],
