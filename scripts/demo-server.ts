@@ -10,7 +10,7 @@
 //             (from the first model that is asked, so any other one answers)
 //   "file"    proposes a new file (Code)                "command"      proposes a command (Code)
 //   "ask"     asks you a question (Code)                "slow"         thinks for about twenty seconds
-//   "rename"  replaces a name in several files (Code)
+//   "rename"  replaces a name in several files (Code)     "notes"        uses a tool of the MCP server that the demo comes with
 //   "unsafe"  writes HTML that must stay text
 // Two providers have no key at first. Any key connects them, except one that begins with "wrong". Of the programs on this computer, Ollama
 // answers and LM Studio does not.
@@ -144,6 +144,9 @@ function script(body): { think: number; note?: string; blocks: any[]; stop: Stop
       blocks: [tool('run_command', { executable: 'node', args: ['--test'], reason: 'Run the tests of the project.' })],
       stop: 'tool_use'
     };
+  }
+  if (wants(/\bnotes\b/, 'notes__find_notes')) {
+    return { think: 120, blocks: [tool('notes__find_notes', { word: 'wind' })], stop: 'tool_use' };
   }
   if (wants(/\bask\b/, 'ask_user')) {
     return {
@@ -349,7 +352,12 @@ const app = createApp({
 });
 const { store } = app;
 await app.openSavedKeys();
-if (!first) await addSamples(store, project, files);
+if (!first) {
+  await addSamples(store, project, files);
+  const notes = path.join(import.meta.dirname, 'demo-notes.ts');
+  const command = { executable: process.execPath, args: ['--disable-warning=ExperimentalWarning', notes] };
+  await app.mcpServers.add({ name: 'notes', command, secrets: {} });
+}
 
 await app.loadModels();
 // PORT=0 takes any free port, for the checks that start a demo of their own.

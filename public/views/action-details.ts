@@ -44,6 +44,8 @@ export function nameOf(action: ActionView): Named {
       return { icon: 'question', text: t('action.name.question', { what: action.payload.question }) };
     case 'memory':
       return { icon: 'notes', text: t('action.name.notes') };
+    case 'mcp':
+      return { icon: 'plug', text: t('step.server', { what: `${action.payload.tool} (${action.payload.name})` }) };
     case 'folder': {
       const { payload } = action;
       if (payload.source === 'model') {
@@ -146,6 +148,16 @@ function notesParts({ payload }: ActionOf<'memory'>): Part[] {
     h('p', { class: 'fine' }, t('ask.notesNote'))
   ];
 }
+function toolParts({ payload, status, result }: ActionOf<'mcp'>): Part[] {
+  const { input, name } = payload;
+  return [
+    Object.keys(input).length
+      ? codeBox(JSON.stringify(input, null, 2), { title: t('ask.toolInput'), wrap: true })
+      : h('p', null, t('ask.toolNoInput')),
+    status === 'pending' ? h('p', { class: 'fine' }, t('ask.toolNote', { server: name })) : null,
+    result && status !== 'failed' ? codeBox(result, { title: t('ask.toolResult'), wrap: true }) : null
+  ];
+}
 type Part = Node | null;
 function parts(action: ActionView): Part[] {
   switch (action.kind) {
@@ -161,6 +173,8 @@ function parts(action: ActionView): Part[] {
       return questionParts(action);
     case 'memory':
       return notesParts(action);
+    case 'mcp':
+      return toolParts(action);
   }
 }
 // What has to be known before a decision comes first.
@@ -231,6 +245,8 @@ export function askTitle(action: ActionView): string {
       return t('ask.question', { assistant: assistant() });
     case 'memory':
       return t('ask.notes');
+    case 'mcp':
+      return t('ask.tool', { tool: action.payload.tool, server: action.payload.name });
   }
 }
 export const liveOutput = (id: string) => page.outputs.get(id) ?? '';

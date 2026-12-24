@@ -105,7 +105,7 @@ const imports = new Map(code.map(file => [file.path, importsOf(file)]));
 
 // The parts of the program from the bottom to the top. A part uses what is named here and itself, so that each can be understood, tested,
 // and replaced without the ones above it. `types` may only be looked at by the type check: the page cannot load a file of the server.
-const common = ['src/values.ts', 'src/safety.ts', 'src/media.ts', 'src/types.ts', 'src/page-data.ts'];
+const common = ['src/values.ts', 'src/safety.ts', 'src/media.ts', 'src/types.ts', 'src/mcp-types.ts', 'src/page-data.ts'];
 const engine = [...common, 'src/providers/', 'src/data/', 'src/costs/', 'src/project/', 'src/conversation/'];
 const page = ['public/texts/', 'public/logic/', 'public/core/'];
 const layers: { part: string[]; uses?: string[]; types?: string[] }[] = [
@@ -115,8 +115,9 @@ const layers: { part: string[]; uses?: string[]; types?: string[] }[] = [
   { part: ['src/project/'], uses: [...common, 'src/data/location.ts'] },
   { part: ['src/costs/'], uses: [...common, 'src/providers/'], types: ['src/data/'] },
   { part: ['src/conversation/'], uses: engine },
-  { part: ['src/agent/'], uses: engine },
-  { part: ['src/server/'], uses: [...engine, 'src/agent/', 'public/core/brand.ts', 'package.json'] },
+  { part: ['src/mcp/'], uses: [...common, 'src/project/'] },
+  { part: ['src/agent/'], uses: [...engine, 'src/mcp/'] },
+  { part: ['src/server/'], uses: [...engine, 'src/mcp/', 'src/agent/', 'public/core/brand.ts', 'package.json'] },
   { part: ['server.ts'], uses: ['src/', 'public/core/brand.ts', 'package.json'] },
   { part: ['public/texts/'] },
   { part: ['public/logic/'], uses: ['public/texts/'], types: ['src/', 'public/core/'] },

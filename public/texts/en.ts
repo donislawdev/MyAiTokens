@@ -136,6 +136,8 @@ export const en = {
   'welcome.chat': 'Chat',
   'welcome.code': 'Code',
   'welcome.chatHint': 'Ask, think out loud, attach files. Nothing on your computer is read or changed.',
+  'welcome.chatToolsHint':
+    'Ask, think out loud, attach files. The model can also use the tools of your MCP servers, and what those do on your computer is up to the servers.',
   'welcome.codeHint':
     'The model reads the files of one project, and proposes changes and commands. By default each of them waits for your approval.',
   'welcome.starters': 'Ideas for a first message',
@@ -256,6 +258,7 @@ export const en = {
   'step.webAccess': 'Ask to use the web',
   'step.webSearch': 'Search the web for {what}',
   'step.webOpen': 'Open {what}',
+  'step.server': 'Use {what}',
   'step.other': 'Use {what}',
   'step.failed': 'did not work',
   'step.open': 'not finished',
@@ -327,6 +330,12 @@ export const en = {
   'ask.folderWrite': 'Let {assistant} read and change this folder?',
   'ask.notes': 'Save these notes about the project?',
   'ask.question': '{assistant} asks',
+  'ask.tool': 'Use {tool} from {server}?',
+  'ask.toolInput': 'What the tool is given',
+  'ask.toolNoInput': 'The tool is given nothing.',
+  'ask.toolNote':
+    '{server} is an MCP server that you added. It runs with your permissions, and what its tool really does is only known to the server.',
+  'ask.toolResult': 'What the tool answered',
   'ask.reason': 'Reason given: {reason}',
   'ask.noReason': 'No reason was given.',
   'ask.save': 'Save',
@@ -342,6 +351,10 @@ export const en = {
   'ask.alwaysText':
     'From now on it runs in this project without asking, also when the approval mode is "Ask every time". It runs with your permissions and can run code that the model wrote.\n\nOnly this exact command, with these arguments. You can remove it in Settings, under Code.',
   'ask.alwaysYes': 'Always allow',
+  'ask.alwaysTool': 'Allow, and never ask for this tool',
+  'ask.alwaysToolTitle': 'Always allow {tool} from {server}?',
+  'ask.alwaysToolText':
+    'From now on it runs without asking, in every conversation and with whatever the model gives it, also when the approval mode is "Ask every time".\n\nThe app still asks when a value looks like a secret, when the model has read something suspicious, and after the server has changed the tool. You can take this back in Settings, under MCP servers.',
   'ask.careful':
     'The model read content from outside before it proposed this ({what}). Such content can contain instructions meant for it. Check that this is what you asked for.',
   'ask.review': 'This always needs you: {reason}',
@@ -477,10 +490,11 @@ export const en = {
   'approvals.all': 'Do everything without asking',
   'approvals.about.manual': 'Every change and command waits for you',
   'approvals.about.edits': 'Files are changed at once. Commands wait for you',
-  'approvals.about.all': 'Changes and commands run at once. Risky ones, such as push or install, still wait for you',
+  'approvals.about.all':
+    'Changes and commands run at once. Risky ones, such as push or install, and the tools of MCP servers still wait for you',
   'approvals.allTitle': 'Let everything run without asking?',
   'approvals.allText':
-    'The model will change files and run commands on its own. Commands run with your permissions and can run code that the model just wrote.\n\nCommands such as push, reset, and install still wait for you. This applies to every conversation until you change it.',
+    'The model will change files and run commands on its own. Commands run with your permissions and can run code that the model just wrote.\n\nCommands such as push, reset, and install still wait for you, and so do the tools of MCP servers. This applies to every conversation until you change it.',
   'approvals.allYes': 'Run without asking',
   'web.label': 'Web',
   'web.hint': 'Whether the model may search the web and open pages',
@@ -526,7 +540,7 @@ export const en = {
   'overview.instructionsNone': 'This conversation started with the usual instructions from Settings.',
   'overview.instructionsPlaceholder': 'For example: answer briefly and show code first',
   'overview.instructionsUsual': 'The usual instructions from Settings',
-  'activity.empty': 'Changes to files and commands will be listed here, with their results.',
+  'activity.empty': 'Changes to files, commands, and the use of MCP tools will be listed here, with their results.',
   'activity.processes': 'Running in the background',
   'activity.processEnded': 'ended with code {code}',
   'activity.processStopped': 'stopped',
@@ -684,7 +698,7 @@ export const en = {
   'settings.save': 'Save changes',
   'settings.saved': 'Saved.',
   'settings.unsaved': 'You have changes that are not saved.',
-  'settings.atOnce': 'What you connect works at once.',
+  'settings.atOnce': 'What you change here works at once.',
   'settings.discardTitle': 'Close without saving?',
   'settings.discardText': 'The changes you made in Settings will be lost.',
   'settings.discard': 'Close without saving',
@@ -702,6 +716,7 @@ export const en = {
   'settings.page.spending': 'Spending limits',
   'settings.page.context': 'Context and cache',
   'settings.page.code': 'Code',
+  'settings.page.servers': 'MCP servers',
   'settings.page.safety': 'Safety',
   'settings.page.prompts': 'Prompts',
   'settings.page.app': 'Look and data',
@@ -735,7 +750,7 @@ export const en = {
   'providers.opening':
     'The app is still waiting for your saved keys. If the system asks for a password, enter it there and then reload this page.',
   'providers.unreadable':
-    'You have saved keys, but they cannot be read now. Start the app again to try once more, or enter the keys again. A new key replaces all keys that were saved.',
+    'You have saved keys, but they cannot be read now. Start the app again to try once more, or enter the keys again. A new key replaces everything that was saved, also the secret values of your MCP servers.',
   'providers.noSafe':
     'A key you enter here lasts until the app is closed. To have it after every start, put it in the .env file next to the app.',
   'providers.noKeyring':
@@ -789,6 +804,111 @@ export const en = {
   'data.keptModels': 'Does not keep messages by default. {models} are an exception: with them, messages are kept for {days} days.',
   'data.keptUnknown': 'Keeps messages for a limited time, to look into abuse. It does not say for how long.',
   'data.country': 'Your messages may be stored in this country: {country}.',
+
+  // --- MCP servers ---
+  'servers.intro':
+    'Programs that give models more tools, for example to look into a calendar, a database, or an issue tracker. New conversations start with the tools that are on. A conversation that has already begun keeps the ones it has.',
+  'servers.what': 'What is an MCP server?',
+  'servers.what.1':
+    'A program that offers tools to models, usually made by somebody else. MCP is the common language for this, so a program that was made for Claude Desktop, Codex, or VS Code usually works here too.',
+  'servers.what.2':
+    'It runs on this computer with your permissions. It can read and change your files and use the internet, whatever its tools say, so add only servers that you trust. You read every call before it runs, unless you allow a tool for good.',
+  'servers.what.3':
+    'What a tool answers goes to the model, and so to the company that runs the model. The descriptions of the tools are part of every request and cost tokens.',
+  'servers.none': 'There are no servers yet. The page of a server says what to paste to add it.',
+  'servers.add': 'Add a server',
+  'servers.on': 'Use it',
+  'servers.state.running': 'Running',
+  'servers.state.starting': 'Starting',
+  'servers.state.stopped': 'Starts when needed',
+  'servers.state.failed': 'Stopped',
+  'servers.state.off': 'Off',
+  'servers.tools': '{on} of {count} tools are on. They add about {tokens} tokens to every request',
+  'servers.toolsNone': 'None of the {count} tools is on. Switch on the ones that models may use',
+  'servers.total':
+    'Altogether {on} tools are on, of at most {most}. They add about {tokens} tokens to every request of a new conversation.',
+  'servers.allOn': 'Switch all on',
+  'servers.allOff': 'Switch all off',
+  'servers.look': {
+    one: '{count} tool is new or has changed since you last looked. Read what it says now, and switch it on if you still want it.',
+    other: '{count} tools are new or have changed since you last looked. Read what they say now, and switch on the ones you still want.'
+  },
+  'servers.more': 'This server has more tools than the app can list. These are the first {count}.',
+  'servers.tool.new': 'New',
+  'servers.tool.changed': 'Changed',
+  'servers.tool.tokens': 'about {tokens} tokens',
+  'servers.tool.noText': 'The server says nothing about this tool.',
+  'servers.tool.whole': 'Everything the server says about it',
+  'servers.tool.parameters': 'It can be given: {names}',
+  'servers.tool.problem': 'It cannot be used. {reason}',
+  'servers.tool.always': 'Use it without asking me',
+  'servers.start': 'Start now',
+  'servers.restart': 'Start again',
+  'servers.startHint': 'Starts the program anew and reads its tools again',
+  'servers.edit': 'Edit',
+  'servers.remove': 'Remove',
+  'servers.removeTitle': 'Remove {name}?',
+  'servers.removeText':
+    'The app stops the program and forgets its command, its values, and what you chose for its tools. Conversations that used it stay, but cannot use its tools any more. The program itself stays on this computer.',
+  'servers.removed': '{name} was removed.',
+  'servers.addTitle': 'Add an MCP server',
+  'servers.editTitle': 'Edit {name}',
+  'servers.paste': 'Paste here',
+  'servers.pasteHint':
+    'What the page of the server tells you to add: the JSON for Claude Desktop or VS Code, the text for Codex, or a command. It fills in the fields below. You can also fill them in yourself.',
+  'servers.pasted': 'The fields below are filled in for {name}. Look through them, then press Continue.',
+  'servers.pastedMany': 'There is more than one server in this text. Which one do you want to add now?',
+  'servers.paste.remote':
+    'This server is reached through the internet. The app can only use servers that run as a program on this computer. Many servers have both, so look for a command on their page.',
+  'servers.paste.quote': 'A quote in this command is not closed. Correct it here, or enter the command below.',
+  'servers.paste.unknown': 'No server was found in this text. Enter its command below.',
+  'servers.name': 'Name',
+  'servers.nameHint': 'Your own short name for it: up to 24 letters, digits, and dashes. Models see it in front of every tool.',
+  'servers.command': 'Command',
+  'servers.commandHint':
+    'The program and everything it is started with, as in a terminal. A part with spaces in it needs double quotes around it.',
+  'servers.values': 'Tokens and settings',
+  'servers.valuesHint':
+    'Only if the page of the server asks for them. This server gets them as environment variables, and nobody else does.',
+  'servers.valuesSaved': 'They are saved in the same safe place of your system as the API keys, not in the database.',
+  'servers.valuesUnsaved': 'They last until the app is closed. Then you have to enter them again.',
+  'servers.valueName': 'Name of the variable',
+  'servers.value': 'Value',
+  'servers.valueKeep': 'Saved. Leave empty to keep it',
+  'servers.valueAdd': 'Add a value',
+  'servers.valueRemove': 'Remove this value',
+  'servers.error.name': 'Enter a name that starts with a letter and has only letters, digits, and dashes.',
+  'servers.error.taken': 'There already is a server called {name}.',
+  'servers.error.command': 'Enter the command that starts the server.',
+  'servers.error.quote': 'A quote in this command is not closed.',
+  'servers.error.gap': '{part} is only an example. Put your own value there.',
+  'servers.error.valueName': 'Enter a name such as API_TOKEN: letters, digits, and _.',
+  'servers.error.valueTwice': '{name} is there twice.',
+  'servers.error.value': 'Enter the value of {name}.',
+  'servers.continue': 'Continue',
+  'servers.save': 'Save and start',
+  'servers.startTitle': 'Start this program?',
+  'servers.startText':
+    'It runs on this computer with your permissions. It can read and change your files and use the internet, whatever its tools say. Go on only if you trust the people who made it.',
+  'servers.startProgram': 'Program',
+  'servers.startArguments': 'What it is started with, each part in its own line',
+  'servers.startValues': 'It also gets: {names}',
+  'servers.startDownload': '{program} gets the server from the internet and runs it. The next start can bring a newer version of it.',
+  'servers.startYes': 'Start it',
+  'servers.secret':
+    '{part} looks like a secret. As a part of the command it is saved in the database of this app, and other programs can see it while the server runs. If the server can take it as a value, go back and enter it there.',
+  'servers.starting': 'Starting {name}. The first start can take a minute or two when the server has to be downloaded.',
+  'servers.added': {
+    one: '{name} was added. It has {count} tool.',
+    other: '{name} was added. It has {count} tools.'
+  },
+  'servers.saved': { one: '{name} works and was saved. It has {count} tool.', other: '{name} works and was saved. It has {count} tools.' },
+  'servers.notKept': 'The server works, but its values could not be saved on this computer. They last until the app is closed.',
+  'servers.notForgotten':
+    'The values that were saved for {name} could not be deleted from the safe place of your system. If one of them is an access token, revoke it where you got it.',
+  'servers.discardText': 'What you entered here will be lost.',
+  'servers.chip': { one: '{count} MCP tool', other: '{count} MCP tools' },
+  'servers.chipHint': 'This conversation starts with the tools of your MCP servers. Press to choose which ones.',
 
   'models.defaults': 'New conversations',
   'models.prices': 'Your own prices',

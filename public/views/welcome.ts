@@ -2,7 +2,7 @@
 import { focusPrompt, newConversation } from '../actions/conversations.ts';
 import { addText, composer, write } from '../core/composer.ts';
 import { h, icon } from '../core/dom.ts';
-import { mode, page, project } from '../core/page.ts';
+import { mode, page, project, serverTools } from '../core/page.ts';
 import { note } from '../parts/bits.ts';
 import { button } from '../parts/button.ts';
 import { segments } from '../parts/field.ts';
@@ -34,6 +34,7 @@ export function welcome(): HTMLElement {
   const kind = mode();
   const ready = page.app.configured;
   const homeless = kind === 'code' && !project();
+  const chatHint = serverTools() ? 'welcome.chatToolsHint' : 'welcome.chatHint';
   const start = (key: Extract<TextKey, `starter.${string}.prompt`>) => {
     dropExample();
     addText(t(key));
@@ -64,7 +65,7 @@ export function welcome(): HTMLElement {
           }
         }
       ),
-      h('p', { class: 'quiet' }, t(kind === 'code' ? 'welcome.codeHint' : 'welcome.chatHint'))
+      h('p', { class: 'quiet' }, t(kind === 'code' ? 'welcome.codeHint' : chatHint))
     ),
     !ready
       ? note(

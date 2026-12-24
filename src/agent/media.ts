@@ -7,10 +7,10 @@ import { screenshotSize } from '../project/screenshot.ts';
 import type { ToolInput, ToolResultPart } from '../types.ts';
 import { isText } from '../values.ts';
 import type { ShowMedia } from './file-tools.ts';
-import type { CodeContext } from './turn-context.ts';
+import type { CodeContext, TurnContext } from './turn-context.ts';
 
 export const mediaViewer =
-  ({ store, session, model, history }: CodeContext): ShowMedia =>
+  ({ store, session, model, history }: TurnContext): ShowMedia =>
   (name, type, bytes, pdf, description) => {
     const problem = mediaProblem(model, type);
     if (problem) throw new Error(problem);

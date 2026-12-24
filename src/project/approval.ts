@@ -3,8 +3,8 @@ import path from 'node:path';
 import os from 'node:os';
 import { isInstall } from './packages.ts';
 import { hiddenText, isInside, looksSecret, mentionsHostsFile, mentionsPasswordVault, secretPathArg } from '../safety.ts';
-import { isObject, isText } from '../values.ts';
-import type { Action, ApprovalMode, Command, CommandPayload, FilePayload } from '../types.ts';
+import { isObject, isText, textsIn } from '../values.ts';
+import type { Action, ActionPayloads, ApprovalMode, Command, CommandPayload, FilePayload } from '../types.ts';
 
 // The usual programs the model may ask to run. Each one is started directly, never through a shell, so arguments cannot chain commands.
 // Any other plain program name (rg, make, curl, bash, docker) can be asked for too, but it is always read by a person first.
@@ -69,6 +69,30 @@ export function validateCommand(input: unknown): asserts input is Command & { re
   }
   if (typeof input.reason !== 'string' || input.reason.length > 2000) throw new Error('A short command reason is required.');
   if (input.cwd !== undefined && (typeof input.cwd !== 'string' || input.cwd.length > 1000)) throw new Error('Invalid working directory.');
+}
+
+// What is given to a tool of an MCP server. Such a tool can read files as well, so the strictest rules for commands are true for it too.
+export function validateServerInput(input: unknown) {
+  const texts = textsIn(input);
+  if (texts.some(mentionsPasswordVault)) {
+    throw new Error(
+      'This call mentions a password database (KeePass .kdbx, .kdb, or .keyx). The tools of MCP servers cannot be used on password databases, not even with approval. Ask the user to do this part themselves.'
+    );
+  }
+  if (texts.some(text => [text, path.win32.normalize(text), path.posix.normalize(text)].some(mentionsHostsFile))) {
+    throw new Error(
+      'This call mentions the system hosts file. The tools of MCP servers cannot be used on it, not even with approval. If a change is really needed, explain it and leave it to the user.'
+    );
+  }
+}
+function serverReviewReason({ input }: ActionPayloads['mcp']): string | null {
+  const texts = textsIn(input);
+  const secretFile = texts.find(secretPathArg);
+  if (secretFile !== undefined)
+    return `"${secretFile.slice(0, 200)}" names a file that holds secrets (.env, keys, credentials), so you always decide.`;
+  if (texts.some(looksSecret)) return 'A value looks like a password, key, or access token. Secrets must never be sent anywhere.';
+  const hidden = hiddenText(texts.join('\n'));
+  return hidden ? `The values have characters that people cannot see (${Object.keys(hidden.counts).join(', ')}).` : null;
 }
 
 // Arguments that always need a human decision, even in "auto-accept all" mode.
@@ -413,6 +437,7 @@ type Proposal = { [K in Action['kind']]: { kind: K; payload: Extract<Action, { k
 export function reviewReason(action: Proposal): string | null {
   if (action.kind === 'file') return fileReviewReason(action.payload);
   if (action.kind === 'command') return commandReviewReason(action.payload);
+  if (action.kind === 'mcp') return serverReviewReason(action.payload);
   return null;
 }
 // Commands the user allowed for a project must match exactly: the same executable and the same arguments.
@@ -446,6 +471,8 @@ export function autoApproves(level: ApprovalMode, action: Proposal, rules?: Rule
   if ('careful' in action.payload && action.payload.careful) return false;
   if (action.kind === 'file') return (level === 'edits' || level === 'all') && !fileReviewReason(action.payload);
   if (action.kind === 'command') return isAllowlisted(rules, action.payload) || (level === 'all' && !needsManualReview(action.payload));
+  // What such a tool does is only known to its server, so no mode lets it run. Only the user's own choice for this one tool does.
+  if (action.kind === 'mcp') return action.payload.allowed === true && !serverReviewReason(action.payload);
   return false;
 }
 

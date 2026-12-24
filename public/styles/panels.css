@@ -24,6 +24,12 @@
 .provider-port { display: flex; flex: 1; align-items: center; gap: var(--s2); }
 .provider-port > .input { width: var(--number); }
 .provider-saved { display: grid; gap: var(--s1); }
+.server-command { color: var(--soft); overflow-wrap: anywhere; }
+.server-value { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--s2); align-items: center; }
+.tools { display: grid; }
+.tool { display: grid; gap: var(--s2); padding-block: var(--s3); border-top: var(--hair) solid var(--line); }
+.tool > .row { gap: var(--s2) var(--s3); }
+.tool-text { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); padding-inline-start: calc(var(--control-s) + var(--s4)); overflow-wrap: anywhere; }
 .bullets { display: grid; gap: var(--s1); padding-inline-start: var(--s4); list-style: disc; color: var(--soft); }
 
 .themes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(calc(var(--labels) * .8), 100%), 1fr)); gap: var(--s3); }

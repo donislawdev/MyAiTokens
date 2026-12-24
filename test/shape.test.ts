@@ -41,14 +41,12 @@ const lists = ['public/texts/en.ts'];
 // What was over a limit when the limits came, on 2026-12-23. An entry gets smaller or goes away. Do not add one and do not raise one: cut the
 // function or the file where it does two things. The lines are rounded up to ten, so that not every small change ends here.
 const known: Record<string, Partial<Record<Kind, number>>> = {
-  // Runs as a whole inside the page it looks at, so it cannot call a function that stands outside it.
-  'scripts/faults.ts faults': { complexity: 41 },
   'public/views/folder-picker.ts FolderPicker': { 'members of a class': 31 }
 };
 
 // How often one condition with ? and : stands inside another, and one template inside another. Both are hard to read, and an if or a name for
 // the inner one always helps. The numbers are exact: whoever removes one lowers the number, so that the next one cannot come back unseen.
-const nested = { conditions: 28, templates: 20 };
+const nested = { conditions: 28, templates: 19 };
 
 const { AmpersandAmpersandToken, BarBarToken, CatchClause, ConditionalExpression, SwitchStatement, TryStatement } = SyntaxKind;
 const loops = [

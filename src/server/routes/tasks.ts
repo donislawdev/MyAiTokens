@@ -9,7 +9,7 @@ import { readMessage, saveMessage } from '../message.ts';
 import type { AppState } from '../state.ts';
 
 async function sendMessage(state: AppState, { params: [id], body, send, response }: Call) {
-  const { store, connections, runs, approvals, processes, screenshot } = state;
+  const { store, connections, runs, approvals, processes, servers, screenshot } = state;
   state.conversation(id);
   state.requireIdle(id);
   // Images and PDFs arrive as base64, which makes this the only route that needs a large body.
@@ -59,6 +59,7 @@ async function sendMessage(state: AppState, { params: [id], body, send, response
         approve: approvals.forRun(emit),
         screenshot,
         processes,
+        servers,
         maxTokens
       });
     } catch (error) {

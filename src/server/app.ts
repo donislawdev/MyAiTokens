@@ -15,6 +15,7 @@ import { setSecurityHeaders } from './local-session.ts';
 import { servePreview } from './preview.ts';
 import { conversationRoutes } from './routes/conversations.ts';
 import { projectRoutes } from './routes/project.ts';
+import { serverRoutes } from './routes/servers.ts';
 import { settingsRoutes } from './routes/settings.ts';
 import { taskRoutes } from './routes/tasks.ts';
 import { SavedKeys } from './saved-keys.ts';
@@ -41,10 +42,16 @@ export function createApp(options: AppOptions = {}) {
     (({ session, path: file, ...rest }) =>
       takeScreenshot({ url: previewUrl(port(), state.session.previewToken, session.id, file), ...rest }));
   const state = new AppState({ dataDir, connections, screenshot });
-  const { store, runs, processes, session } = state;
+  const { store, runs, processes, servers, session } = state;
   const streams = new Set<http.ServerResponse>();
   const staticFile = staticFiles(options.extraPages);
-  const routes = [...taskRoutes(state, streams), ...conversationRoutes(state), ...projectRoutes(state), ...settingsRoutes(state)];
+  const routes = [
+    ...taskRoutes(state, streams),
+    ...conversationRoutes(state),
+    ...projectRoutes(state),
+    ...settingsRoutes(state),
+    ...serverRoutes(state)
+  ];
   const batchTimer = setInterval(() => state.pollBatches().catch(() => {}), 120000);
   batchTimer.unref();
 
@@ -85,14 +92,17 @@ export function createApp(options: AppOptions = {}) {
     clearInterval(batchTimer);
     processes.stopAll();
     runs.stopAll('Application is shutting down.');
+    const serversStopped = servers.stopAll();
     for (const stream of streams) stream.end();
     for (let waited = 0; runs.size && waited < 3000; waited += 50) await new Promise(resolve => setTimeout(resolve, 50));
+    await serversStopped;
   };
   return {
     server,
     store,
     runs,
     processes,
+    mcpServers: servers,
     stop,
     openSavedKeys: () => connections.openSaved(),
     loadModels: () => connections.load(),

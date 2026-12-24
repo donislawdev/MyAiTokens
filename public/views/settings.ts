@@ -17,6 +17,7 @@ import type { CacheMode, Settings } from '../../src/types.ts';
 import { askModel, modelChoices, modelLabel, priceText, thinkingChoices, thinkingName, thinkingNote } from './model-choice.ts';
 import { appPage, projectData, promptsPage } from './settings-data.ts';
 import { providersPage } from './settings-providers.ts';
+import { serversPage } from './settings-servers.ts';
 import { choiceRow, flagRow, numberRow, problemText, rowsOf, section, type Form } from './settings-rows.ts';
 
 // --- Models ---
@@ -225,7 +226,7 @@ const safetyPage = (form: Form): Node[] => [
   )
 ];
 
-type SettingsPage = 'providers' | 'model' | 'spending' | 'context' | 'code' | 'safety' | 'prompts' | 'app';
+type SettingsPage = 'providers' | 'model' | 'spending' | 'context' | 'code' | 'servers' | 'safety' | 'prompts' | 'app';
 // `atOnce`: what is done on this page works right away, so there is nothing to save.
 const pages: Record<SettingsPage, { icon: IconName; draw: (form: Form) => Node[]; settings: (keyof Settings)[]; atOnce?: true }> = {
   providers: { icon: 'key', draw: providersPage, settings: ['localRoom'], atOnce: true },
@@ -248,6 +249,7 @@ const pages: Record<SettingsPage, { icon: IconName; draw: (form: Form) => Node[]
   },
   context: { icon: 'summary', draw: contextPage, settings: ['compactAt', 'compactKeep', 'trimTurnAt'] },
   code: { icon: 'code', draw: codePage, settings: ['commandTimeout', 'approvalTimeout', 'projectNotes'] },
+  servers: { icon: 'plug', draw: serversPage, settings: [], atOnce: true },
   safety: { icon: 'shield', draw: safetyPage, settings: [] },
   prompts: { icon: 'template', draw: promptsPage, settings: ['templates'] },
   app: { icon: 'theme', draw: appPage, settings: ['openAtStart'] }

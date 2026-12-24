@@ -4,7 +4,7 @@ import { addRule, autoApproves, needsManualReview } from '../project/approval.ts
 import { aroundChange } from '../project/proposal.ts';
 import type { Store } from '../data/store.ts';
 import type { ActionView } from '../page-data.ts';
-import type { Action, Emit } from '../types.ts';
+import type { Action, ActionPayloads, Emit } from '../types.ts';
 import { isText, type JsonObject } from '../values.ts';
 import { fail } from './http.ts';
 
@@ -14,16 +14,22 @@ export function forPage(action: Action): ActionView {
   if (action.kind === 'command' && action.status === 'pending') {
     return { ...action, canRemember: !needsManualReview(action.payload) && !action.payload.careful };
   }
+  if (action.kind === 'mcp' && action.status === 'pending') return { ...action, canRemember: mayRemember(action.payload) };
   if (action.kind !== 'file' || action.payload.before === null || action.payload.after === null) return action;
   const part = aroundChange(action.payload.before, action.payload.after);
   return part ? { ...action, payload: { ...action.payload, ...part } } : action;
 }
 
+const mayRemember = ({ review, careful }: ActionPayloads['mcp']) => !review && !careful;
+type AllowTool = (server: string, tool: string) => void;
+
 export class Approvals {
   private readonly store: Store;
+  private readonly allowTool: AllowTool;
   private readonly waiting = new Map<string, (decision: Decision) => void>();
-  constructor(store: Store) {
+  constructor(store: Store, allowTool: AllowTool) {
     this.store = store;
+    this.allowTool = allowTool;
   }
 
   forRun(emit: Emit): Approve {
@@ -76,10 +82,15 @@ export class Approvals {
     decide(input.approved);
     if (input.all === true) for (const other of this.waitingWith(action)) this.waiting.get(other)?.(input.approved);
   }
-  // "Always allow" remembers this exact command for this project. Commands that always need review cannot be remembered.
+  // "Always allow" remembers this exact command for this project, or the tool of an MCP server for every conversation. What always needs review
+  // cannot be remembered.
   private remember(action: Action | undefined, approved: boolean) {
+    if (approved && action?.kind === 'mcp' && mayRemember(action.payload)) {
+      this.allowTool(action.payload.server, action.payload.tool);
+      return;
+    }
     if (!approved || action?.kind !== 'command' || needsManualReview(action.payload)) {
-      throw fail('This command cannot be allowed permanently.');
+      throw fail('This cannot be allowed permanently.');
     }
     const settings = this.store.settings();
     this.store.saveSettings({ ...settings, commandRules: addRule(settings.commandRules, action.payload.repo, action.payload) });

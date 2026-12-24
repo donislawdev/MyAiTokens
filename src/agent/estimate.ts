@@ -12,7 +12,7 @@ import { providerOf } from '../providers/registry.ts';
 import { FolderSet } from '../project/folders.ts';
 import { withSafety } from '../safety.ts';
 import type { TurnEstimate } from '../page-data.ts';
-import type { CacheMode, ContentBlock, Price, Session, Usage } from '../types.ts';
+import type { CacheMode, ClientTool, ContentBlock, Price, Session, Usage } from '../types.ts';
 import type { Store } from '../data/store.ts';
 
 type Planned = Pick<Session, 'id' | 'model' | 'mode' | 'repo' | 'instructions' | 'folders'>;
@@ -21,6 +21,7 @@ interface EstimateInput {
   session: Planned;
   models: Pick<ModelAccess, 'count' | 'describe'>;
   content: ContentBlock[];
+  serverTools: ClientTool[];
   signal?: AbortSignal;
 }
 // What the input costs when the cache has forgotten the conversation, and when it still holds `cached` tokens of it.
@@ -39,7 +40,7 @@ function inputCosts(tokens: number, cached: number, cacheMode: CacheMode, price:
   };
 }
 
-export async function estimateTurn({ store, session, models, content, signal }: EstimateInput): Promise<TurnEstimate> {
+export async function estimateTurn({ store, session, models, content, serverTools, signal }: EstimateInput): Promise<TurnEstimate> {
   const settings = sessionSettings(store, session, models);
   const model = models.describe(settings.model);
   const price = getPrice(settings.model, settings.priceOverrides);
@@ -52,7 +53,14 @@ export async function estimateTurn({ store, session, models, content, signal }: 
   );
   const context =
     store.conversations.context(session.id) ??
-    (await startingContext(session, settings, session.mode === 'code' ? new FolderSet(session.repo, session.folders) : null, () => {}));
+    (await startingContext({
+      session,
+      settings,
+      model,
+      folders: session.mode === 'code' ? new FolderSet(session.repo, session.folders) : null,
+      serverTools,
+      emit: () => {}
+    }));
   checkThinking(settings, model);
   const request = (): ModelRequest => ({
     model: settings.model,

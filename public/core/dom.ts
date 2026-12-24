@@ -84,6 +84,7 @@ export type IconName =
   | 'key'
   | 'model'
   | 'database'
+  | 'plug'
   | 'git'
   | 'camera'
   | 'idea'

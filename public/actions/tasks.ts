@@ -69,7 +69,7 @@ export async function loadConversation(id: string, { again = false } = {}) {
   if (!queued.has(id)) queued.set(id, []);
   let loaded: ConversationView;
   try {
-    loaded = await get<ConversationView>(`/api/sessions/${id}`);
+    loaded = await get<ConversationView>(`/api/sessions/${encodeURIComponent(id)}`);
   } catch (error) {
     replay(id);
     if (turn === latest) {

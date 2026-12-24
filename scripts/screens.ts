@@ -10,11 +10,14 @@ export async function openConversation(page: Page, title: string) {
   await page.waitFor(title);
   await page.waitForPart('.message');
 }
-async function openTab(page: Page, name: string, wanted: string) {
-  await openConversation(page, project);
+export async function showTab(page: Page, name: string, wanted: string) {
   if (!(await page.run(() => !!document.querySelector('.panel:not([hidden])')))) await page.click('Show details');
   await page.click(name);
   await page.waitForPart(wanted);
+}
+async function openTab(page: Page, name: string, wanted: string) {
+  await openConversation(page, project);
+  await showTab(page, name, wanted);
 }
 async function openSettings(page: Page, name: string, wanted: string) {
   if (await isNarrow(page)) await page.click('Show conversations');
@@ -115,6 +118,20 @@ export const screens: Record<string, (page: Page) => Promise<unknown>> = {
   limits: page => openSettings(page, 'Spending limits', 'Total budget'),
   context: page => openSettings(page, 'Context and cache', 'Context'),
   codeSettings: page => openSettings(page, 'Code', 'Code'),
+  servers: async page => {
+    await openSettings(page, 'MCP servers', 'Add a server');
+    await page.click('2 of 3 tools are on');
+    await page.waitFor('publish_notes');
+  },
+  addServer: async page => {
+    await screens.servers(page);
+    await page.click('Add a server');
+    await page.waitFor('Add an MCP server');
+  },
+  toolCall: async page => {
+    await send(page, 'What do my notes say about the wind?');
+    await page.waitFor('Use find_notes from notes?', 12000);
+  },
   safety: page => openSettings(page, 'Safety', 'Safety'),
   prompts: page => openSettings(page, 'Prompts', 'Saved prompts'),
   look: page => openSettings(page, 'Look and data', 'Database file'),

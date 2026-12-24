@@ -17,6 +17,7 @@ h2 { font-size: var(--text-xl); }
 h3 { font-size: var(--text-l); }
 h4, h5, h6 { font-size: var(--text-read); }
 ul, ol { list-style: none; }
+fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 button, input, select, textarea { font: inherit; color: inherit; margin: 0; }
 button { background: none; border: 0; padding: 0; cursor: pointer; text-align: start; }
 button:disabled { cursor: not-allowed; }

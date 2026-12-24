@@ -34,7 +34,9 @@ function card(action: ActionView): HTMLElement {
       'div',
       { class: 'ask-buttons' },
       button({ label: yes(action), icon: 'check', kind: deleting ? 'danger' : 'main', onclick: () => decide(action, true) }),
-      action.canRemember ? button({ label: t('ask.always'), onclick: () => alwaysAllow(action) }) : null,
+      action.canRemember
+        ? button({ label: t(action.kind === 'mcp' ? 'ask.alwaysTool' : 'ask.always'), onclick: () => alwaysAllow(action) })
+        : null,
       button({ label: t('ask.reject'), icon: 'close', onclick: () => decide(action, false) })
     ),
     h('p', { class: 'fine' }, t('ask.waiting'))
