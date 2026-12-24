@@ -34,7 +34,7 @@ async function savedWhileOpen(t: TestContext, meanwhile: (open: FileHandle) => P
     const edit = await proposeChange(workspace, 'edit_file', { path: 'a.txt', old_text: 'one', new_text: 'two' });
     const [outcome] = await Promise.all([applyChange(workspace, edit).catch(errorMessage), meanwhile(open)]);
     assert.deepEqual(await fs.readdir(root), ['a.txt']);
-    return [outcome, await fs.readFile(file, 'utf8')];
+    return [outcome, await workspace.read('a.txt')];
   } finally {
     await open.close();
   }
