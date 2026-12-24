@@ -20,6 +20,9 @@ export function getPrice(model: string, overrides: Record<string, Price> = {}, a
   return price && { webSearch: found.provider.webSearchPrice, ...price };
 }
 
+// A model on this computer.
+export const isFree = ({ input, output }: Price) => !input && !output;
+
 export function calculateCost(usage: Usage, price: Price): number {
   const totalInput = (usage.input_tokens || 0) + (usage.cache_creation_input_tokens || 0) + (usage.cache_read_input_tokens || 0);
   const rate = price.high && price.threshold && totalInput > price.threshold ? price.high : price;

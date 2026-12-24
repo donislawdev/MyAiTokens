@@ -14,6 +14,10 @@ const input = (label: string, attributes: Parameters<typeof h<'input'>>[1]) =>
   h('input', { placeholder: label, autocomplete: 'off', spellcheck: false, ...attributes });
 const small = (label: string, picture: IconName, onclick: () => unknown) =>
   button({ label, icon: picture, only: 'icon', kind: 'plain', onclick });
+// The folder itself is at the end of its path, which can be wider than the window. What is hidden cannot be scrolled.
+const showEnd = (path: HTMLElement) => {
+  path.scrollLeft = path.scrollWidth;
+};
 const withControl = (event: KeyboardEvent) => event.ctrlKey || event.metaKey;
 
 // `ontarget` hears which folder would be taken now: the selected one, or the one on the screen. `onchoose` takes it.
@@ -196,7 +200,7 @@ export class FolderPicker {
         )
       ])
     );
-    this.crumbs.scrollLeft = this.crumbs.scrollWidth;
+    showEnd(this.crumbs);
     this.list.setAttribute('aria-label', t('open.folders', { name: baseName(path) }));
     this.up.disabled = !parent;
     this.drives.hidden = roots.length < 2;
@@ -223,7 +227,10 @@ export class FolderPicker {
       this.typed.value = this.listing?.path ?? '';
       this.typed.focus();
       this.typed.select();
-    } else this.focus();
+    } else {
+      showEnd(this.crumbs);
+      this.focus();
+    }
   }
   private async pressInPath(event: KeyboardEvent) {
     if (event.key === 'Escape') {

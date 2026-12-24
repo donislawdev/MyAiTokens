@@ -117,7 +117,7 @@ export class Access implements ModelAccess {
 
 export function summaryOf(link: Link): ProviderSummary {
   const { provider, auth, source, inEnvironment, answers } = link;
-  const { id, assistant, company, checked, batch, searchNotice, noWebSearch } = provider;
+  const { id, assistant, company, checked, batch, searchNotice, noWebSearch, showsAllReasoning } = provider;
   const shared = {
     id,
     assistant,
@@ -126,6 +126,7 @@ export function summaryOf(link: Link): ProviderSummary {
     batchRate: batch?.rate,
     searchNotice: !!searchNotice,
     noWebSearch: !!noWebSearch,
+    showsAllReasoning: !!showsAllReasoning,
     configured: isConnected(link)
   };
   if (provider.local) return { ...shared, local: { ...provider.local, port: auth.local?.port ?? provider.local.port, answers } };

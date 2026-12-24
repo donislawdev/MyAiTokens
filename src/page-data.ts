@@ -38,6 +38,8 @@ interface AnySummary {
   // Whether an answer from its web search comes with something of the provider's own to show (/api/sessions/:id/search-notice/:message).
   searchNotice: boolean;
   noWebSearch: boolean;
+  // Whether its reasoning is shown word for word, and not as a summary.
+  showsAllReasoning: boolean;
 }
 export interface OnlineSummary extends AnySummary {
   local?: undefined;

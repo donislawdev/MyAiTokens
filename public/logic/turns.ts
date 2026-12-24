@@ -9,7 +9,7 @@ interface Step {
   input: ToolInput;
   state: 'done' | 'failed' | 'open';
 }
-export type Work = { step: Step } | { thinking: string; id: string };
+export type Work = { step: Step } | { thinking: string; id: string; model: string };
 interface Source {
   url: string;
   title: string;
@@ -75,10 +75,10 @@ function failures(messages: StoredMessage[]): Map<string, boolean> {
   return failed;
 }
 // What one piece of an answer did, or null for one that is not shown here.
-function workOf(block: ContentBlock, id: string, failed: Map<string, boolean>): Work | null {
+function workOf(block: ContentBlock, id: string, model: string, failed: Map<string, boolean>): Work | null {
   if (block.type === 'thinking') {
     const thinking = block.thinking?.trim();
-    return thinking ? { thinking, id } : null;
+    return thinking ? { thinking, id, model } : null;
   }
   if ((block.type !== 'tool_use' && block.type !== 'server_tool_use') || hidden.has(block.name)) return null;
   return { step: { id: block.id, tool: block.name, input: block.input ?? {}, state: stateOf(failed.get(block.id)) } };
@@ -111,7 +111,7 @@ class ItemList {
     let answer: Answer | null = null;
     for (const [index, block] of message.content.entries()) {
       const id = `${message.id}-${index}`;
-      const work = workOf(block, id, this.failed);
+      const work = workOf(block, id, writtenBy(message), this.failed);
       if (work) {
         this.sign(message);
         this.addWork(work, id);

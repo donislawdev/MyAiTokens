@@ -1,7 +1,7 @@
 // What a running task is doing right now, how long it has taken, and what it has cost so far.
 import { stop } from '../actions/conversations.ts';
 import { h } from '../core/dom.ts';
-import { company } from '../core/page.ts';
+import { company, here } from '../core/page.ts';
 import { silence, type Live } from '../logic/runs.ts';
 import { note } from '../parts/bits.ts';
 import { button } from '../parts/button.ts';
@@ -18,25 +18,23 @@ function statusFacts({ progress, turnCost }: Live): string {
         t('live.request', { round: progress.round }),
         t('live.input', { tokens: progress.inputTokens }),
         progress.outputTokens ? t('live.output', { tokens: progress.outputTokens }) : '',
-        t('live.cost', { cost: money(progress.cost) })
+        here() ? '' : t('live.cost', { cost: money(progress.cost) })
       ]
     : [];
   return [...request, turnCost ? t('live.turnCost', { cost: money(turnCost) }) : ''].filter(Boolean).join(' - ');
 }
-// What it means that nothing has arrived for a while.
+// What it means that nothing has arrived for a while. Loading a model on this computer is silent and can take minutes.
 function silenceNote(run: Live, now: number): HTMLElement | null {
   const { why, ms } = silence(run, now);
+  const said = { company: company(), time: duration(ms) };
   switch (why) {
     case 'lost':
-      return note(
-        'warn',
-        t('live.lost', { company: company(), time: duration(ms) }),
-        button({ label: t('action.stop'), small: true, onclick: stop })
-      );
+      if (here() && run.progress?.phase === 'waiting') return h('p', { class: 'fine' }, t('live.slowHere', said));
+      return note('warn', t(here() ? 'live.lostHere' : 'live.lost', said), button({ label: t('action.stop'), small: true, onclick: stop }));
     case 'thinking':
-      return h('p', { class: 'fine' }, t('live.thinking'));
+      return h('p', { class: 'fine' }, t(here() ? 'live.thinkingHere' : 'live.thinking'));
     case 'waiting':
-      return h('p', { class: 'fine' }, t('live.slow', { company: company() }));
+      return h('p', { class: 'fine' }, t(here() ? 'live.slowHere' : 'live.slow', said));
     default:
       return null;
   }

@@ -54,7 +54,7 @@ function card(form: Form, provider: LocalSummary): HTMLElement {
     verb: () => t(configured ? 'providers.reconnect' : 'providers.connect'),
     waiting: t('local.looking'),
     send: async () => {
-      const { models } = await post<{ models: ModelInfo[] }>('/api/connection', { provider: id, port: Number(port.value.trim()) });
+      const { models } = await post<{ models: ModelInfo[] }>('/api/connection', { provider: id, port: Number(port.value.trim()) || 0 });
       if (models.length) toast(t('providers.models', { count: models.length }), { kind: 'good' });
       await reload(form);
     }

@@ -24,16 +24,24 @@ export function limitsOf(room: number): Required<Pick<ModelInfo, 'maxInput' | 'm
   return { maxInput: room - maxOutput, maxOutput };
 }
 
-// Any program can use a port. Another one does not know the address that is asked for first, and says so.
-export async function recognize<T>(company: string, auth: RequestAuth, first: Promise<T>): Promise<T> {
+// Any program can use a port. Another one refuses the address that is asked for first, each in its own way, and its words must not look
+// like those of the program the user asked for. `own`: the refusals that do come from that program.
+export async function recognize<T>(
+  company: string,
+  auth: RequestAuth,
+  first: Promise<T>,
+  own: (status: number) => boolean = () => false
+): Promise<T> {
   return first.catch((error: unknown) => {
-    if (errorStatus(error) !== 404) throw error;
-    throw new ProviderError(
-      `What answers on port ${accessOf(auth).port} is not ${company}, or a very old version of it. Start or update ${company}, or enter the port that it uses.`,
-      { kind: 'request', status: 404, cause: error }
-    );
+    const status = errorStatus(error);
+    throw status === undefined || own(status) ? error : stranger(company, auth, error);
   });
 }
+export const stranger = (company: string, auth: RequestAuth, cause?: unknown) =>
+  new ProviderError(
+    `What answers on port ${accessOf(auth).port} is not ${company}, or a very old version of it. Start or update ${company}, or enter the port that it uses.`,
+    { kind: 'request', status: 404, cause }
+  );
 
 type Program = Pick<ApiDescription, 'company' | 'endpoints' | 'explain'> & { page: string; path: string };
 export const describeApi = ({ page, path, ...api }: Program): ApiDescription => ({
@@ -57,6 +65,7 @@ export const common = {
   options: [],
   // It comes back in plain text and every program can read it again, but another model may write it in another form.
   reasoningScope: 'model',
+  showsAllReasoning: true,
   noWebSearch: true,
   webSearchPrice: 0,
   modelIds: [],

@@ -7,11 +7,13 @@ import type { AddressInfo } from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
+import { RequestProgress } from '../src/agent/progress.ts';
 import { askHere } from '../src/providers/local/request.ts';
 import { lmstudio } from '../src/providers/lmstudio/index.ts';
 import { ollama } from '../src/providers/ollama/index.ts';
 import { createApp } from '../src/server/app.ts';
 import { listenAnywhere } from '../src/server/port.ts';
+import type { Progress } from '../src/types.ts';
 import { beforeCleanup, dataOf, fixture } from './support/app.ts';
 import { fuzz } from './support/random.ts';
 import { allSamples, finished } from './support/local-samples.ts';
@@ -236,8 +238,9 @@ test('LM Studio loads a model with the room from Settings, and is not sent more 
 
 test('a program that does not run, or another one on its port, is told apart from a missing internet connection', async t => {
   const page = await program(t, (_path, _body, response) => void response.end('<html>'));
+  let status = 404;
   const other = await program(t, (_path, _body, response) => {
-    response.writeHead(404);
+    response.writeHead(status);
     return { error: 'no such page' };
   });
   // Nothing listens on a port that was just given back.
@@ -254,8 +257,20 @@ test('a program that does not run, or another one on its port, is told apart fro
       message: new RegExp(`Could not reach ${company}.+Start ${company} on this computer`)
     });
     await assert.rejects(list(page.port), { kind: 'network', message: /could not be read.+another port/ });
-    await assert.rejects(list(other.port), { message: new RegExp(`on port ${other.port} is not ${company}`) });
+    for (status of [400, 403, 404, 405]) {
+      await assert.rejects(list(other.port), ({ message }: Error) => {
+        // What it said is not passed off as the words of the program that was asked for.
+        assert.match(message, new RegExp(`on port ${other.port} is not ${company}`));
+        assert.doesNotMatch(message, /no such page/);
+        return true;
+      });
+    }
   }
+  status = 401;
+  await assert.rejects(ollama.connect().models(access(other.port)), /is not Ollama/);
+  await assert.rejects(lmstudio.connect().models(access(other.port)), /set to ask for an API token/);
+  status = 200;
+  await assert.rejects(ollama.connect().models(access(other.port)), /is not Ollama/);
 });
 
 test('nothing outside this computer is asked, and a redirect is not followed', async t => {
@@ -392,6 +407,41 @@ test('a connected program is there after the next start, its messages cost nothi
   const after = await second.call('/api/state');
   assert.deepEqual([after.settings.localPorts, summaryOf(after).configured, after.models], [{}, false, []]);
   assert.match((await second.call(`/api/sessions/${chat.id}/run`, { text: 'Hello' })).error, /Connect Ollama in Settings first/);
+});
+
+test('an answer that breaks off is told without a word about a bill, and leaves no amount to compare with one', async t => {
+  const { there, open } = await appWith(t, (path, _body, response) => {
+    if (path === '/api/version') return { version: '0.40.25' };
+    if (path === '/api/tags') return { models: [{ name: 'a:1b' }] };
+    if (path === '/api/show') return about();
+    response.write(`${JSON.stringify({ message: { role: 'assistant', content: 'The first words' }, done: false })}\n`);
+    setTimeout(() => response.destroy(), 50);
+  });
+  const { call } = await open();
+  await call('/api/connection', { provider: 'ollama', port: there.port });
+  const chat = await call('/api/sessions', { mode: 'chat' });
+  const events: string = await call(`/api/sessions/${chat.id}/run`, { text: 'Hello' });
+  assert.match(events, /The first words[^]+A model on this computer costs nothing/);
+  assert.doesNotMatch(events, /billed/);
+  const [row] = await call('/api/usage');
+  assert.deepEqual([row.cost, row.estimated], [0, 0]);
+});
+
+test('a program that says nothing but the words of the answer is not taken for a lost connection', t => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
+  const quiet: number[] = [];
+  const progress = new RequestProgress(
+    (type, data) => {
+      if (type === 'progress') quiet.push((data as Progress).quietMs);
+    },
+    { round: 1, inputTokens: 10, price: { input: 0, output: 0 }, assistant: 'Ollama' }
+  );
+  const { text } = progress.handlers();
+  t.mock.timers.tick(40000);
+  text?.('Still writing.');
+  t.mock.timers.tick(10000);
+  progress.stop();
+  assert.deepEqual([Math.max(...quiet), quiet.at(-1)], [40000, 10000]);
 });
 
 test('a saved port that no program can have is left out, and the app starts', async t => {

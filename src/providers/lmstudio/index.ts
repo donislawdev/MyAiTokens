@@ -75,7 +75,7 @@ class LmStudioClient implements ProviderClient {
   }
 
   private async list(auth: RequestAuth): Promise<JsonObject[]> {
-    const { models } = await recognize(company, auth, this.api.json('/models', auth));
+    const { models } = await recognize(company, auth, this.api.json('/models', auth), status => status === 401 || status >= 500);
     if (Array.isArray(models)) return asObjects(models);
     throw new ProviderError('This version of LM Studio is too old for this app. Update it to 0.4 or newer, then try again.', {
       kind: 'request'

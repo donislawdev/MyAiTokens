@@ -101,6 +101,7 @@ export const deepseek: OnlineProvider = {
   },
   options: [],
   reasoningScope: 'provider',
+  showsAllReasoning: true,
   searchOpensPages: true,
   webSearchPrice: 0,
   modelIds: Object.keys(catalogue),

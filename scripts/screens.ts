@@ -1,5 +1,5 @@
 // How to get to each screen of the app in the demo, the way a person does: by what is written on the buttons.
-import type { Page } from './browser.ts';
+import type { openBrowser, Page } from './browser.ts';
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 const project = 'Show wind speed in the forecast';
@@ -22,14 +22,25 @@ async function openSettings(page: Page, name: string, wanted: string) {
   await page.click(name);
   await page.waitFor(wanted);
 }
+// Opens the app in a browser that has not been there before.
+export const visitor =
+  (browser: Awaited<ReturnType<typeof openBrowser>>, home: string) =>
+  async (address = home): Promise<Page> => {
+    const page = await browser.page();
+    await page.open(address);
+    return page;
+  };
+export async function send(page: Page, text: string) {
+  await page.click('css:#prompt');
+  await page.type(text);
+  await page.key('Enter');
+}
 // Asks the simulated model for something in a new conversation of the sample project.
 export async function askInProject(page: Page, text: string) {
   if (await isNarrow(page)) await page.click('Show conversations');
   await page.click('New conversation in weather-cli');
   await page.waitForPart('.project-bar');
-  await page.click('css:#prompt');
-  await page.type(text);
-  await page.key('Enter');
+  await send(page, text);
 }
 
 export const screens: Record<string, (page: Page) => Promise<unknown>> = {

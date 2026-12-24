@@ -164,6 +164,10 @@ function script(body): { think: number; note?: string; blocks: any[]; stop: Stop
       stop: 'end_turn'
     };
   }
+  if (/at once/.test(asked)) {
+    const lines = Array.from({ length: 200 }, (_, index) => `- Item ${index + 1} of the list`);
+    return { think: 0, blocks: [{ type: 'text', text: lines.join('\n') }], stop: 'end_turn' };
+  }
   return {
     think: /slow/.test(asked) ? 9000 : 700,
     note: 'Compared two ways to structure the answer and kept the shorter one.',
@@ -176,6 +180,8 @@ function script(body): { think: number; note?: string; blocks: any[]; stop: Stop
     stop: 'end_turn'
   };
 }
+// A long text arrives at once, as from a fast model.
+const partsOf = (text: string): string[] => (text.length > 1000 ? [text] : (text.match(/[\s\S]{1,14}/g) ?? []));
 async function* stream(body, signal) {
   const encoder = new TextEncoder();
   const event = data => encoder.encode(`event: ${data.type}\ndata: ${JSON.stringify(data)}\n\n`);
@@ -207,7 +213,7 @@ async function* stream(body, signal) {
   for (const block of blocks) {
     if (block.type === 'text') {
       yield event({ type: 'content_block_start', index, content_block: { type: 'text', text: '' } });
-      for (const part of block.text.match(/[\s\S]{1,14}/g)) {
+      for (const part of partsOf(block.text)) {
         await pause(25);
         signal?.throwIfAborted();
         output += 4;
@@ -299,7 +305,7 @@ const simulated = (provider: ProviderDefinition): ProviderClient => ({
         usage.output_tokens += 60;
         continue;
       }
-      for (const part of block.text.match(/[\s\S]{1,14}/g)) {
+      for (const part of partsOf(block.text)) {
         await pause(25);
         signal?.throwIfAborted();
         usage.output_tokens += 4;

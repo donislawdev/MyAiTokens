@@ -7,7 +7,7 @@ import type { FetchLike, LocalProvider, ModelRequest, ProviderClient, RequestAut
 import { ProviderError } from '../errors.ts';
 import { estimateTokens } from '../estimate.ts';
 import { ApiClient, explainStatus, parseLines } from '../http.ts';
-import { common, describe, describeApi, limitsOf, recognize, roomOf } from '../local/program.ts';
+import { common, describe, describeApi, limitsOf, recognize, roomOf, stranger } from '../local/program.ts';
 import { askHere } from '../local/request.ts';
 import { Answer } from './answer.ts';
 import { chatBody } from './request.ts';
@@ -77,7 +77,9 @@ class OllamaClient implements ProviderClient {
   }
 
   async models(auth: RequestAuth): Promise<ModelInfo[]> {
-    checkVersion(asText((await recognize(api.company, auth, this.api.json('/version', auth))).version));
+    const { version } = await recognize(api.company, auth, this.api.json('/version', auth));
+    if (version === undefined) throw stranger(api.company, auth);
+    checkVersion(asText(version));
     const installed = asObjects((await this.api.json('/tags', auth)).models)
       .filter(model => !isElsewhere(model))
       .map(({ name }) => asText(name))

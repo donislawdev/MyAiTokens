@@ -117,7 +117,7 @@ test('reasoning text streams to the browser and stays in the stored message', as
   assert.equal(events.find(event => event.type === 'message')!.data.content[0].thinking, 'Weighing the options. Done.');
 });
 
-test('thinking-only output gives an actionable limit notice and remains billed as output', async t => {
+test('thinking-only output leaves an actionable note about the limit and remains billed as output', async t => {
   const app = await appFixture(t, {
     message: async () => ({
       content: [{ type: 'thinking', thinking: '', signature: 'opaque' }],
@@ -128,7 +128,7 @@ test('thinking-only output gives an actionable limit notice and remains billed a
   await app.request('/api/settings', { thinkingLevel: 'max' });
   const session = await app.create();
   const events = await collectEvents(await app.request(`/api/sessions/${session.id}/run`, { text: 'A complex problem' }));
-  assert.match(events.find(event => event.type === 'notice')!.data.text, /before Claude produced an answer/);
+  assert.match(events.find(event => event.type === 'message')!.data.content.at(-1).text, /before Claude produced an answer.+Raise/);
   assert.equal(app.store.spending.ledger()[0].tokens.output_tokens, 4096);
   assert.equal(app.store.spending.ledger()[0].estimated, 0);
 });

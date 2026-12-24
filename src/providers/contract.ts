@@ -123,6 +123,8 @@ interface AnyProvider {
   // Options this API understands. The app does not ask for the others.
   options: readonly RequestOption[];
   reasoningScope: ReasoningScope;
+  // The reasoning arrives word for word. The other providers send a summary of it.
+  showsAllReasoning?: true;
   // Nobody searches the web for this model, so the app does not offer it.
   noWebSearch?: true;
   // Whether the web search also opens the pages it finds. Otherwise the model has a second tool for that.

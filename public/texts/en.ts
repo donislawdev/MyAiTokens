@@ -198,6 +198,7 @@ export const en = {
   'message.attached': { one: '{count} text file attached', other: '{count} text files attached' },
   'message.imageGone': '{name} (removed)',
   'message.thinking': 'Summary of its thinking',
+  'message.thinkingAll': 'Its thinking',
   'message.sources': { one: '{count} source', other: '{count} sources' },
   'message.suggestions': 'Search suggestions of the provider',
   'message.summarized': 'The model gets everything above this line as a summary',
@@ -290,7 +291,12 @@ export const en = {
   'live.turnCost': 'this turn {cost}',
   'live.thinking':
     'It is thinking and has not written anything yet, which is normal for a hard question. Thinking is paid for too, so the cost grows meanwhile.',
+  'live.thinkingHere': 'It is thinking and has not written anything yet, which is normal for a hard question.',
   'live.slow': '{company} has not started to answer yet. With a long conversation this can take a while.',
+  'live.slowHere':
+    '{company} has not started to answer yet. It first loads the model and reads the conversation, which can take minutes on this computer.',
+  'live.lostHere':
+    'Nothing has arrived from {company} for {time}. See in {company} whether it is still working. You can wait or press Stop.',
   'live.lost':
     'Nothing has arrived from {company} for {time}. The connection may be gone. You can wait or press Stop. The request may be charged either way.',
   'live.output.waiting': 'No output yet',

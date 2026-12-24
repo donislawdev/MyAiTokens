@@ -201,13 +201,16 @@ class Turn {
       );
       return false;
     }
-    const content = noteDropped(outcome.content, dropped, assistant);
+    // An answer without a word would leave the reader with nothing, so the reason takes its place and stays in the conversation.
+    const wordless = !!problem && !outcome.text && !calls.length && !dropped.length;
+    const reason: ContentBlock[] = wordless ? [{ type: 'text', text: `[${problem} ${advice}]` }] : [];
+    const content = [...noteDropped(outcome.content, dropped, assistant), ...reason];
     const message = store.messages.add(session.id, 'assistant', content, undefined, writtenFor);
     history.push({ role: 'assistant', content, id: message.id, ctx: writtenFor });
     emit('message', message);
     this.web.screen(content);
     // An answer that was cut off after complete calls goes on with their results, so there is nothing to tell.
-    if (problem && (dropped.length || !calls.length)) emit('notice', { text: `${problem} ${advice}`.trim() });
+    if (problem && !wordless && (dropped.length || !calls.length)) emit('notice', { text: `${problem} ${advice}`.trim() });
     if (!calls.length) return this.finish(result, outcome);
     await this.runTools(calls);
     return true;
@@ -308,9 +311,11 @@ class Turn {
     );
   }
   private reportInterrupted(usage: Usage, cost: number) {
+    const { provider, emit } = this.context;
+    if (provider.local) return emit('notice', { text: 'The request was interrupted. A model on this computer costs nothing.' });
     const input = (usage.input_tokens || 0) + (usage.cache_creation_input_tokens || 0) + (usage.cache_read_input_tokens || 0);
-    this.context.emit('notice', {
-      text: `The request was interrupted. Recorded ≈ $${cost.toFixed(4)} (${input.toLocaleString('en-US')} tokens in, ≈ ${(usage.output_tokens || 0).toLocaleString('en-US')} out received). Reasoning that was not streamed to the app cannot be counted, so ${this.context.provider.company} may have billed more. Enter the exact figure under Settings → View usage ledger → Reconcile.`
+    emit('notice', {
+      text: `The request was interrupted. Recorded ≈ $${cost.toFixed(4)} (${input.toLocaleString('en-US')} tokens in, ≈ ${(usage.output_tokens || 0).toLocaleString('en-US')} out received). Reasoning that was not streamed to the app cannot be counted, so ${provider.company} may have billed more. Enter the exact figure under Settings → View usage ledger → Reconcile.`
     });
   }
 
