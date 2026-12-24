@@ -2,6 +2,7 @@
 import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { replaceFile } from './disk.ts';
 import { exists } from './paths.ts';
 import { errorCode, errorMessage } from '../values.ts';
 import type { FilePayload } from '../types.ts';
@@ -181,9 +182,14 @@ export async function applyChange(workspace: Workspace, proposal: FilePayload): 
     const mode = current === null ? 0o600 : (await fs.stat(filename)).mode;
     await fs.writeFile(temporary, proposal.after, { flag: 'wx', mode });
     // Recheck immediately before replacing to avoid clobbering an editor save.
-    if ((await readOrNull(workspace, proposal.path)) !== proposal.before) throw new Error('The file changed while applying the proposal.');
-    if (proposal.before === null) await fs.copyFile(temporary, filename, constants.COPYFILE_EXCL);
-    else await fs.rename(temporary, filename);
+    const unchanged = async () => {
+      if ((await readOrNull(workspace, proposal.path)) !== proposal.before)
+        throw new Error('The file changed while applying the proposal.');
+    };
+    if (proposal.before === null) {
+      await unchanged();
+      await fs.copyFile(temporary, filename, constants.COPYFILE_EXCL);
+    } else await replaceFile(temporary, filename, unchanged);
   } finally {
     await fs.unlink(temporary).catch(() => {});
   }

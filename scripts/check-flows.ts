@@ -89,7 +89,8 @@ test('one text replaced in many files is one question, and one button saves all 
   for (const text of await contents()) assert.match(text, /\bdailySummary\b/);
   await page.click('Undo all');
   await page.click('Undo all');
-  await until('both files to be as before', async () => (await contents()).join() === before.join());
+  await page.waitFor('2 changes were undone', 12000);
+  assert.deepEqual(await contents(), before);
   assert.deepEqual(page.errors, []);
 });
 
