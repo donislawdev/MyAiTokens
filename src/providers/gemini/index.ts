@@ -1,7 +1,7 @@
 // Gemini, by Google.
 import type { ContentBlock } from '../../types.ts';
 import { asObject, asText } from '../../values.ts';
-import type { ProviderDefinition } from '../contract.ts';
+import type { OnlineProvider } from '../contract.ts';
 import { GeminiClient } from './client.ts';
 import { checked, describe, modelIds, price } from './models.ts';
 
@@ -14,7 +14,7 @@ const searchNotice = (content: ContentBlock[]) =>
     })
     .join('');
 
-export const gemini: ProviderDefinition = {
+export const gemini: OnlineProvider = {
   id: 'gemini',
   assistant: 'Gemini',
   company: 'Google',
@@ -29,6 +29,8 @@ export const gemini: ProviderDefinition = {
   reasoningScope: 'provider',
   searchOpensPages: true,
   searchNotice,
+  // The requests of a batch may have 20 MB together. More would have to be uploaded first, to an address that is not known before.
+  batch: { rate: 0.5, maxBytes: 19e6 },
   webSearchPrice: 0.014,
   modelIds,
   defaultModel: 'gemini-helium',

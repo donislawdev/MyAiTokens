@@ -1,4 +1,5 @@
-// The way out of this computer. The app promises that it talks to the providers whose key was entered, and to itself, and to nobody else.
+// The way out of this computer. The app promises that it talks to the providers whose key was entered, to the programs on this computer that
+// were connected, to itself, and to nobody else.
 // So every place that can connect, listen, or start another program stands in a list here, and a new one is a decision, not an accident.
 //
 // What this cannot prove: what another program does after the app has started it (Git, a test, a browser), and what a provider does with a
@@ -13,6 +14,7 @@ import {
   isStringLiteral,
   isTemplateLiteralToken,
   isTypeNode,
+  type ImportDeclaration,
   type Node
 } from 'typescript/ast';
 import { code, files, parse, read, visit, type Code } from './support/code.ts';
@@ -36,6 +38,7 @@ const globals = /^(fetch|EventSource|WebSocket|WebTransport|XMLHttpRequest|RTCPe
 // Each place with what it does there, and why it may. One more way in the same file is a new entry as well.
 const places: Record<string, Partial<Record<Way, string>>> = {
   'src/providers/http.ts': { connects: 'asks a provider, with the key of that provider' },
+  'src/providers/local/request.ts': { connects: 'asks a program on this computer that runs models, after the person connected it' },
   'src/server/open-page.ts': {
     connects: 'asks whether the app is running already, at its own address',
     'starts a program': 'opens the page in the browser of the person'
@@ -55,7 +58,7 @@ function waysOf(file: Code): Way[] {
     if (isImportDeclaration(node) && isStringLiteral(node.moduleSpecifier) && node.importClause?.phaseModifier === undefined) {
       const { text } = node.moduleSpecifier;
       const way = modules[(text.startsWith('node:') ? text : `node:${text}`).replace(/^(node:\w+)\/.*/, '$1')];
-      if (way) found.add(way);
+      if (way) found.add(asks(node) ? 'connects' : way);
     }
     if (isCallExpression(node) && isPropertyAccessExpression(node.expression) && node.expression.name.text === 'listen')
       found.add('listens');
@@ -63,6 +66,8 @@ function waysOf(file: Code): Way[] {
   });
   return [...found].sort();
 }
+// The module of the server can ask as well.
+const asks = ({ importClause }: ImportDeclaration) => /^\{ (request|get|Agent) \}$/.test(importClause?.getText() ?? '');
 // Not a type, and not the name of a property that is called the same.
 function isValue(node: Node): boolean {
   const { parent } = node;
@@ -85,6 +90,8 @@ test('only the places in the list can connect, listen, or start a program', () =
     ["navigator.sendBeacon('/a');", 'connects'],
     ["import { connect } from 'node:tls';", 'connects'],
     ["import * as dns from 'dns/promises';", 'connects'],
+    ["import { request } from 'node:http';", 'connects'],
+    ["import { createServer, request } from 'node:http';", 'listens'],
     ["import { execFile } from 'child_process';", 'starts a program'],
     ['server.listen(0);', 'listens'],
     ["import type { Server } from 'node:http';", ''],
@@ -123,7 +130,9 @@ const links = {
   'platform.openai.com': 'keys of OpenAI',
   'donislawdev.com': 'how to support the project',
   'github.com': 'the project, and pull requests to review',
+  'lmstudio.ai': 'where to get LM Studio, and models for it',
   'nodejs.org': 'where to get Node.js',
+  'ollama.com': 'where to get Ollama, and models for it',
   'www.w3.org': 'the name of the picture format, which nobody opens'
 };
 // This computer, and names that only exist while the program runs.

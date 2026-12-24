@@ -11,10 +11,12 @@ const bare = (model: string) => model.slice(model.indexOf(':') + 1);
 export function modelInfo(app: Pick<AppSummary, 'catalogue'>, model: string): ModelInfo {
   return app.catalogue.find(item => item.id === model) ?? { id: model, name: bare(model), thinking: { known: false, levels: ['auto'] } };
 }
-// A price the user entered comes before the bundled one. A dated name ("claude-haiku-4-5-20251001") has the price of the plain one.
-export function priceOf(app: Pick<AppSummary, 'prices' | 'settings'>, model: string): Rate | null {
+// A price the user entered comes before the bundled one. A model on this computer costs nothing. A dated name ("claude-haiku-4-5-20251001")
+// has the price of the plain one.
+export function priceOf(app: Pick<AppSummary, 'prices' | 'settings' | 'providers'>, model: string): Rate | null {
   const own = app.settings.priceOverrides ?? {};
   if (Object.hasOwn(own, model)) return own[model];
+  if (providerOf(app, model)?.local) return { input: 0, output: 0 };
   if (Object.hasOwn(app.prices, model)) return app.prices[model];
   const plain = Object.keys(app.prices).find(name => model.startsWith(`${name}-`) && /^\d{8}$/.test(model.slice(name.length + 1)));
   return plain ? app.prices[plain] : null;

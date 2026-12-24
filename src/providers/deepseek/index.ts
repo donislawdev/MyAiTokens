@@ -2,7 +2,7 @@
 import type { ModelInfo, Price, Rate } from '../../types.ts';
 import { isObject, isText, type JsonObject } from '../../values.ts';
 import { describeFrom, findModel, keepsForFree, listedThinking, thinks, times, type Catalogue, type CatalogueEntry } from '../catalogue.ts';
-import type { ProviderDefinition } from '../contract.ts';
+import type { OnlineProvider } from '../contract.ts';
 import { explainStatus } from '../http.ts';
 import { ResponsesClient } from '../responses/client.ts';
 import type { Dialect } from '../responses/dialect.ts';
@@ -84,7 +84,7 @@ const dialect: Dialect = {
   models: fromList
 };
 
-export const deepseek: ProviderDefinition = {
+export const deepseek: OnlineProvider = {
   id: 'deepseek',
   assistant: 'DeepSeek',
   company: 'DeepSeek',

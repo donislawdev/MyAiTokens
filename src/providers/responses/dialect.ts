@@ -2,8 +2,8 @@
 // in the two files next to this one.
 import type { ModelInfo } from '../../types.ts';
 import type { JsonObject } from '../../values.ts';
-import type { ModelRequest, WebLimits } from '../contract.ts';
-import type { ApiDescription } from '../http.ts';
+import type { BatchClient, ModelRequest, WebLimits } from '../contract.ts';
+import type { ApiClient, ApiDescription } from '../http.ts';
 
 export interface Dialect {
   // The provider's id. It marks what came from this API and may go back to it unchanged.
@@ -24,4 +24,6 @@ export interface Dialect {
   models(list: JsonObject): ModelInfo[];
   // What the request cost, in USD, from an API that says so.
   cost?(usage: JsonObject): number | undefined;
+  // Many requests at once at a lower price, where the provider offers that.
+  batches?(api: ApiClient): BatchClient;
 }

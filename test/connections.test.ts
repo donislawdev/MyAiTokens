@@ -2,11 +2,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ProviderClient } from '../src/providers/contract.ts';
-import { providers } from '../src/providers/registry.ts';
+import { onlineProviders } from '../src/providers/registry.ts';
 import { Connections } from '../src/server/connection.ts';
 import { appFixture, defaultModel, listed, textResponse, turn } from './support/app.ts';
 
-const [first] = providers;
+const [first] = onlineProviders;
 const model = first.defaultModel;
 const request = { model, maxTokens: 100, messages: [] };
 const working = (more: Partial<ProviderClient> = {}): ProviderClient => ({
@@ -17,6 +17,11 @@ const working = (more: Partial<ProviderClient> = {}): ProviderClient => ({
 });
 const connect = (more: Partial<ProviderClient> = {}, key = 'key-from-environment') =>
   new Connections({ [first.environment.key]: key }, { [first.id]: working(more) });
+
+const sourceOf = (connections: Connections) => {
+  const [provider] = connections.summary();
+  return provider.local ? null : provider.keySource;
+};
 
 test('a key from the environment is used, and one from the page replaces it only after the provider accepted it', async () => {
   const used: string[] = [];
@@ -30,7 +35,7 @@ test('a key from the environment is used, and one from the page replaces it only
       return textResponse();
     }
   });
-  assert.equal(connections.summary()[0].keySource, 'environment');
+  assert.equal(sourceOf(connections), 'environment');
   await assert.rejects(connections.check({ key: 'wrong-key-from-page' }), /invalid key/);
   await connections.message(request, {});
   const { use } = await connections.check({ key: 'right-key-from-page' });
@@ -38,7 +43,7 @@ test('a key from the environment is used, and one from the page replaces it only
   assert.equal(use().length, 1);
   await connections.message(request, {});
   assert.deepEqual(used, ['key-from-environment', 'key-from-environment', 'right-key-from-page']);
-  assert.equal(connections.summary()[0].keySource, 'memory');
+  assert.equal(sourceOf(connections), 'memory');
   // The page gets to know that there is a key, never the key.
   assert.ok(!JSON.stringify(connections.summary()).includes('key-from'));
 });

@@ -141,8 +141,8 @@ export const en = {
   'welcome.starters': 'Ideas for a first message',
   'welcome.connectTitle': 'Connect a provider to begin',
   'welcome.connectText':
-    'The app sends your messages straight to the provider you choose, with your own API key. You pay the provider for what you use, and the app keeps count.',
-  'welcome.connect': 'Add an API key',
+    'The app sends your messages straight to the provider you choose, with your own API key. You pay the provider for what you use, and the app keeps count. Without a key, it can use models that run on your own computer, in Ollama or LM Studio.',
+  'welcome.connect': 'Connect a provider',
   'starter.code.explain.title': 'Understand this project',
   'starter.code.explain.hint': 'Structure, entry points, and how to run it',
   'starter.code.explain.prompt':
@@ -234,6 +234,7 @@ export const en = {
   'step.search': 'Search for {what}',
   'step.outline': 'Look at the structure of {what}',
   'step.edit': 'Change {what}',
+  'step.replace': 'Replace in many files: {what}',
   'step.create': 'Create {what}',
   'step.createFolder': 'Create the folder {what}',
   'step.delete': 'Delete {what}',
@@ -297,6 +298,15 @@ export const en = {
   // --- Decisions ---
   'ask.waiting': 'Nothing happens until you decide.',
   'ask.file': 'Save this change?',
+  'ask.files': {
+    one: 'Replace this text in {count} file?',
+    other: 'Replace this text in {count} files?'
+  },
+  'ask.filesText':
+    'Every file is shown below with what changes in it. You can decide about each one, or about all of them at once. Nothing is saved until every file has a decision.',
+  'ask.filesSave': { one: 'Save {count} file', other: 'Save all {count} files' },
+  'ask.filesReject': 'Reject all',
+  'ask.fileReview': '{file}: {reason}',
   'ask.fileCreate': 'Create this file?',
   'ask.fileDelete': 'Delete this file?',
   'ask.fileMove': 'Move this file?',
@@ -396,9 +406,11 @@ export const en = {
   'composer.editing': 'You are editing an earlier message. Sending it replaces that message and everything after it.',
   'composer.editCancel': 'Cancel editing',
   'composer.privacy': 'Sent straight to {company} with your key',
-  'composer.needsAnyKey': 'Sending needs an API key',
+  'composer.here': '{company} answers on this computer. The message is not sent anywhere else',
+  'composer.needsAnyKey': 'Connect a provider before you send',
   'composer.needsKey': 'This model needs an API key of {company}',
-  'composer.keyFirst': 'Sending needs an API key. Your message stays in the box meanwhile.',
+  'composer.needsProgram': 'This model needs {company}, which is not connected',
+  'composer.keyFirst': 'Connect a provider first. Your message stays in the box meanwhile.',
   'composer.projectFirst': 'Choose a project first.',
   'composer.estimate': 'Estimate the cost',
   'composer.estimateHint': 'Counts your message together with everything that is sent with it. Free, and the model does not answer it.',
@@ -419,9 +431,12 @@ export const en = {
   'model.none': 'No model matches.',
   'model.price': '{input} in, {output} out',
   'model.priceUnknown': 'no known price',
+  'model.free': 'no charge',
   'model.noKey': 'needs a key',
+  'model.notConnected': 'not connected',
   'model.connect': 'Add another provider',
   'model.context': 'Takes up to {tokens} tokens',
+  'model.chatOnly': 'only for Chat',
   'model.priceNote': 'Prices are for a million tokens',
   'thinking.label': 'Thinking',
   'thinking.hint': 'How much the model thinks before it answers',
@@ -467,6 +482,7 @@ export const en = {
   'web.ask': 'Ask',
   'web.on': 'On',
   'web.about.off': 'The model cannot use the web',
+  'web.about.none': 'A model on this computer cannot search the web. Choose a model of a provider with a key for that',
   'web.about.ask': 'It asks you each time it wants to',
   'web.about.on': 'It searches when it wants to. Every search costs extra',
 
@@ -603,7 +619,7 @@ export const en = {
   'batch.discount': '{share} cheaper',
   'batch.title': 'Batch review',
   'batch.text':
-    '{company} reviews every file on its own, at {rate} of the usual price. The results are added to this conversation, usually within an hour, at most within a day. The app has to be running then, this page does not.',
+    '{company} reviews every file on its own, at {rate} of the usual price. The results are added to this conversation, usually within an hour, sometimes only after a day. The app has to be running then, this page does not.',
   'batch.instruction': 'What to check',
   'batch.usual': 'Review this for bugs, security problems, and unclear code. List findings by severity with line references. Be concise.',
   'batch.scope': 'Which files',
@@ -621,7 +637,7 @@ export const en = {
   'batch.noFiles': 'There are no such files.',
   'batch.confirmTitle': { one: 'Send {count} file for review?', other: 'Send {count} files for review?' },
   'batch.confirmText':
-    'Model: {model}\nLikely cost: about {likely}\nSet aside until the results are here: {allowance}\n\nIt cannot be stopped from here once it is sent.',
+    'Model: {model}\nLikely cost: about {likely}, more if the model thinks for long\nSet aside until the results are here: {allowance}\n\nIt cannot be stopped from here once it is sent.',
   'batch.skipped': { one: 'Left out: {count} file, for example {examples}', other: 'Left out: {count} files, for example {examples}' },
   'batch.confirm': 'Send',
   'batch.sent': 'Sent. The report will appear in this conversation.',
@@ -661,7 +677,7 @@ export const en = {
   'settings.save': 'Save changes',
   'settings.saved': 'Saved.',
   'settings.unsaved': 'You have changes that are not saved.',
-  'settings.atOnce': 'A key works as soon as you connect it. There is nothing to save here.',
+  'settings.atOnce': 'What you connect works at once.',
   'settings.discardTitle': 'Close without saving?',
   'settings.discardText': 'The changes you made in Settings will be lost.',
   'settings.discard': 'Close without saving',
@@ -691,7 +707,8 @@ export const en = {
   'unit.searches': 'searches',
   'unit.turns': 'turns',
 
-  'providers.intro': 'The app works with your own API keys. Add at least one.',
+  'providers.intro':
+    'Choose who answers: a company, with your own API key, or a program on your own computer, at the end of this page. One is enough.',
   'providers.what': 'What is an API key?',
   'providers.what.1':
     'It is like a password that lets an app use a provider on your account. You create it on the website of the provider and paste it here.',
@@ -736,6 +753,24 @@ export const en = {
   'providers.getKey': 'Get a key from {company}',
   'providers.keys': 'Your keys',
   'providers.prices': 'Prices',
+  'local.title': 'Models on this computer',
+  'local.intro':
+    'These free programs run models on your own computer. Your messages and files stay on it, and nothing is charged. In return, such models know less and make more mistakes than the large ones, and they need a strong computer.',
+  'local.notConnected': 'Not connected',
+  'local.silent': 'Not running',
+  'local.startFirst': 'Start {company} and get a model in it first. Then press Connect.',
+  'local.silentText': '{company} did not answer on port {port}. Start it, then press Check again.',
+  'local.count': { one: '{count} model can be used.', other: '{count} models can be used.' },
+  'local.noModels': '{company} is running, but it has no model that this app can use. Get one there, then press Check again.',
+  'local.port': 'Port',
+  'local.portOf': 'Port of {company}',
+  'local.looking': 'Looking for it',
+  'local.get': 'Get {company}',
+  'local.findModels': 'Find models',
+  'local.disconnected': 'Disconnected. {company} itself goes on running.',
+  'setting.localRoom.label': 'Room for a conversation',
+  'setting.localRoom.hint':
+    'How much a model on this computer keeps in view at once: your messages, the files it reads, and its answer. About 8,000 tokens go to the instructions of this app. With more room it can do larger tasks, but it needs more memory, and answers become much slower when there is not enough. 32,768 with a small model (5 GB) usually needs a graphics card with 12 GB.',
   'providers.data': 'What {company} does with your data',
   'providers.dataPage': 'Its own terms',
   'providers.dataChecked': 'The terms were read on {date}. They can change.',
@@ -777,10 +812,11 @@ export const en = {
   'setting.priceOutput.label': 'Price of a million output tokens',
   'setting.priceOutput.hint': 'Leave both empty to use the public price. The prices of the cache are derived from the input price.',
   'setting.summaryModel.label': 'Summaries',
-  'setting.summaryModel.hint': 'Writes the summary of older messages. An inexpensive model does this well.',
+  'setting.summaryModel.hint':
+    'Writes the summary of older messages. An inexpensive model does this well. A conversation with a model on this computer is summarized on this computer too.',
   'setting.exploreModel.label': 'Searching a project',
   'setting.exploreModel.hint':
-    'In Code, broad questions such as "where is the login handled?" go to this model. It reads many files and returns a short report, so the conversation stays small.',
+    'In Code, broad questions such as "where is the login handled?" go to this model. It reads many files and returns a short report, so the conversation stays small. If the conversation uses a model on this computer, a model on this computer does this too.',
 
   'spending.limits': 'Limits',
   'spending.limitsText':

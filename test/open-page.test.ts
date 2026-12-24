@@ -5,7 +5,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import test, { type TestContext } from 'node:test';
 import manifest from '../package.json' with { type: 'json' };
-import { providers } from '../src/providers/registry.ts';
+import { onlineProviders } from '../src/providers/registry.ts';
 import { desktopEnvironment } from '../src/project/commands.ts';
 import { openerOf, runningVersion } from '../src/server/open-page.ts';
 import { appFixture } from './support/app.ts';
@@ -31,7 +31,7 @@ test('each system opens the page with its own program, and only where somebody c
 });
 
 // The names under which the app looks for a key.
-const keyNames = providers.map(({ environment }) => environment.key);
+const keyNames = onlineProviders.map(({ environment }) => environment.key);
 test('the browser never gets a key', () =>
   fuzz(random => {
     const secret = `secret-${random.next()}`;

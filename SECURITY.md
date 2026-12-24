@@ -30,7 +30,8 @@ breaks one of these promises:
   out of them, or to show a file with secrets.
 - **Other websites cannot use the app.** No way for a page in your browser to read from the app or send it
   requests, and nothing a model writes becomes a working part of the page.
-- **The app connects only to providers you gave a key for.**
+- **The app connects only to providers you gave a key for**, and to Ollama or LM Studio on your own computer if you
+  connected them. A conversation with a model on your computer is not sent anywhere else.
 
 ## What is not in scope
 

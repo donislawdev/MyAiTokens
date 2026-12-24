@@ -81,6 +81,7 @@ const checks: Checks = {
   blockInstallScripts: flag(),
   offlineAuto: flag(),
   openAtStart: flag(),
+  localRoom: whole(8192, 1048576),
   // Notes are edited per project. An empty text removes the project's notes.
   projectNotes: value => {
     if (!isObject(value) || Object.keys(value).length > 100) throw fail('Invalid project notes.');

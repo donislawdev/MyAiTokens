@@ -3,15 +3,27 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ProviderError } from '../src/providers/errors.ts';
-import { parseSSE } from '../src/providers/http.ts';
-import { describeModel, findProvider, isModelName, modelName, providers, smallModel } from '../src/providers/registry.ts';
+import { parseLines, parseSSE, type ParseStream } from '../src/providers/http.ts';
+import {
+  describeModel,
+  findProvider,
+  helperFor,
+  isModelName,
+  localProviders,
+  modelName,
+  onlineProviders,
+  providers,
+  smallModel
+} from '../src/providers/registry.ts';
 import type { FetchLike, ProviderDefinition, StreamHandlers } from '../src/providers/contract.ts';
 import { fuzz, type Random } from './support/random.ts';
-import { samples } from './support/samples.ts';
+import { allSamples as samples } from './support/local-samples.ts';
 
 const auth = { key: 'test-key-only', workspace: '' };
+const localAuth = { key: '', workspace: '', local: { port: 4321, room: 32768 } };
 const encode = (text: string) => new TextEncoder().encode(text);
 const sse = (events: object[]) => encode(events.map(event => `event: ${(event as any).type}\ndata: ${JSON.stringify(event)}\n\n`).join(''));
+const lines = (events: object[]) => encode(events.map(event => `${JSON.stringify(event)}\n`).join(''));
 const stream = (chunks: Uint8Array[]) =>
   new Response(
     new ReadableStream({
@@ -40,11 +52,14 @@ const ask = (
   const sent: { url: string; init: RequestInit }[] = [];
   const fetchImpl: FetchLike = async (url, init) => {
     sent.push({ url, init });
-    return respond();
+    const about = samples[provider.id].before?.[new URL(url).pathname];
+    return about ? Response.json(about) : respond();
   };
   return {
     sent,
-    answer: provider.connect({ fetchImpl }).message({ model: provider.defaultModel, maxTokens: 4096, messages }, auth, handlers)
+    answer: provider
+      .connect({ fetchImpl })
+      .message({ model: provider.defaultModel || 'a-model', maxTokens: 4096, messages }, provider.local ? localAuth : auth, handlers)
   };
 };
 const refusedAs = (kind: string, option?: string) => (error: unknown) => {
@@ -60,7 +75,9 @@ test('every provider is described completely, and has samples', () => {
     assert.match(id, /^[a-z]+$/);
     assert.ok(samples[id], `${id} has no samples`);
     assert.match(checked, /^\d{4}-\d{2}-\d{2}$/);
-    for (const address of [provider.keyPage, provider.pricingPage]) assert.equal(new URL(address).protocol, 'https:');
+    const pages = provider.local ? [provider.local.page, provider.local.models] : [provider.keyPage, provider.pricingPage];
+    for (const address of pages) assert.equal(new URL(address).protocol, 'https:');
+    if (provider.local) continue;
     for (const model of [defaultModel, ...smallModels]) assert.ok(modelIds.includes(model), `${model} is not in the list of ${id}`);
     for (const model of modelIds) {
       const price = provider.price(model, new Date());
@@ -71,6 +88,27 @@ test('every provider is described completely, and has samples', () => {
     }
     assert.equal(provider.price('a-model-of-the-future', new Date()), null);
     assert.deepEqual(provider.describe('a-model-of-the-future').thinking, { known: false, levels: ['auto'] });
+  }
+});
+
+test('a model on this computer costs nothing, and its helpers stay on this computer as well', () => {
+  const own = ['qwen3:0.6b', 'hf.co/bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M', 'google/gemma-4-26b-a4b@q4_k_m'];
+  const [cloud] = onlineProviders;
+  for (const provider of localProviders) {
+    assert.deepEqual([provider.modelIds, provider.defaultModel, provider.noWebSearch], [[], '', true]);
+    assert.ok(provider.local.port > 1023 && provider.local.port < 65536);
+    for (const id of own) {
+      const name = modelName(provider, id);
+      assert.ok(isModelName(name), name);
+      assert.deepEqual(findProvider(name), { provider, id });
+      assert.deepEqual(provider.price(id, new Date()), { input: 0, output: 0 });
+      assert.equal(helperFor(name, cloud.defaultModel), '');
+      assert.equal(helperFor(name, `${provider.id}:other`), `${provider.id}:other`);
+      assert.equal(helperFor(cloud.defaultModel, name), name);
+    }
+    for (const id of ['', ':', '/etc', 'a//b', 'a b', 'a\nb', '<b>', `a${'/b'.repeat(200)}`])
+      assert.equal(isModelName(`${provider.id}:${id}`), false, id);
+    assert.equal(smallModel(provider, [describeModel(modelName(provider, own[0]))]), '');
   }
 });
 
@@ -90,7 +128,7 @@ test('a saved model name leads back to its provider, and anything else is turned
 });
 
 test('simple work goes to the first small model that the key can use', () => {
-  for (const provider of providers) {
+  for (const provider of onlineProviders) {
     const offered = (...ids: string[]) =>
       smallModel(
         provider,
@@ -107,14 +145,15 @@ test('simple work goes to the first small model that the key can use', () => {
 
 test('the events of a stream are the same however the network cuts it', async () => {
   const text = ': keepalive\r\n\r\ndata: {"text":"Cześć 🦊"}\r\n\r\nevent: x\ndata: {"a":\ndata: 1}\n\ndata: [DONE]\n\ndata: 5\n\n';
-  const read = async (parse: typeof parseSSE, chunks: Uint8Array[]) => {
+  const read = async (parse: ParseStream, chunks: Uint8Array[]) => {
     const events: unknown[] = [];
     for await (const event of parse(stream(chunks).body as any)) events.push(event);
     return events;
   };
-  const check = (parse: typeof parseSSE) =>
-    fuzz(async random => assert.deepEqual(await read(parse, split(random, encode(text), 9)), [{ text: 'Cześć 🦊' }, { a: 1 }]));
+  const check = (parse: ParseStream, sent = text) =>
+    fuzz(async random => assert.deepEqual(await read(parse, split(random, encode(sent), 9)), [{ text: 'Cześć 🦊' }, { a: 1 }]));
   await check(parseSSE);
+  await check(parseLines, '{"text":"Cześć 🦊"}\r\n\n5\n{"a":1}\n{"cut":');
   // The same check notices a reader that decodes every piece on its own.
   await assert.rejects(
     check(async function* (body) {
@@ -126,7 +165,8 @@ test('the events of a stream are the same however the network cuts it', async ()
 
 for (const provider of providers) {
   const sample = samples[provider.id];
-  const whole = sse(sample.answer.events);
+  const written = sample.lines ? lines : sse;
+  const whole = written(sample.answer.events);
 
   test(`${provider.id}: an answer arrives complete and in order, however it is cut and whatever unknown events it contains`, () =>
     fuzz(async random => {
@@ -138,7 +178,7 @@ for (const provider of providers) {
       let thinking = '';
       let usage = {};
       const calls = new Set<string>();
-      const result = await ask(provider, () => stream(split(random, sse(events))), {
+      const result = await ask(provider, () => stream(split(random, written(events))), {
         text: part => {
           text += part;
         },
@@ -180,7 +220,7 @@ for (const provider of providers) {
     }
     await ask(provider, () => stream([whole])).answer;
     await assert.rejects(
-      ask(provider, () => stream([sse([...sample.answer.events.slice(0, 5), sample.broken])])).answer,
+      ask(provider, () => stream([written([...sample.answer.events.slice(0, 5), sample.broken])])).answer,
       refusedAs('overloaded')
     );
     await assert.rejects(ask(provider, () => stream([encode('data: {"type":\n\n')])).answer, refusedAs('network'));
@@ -188,7 +228,7 @@ for (const provider of providers) {
 
   test(`${provider.id}: a tool call that was cut off is dropped, and a refusal is told apart from an answer`, async () => {
     const { events, kept, discarded } = sample.cutOff;
-    const cut = await ask(provider, () => stream([sse(events)])).answer;
+    const cut = await ask(provider, () => stream([written(events)])).answer;
     assert.deepEqual(
       cut.content.map(block => block.type),
       kept
@@ -196,7 +236,8 @@ for (const provider of providers) {
     assert.deepEqual(cut.discarded, discarded);
     assert.equal(cut.stop_reason, 'max_tokens');
     assert.equal(cut.usage.output_tokens, 4096);
-    const refusal = await ask(provider, () => stream([sse(sample.refusal)])).answer;
+    if (!sample.refusal) return;
+    const refusal = await ask(provider, () => stream([written(sample.refusal!)])).answer;
     assert.equal(refusal.stop_reason, 'refusal');
     assert.deepEqual(refusal.content, []);
     assert.ok(refusal.refusal?.explanation);
@@ -239,10 +280,14 @@ for (const provider of providers) {
     const before = structuredClone(history);
     const { sent, answer } = ask(provider, () => stream([whole]), {}, history);
     await answer;
-    const [{ url, init }] = sent;
+    const { url, init } = sent.at(-1)!;
     for (const part of sample.opaque) assert.ok(String(init.body).includes(part), `${part} is missing`);
     assert.deepEqual(history, before);
     assert.equal(init.redirect, 'error');
+    if (provider.local) {
+      for (const { url: address } of sent) assert.equal(new URL(address).host, '127.0.0.1:4321');
+      return;
+    }
     assert.ok(JSON.stringify(init.headers).includes(auth.key));
     assert.ok(!`${url}${init.body}`.includes(auth.key));
   });

@@ -1,7 +1,7 @@
 // Talks to a Responses API, whichever provider offers it.
 import type { ContentBlock, MessageResult, ModelInfo, Native, StopReason, ToolUseBlock, Usage, WebSearchResult } from '../../types.ts';
 import { asCount, asObject, asObjects, asText, isObject, isText, type JsonObject } from '../../values.ts';
-import type { FetchLike, ModelRequest, ProviderClient, RequestAuth, StreamHandlers, TokenCount } from '../contract.ts';
+import type { BatchClient, FetchLike, ModelRequest, ProviderClient, RequestAuth, StreamHandlers, TokenCount } from '../contract.ts';
 import { ProviderError, type ErrorKind } from '../errors.ts';
 import { estimateTokens } from '../estimate.ts';
 import { ApiClient } from '../http.ts';
@@ -204,12 +204,21 @@ class Answer {
     return { content, usage, stop_reason, ...(discarded.length ? { discarded } : {}), ...this.charged() };
   }
 }
+// An answer that comes in one piece.
+export function readResponse(response: JsonObject, dialect: Dialect): MessageResult {
+  const answer = new Answer({}, dialect);
+  answer.add({ type: 'response.completed', response });
+  return answer.result();
+}
+
 export class ResponsesClient implements ProviderClient {
+  readonly batches?: BatchClient;
   private readonly api: ApiClient;
   private readonly dialect: Dialect;
   constructor(dialect: Dialect, fetchImpl?: FetchLike) {
     this.dialect = dialect;
     this.api = new ApiClient(dialect.api, fetchImpl);
+    this.batches = dialect.batches?.(this.api);
   }
 
   async models(auth: RequestAuth): Promise<ModelInfo[]> {

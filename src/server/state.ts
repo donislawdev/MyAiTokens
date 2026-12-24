@@ -32,6 +32,7 @@ export class AppState {
     this.screenshot = screenshot;
     this.store = new Store(dataDir);
     this.approvals = new Approvals(this.store);
+    connections.usePrograms(this.store.settings());
     // A new installation starts with a model that the key in .env can be used for.
     const model = this.store.hasSettings ? '' : connections.startingModel();
     if (model && !connections.connected(this.store.settings().model)) this.store.saveSettings({ ...this.store.settings(), model });

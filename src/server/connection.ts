@@ -1,97 +1,78 @@
 // The connections to the providers: their keys and the models they offer. A key typed into Settings lives here,
 // in memory, and in the safe of the system if the user wants to have it again after the next start.
-import type {
-  BatchClient,
-  BatchRequest,
-  ModelAccess,
-  ModelRequest,
-  ProviderClient,
-  ProviderDefinition,
-  StreamHandlers,
-  TokenCount
-} from '../providers/contract.ts';
-import { describeModel, findProvider, modelName, providerOf, providers, smallModel } from '../providers/registry.ts';
+import type { OnlineProvider, ProviderClient } from '../providers/contract.ts';
+import { modelName, providers, smallModel } from '../providers/registry.ts';
 import type { ProviderSummary } from '../page-data.ts';
-import type { Auth, ModelInfo } from '../types.ts';
-import { isText, type JsonObject } from '../values.ts';
+import type { Auth, ModelInfo, Settings } from '../types.ts';
+import { isInteger, isObject, isText, type JsonObject } from '../values.ts';
 import { fail } from './http.ts';
+import { Access, isConnected, summaryOf, type Link } from './model-access.ts';
 import { SavedKeys } from './saved-keys.ts';
 
-interface Link {
-  provider: ProviderDefinition;
-  client: ProviderClient;
-  auth: Auth;
-  source: ProviderSummary['keySource'];
-  inEnvironment: boolean;
-  models: ModelInfo[];
-}
+const noAuth: Auth = { key: '', workspace: '' };
 
-export class Connections implements ModelAccess {
-  private readonly links: Link[];
+export class Connections extends Access {
   readonly saved: SavedKeys;
+  private room = 0;
   // `clients` replaces the part that talks to an API. The tests and the demo use it.
   constructor(environment: Record<string, string | undefined>, clients: Record<string, ProviderClient> = {}, saved = new SavedKeys(null)) {
+    super(
+      providers.map(provider => {
+        const { key, workspace }: Partial<OnlineProvider['environment']> = provider.local ? {} : provider.environment;
+        const auth = { key: (key && environment[key]) || '', workspace: (workspace && environment[workspace]) || '' };
+        return {
+          provider,
+          client: clients[provider.id] ?? provider.connect(),
+          auth,
+          source: auth.key ? 'environment' : null,
+          inEnvironment: !!auth.key,
+          models: [],
+          answers: false
+        };
+      })
+    );
     this.saved = saved;
-    this.links = providers.map(provider => {
-      const { key, workspace } = provider.environment;
-      const auth = { key: environment[key] ?? '', workspace: (workspace && environment[workspace]) || '' };
-      return {
-        provider,
-        client: clients[provider.id] ?? provider.connect(),
-        auth,
-        source: auth.key ? 'environment' : null,
-        inEnvironment: !!auth.key,
-        models: []
-      };
-    });
   }
 
-  // --- For the server and the page ---
   get configured() {
-    return this.links.some(link => link.auth.key);
+    return this.links.some(isConnected);
   }
-  // All models that can be used with the keys entered so far.
+  // All models that can be used with what is connected so far.
   get models(): ModelInfo[] {
     return this.links.flatMap(link => link.models);
   }
   summary(): ProviderSummary[] {
-    return this.links.map(
-      ({
-        provider: { id, assistant, company, keyPage, pricingPage, checked, environment, batchRate, dataUse, searchNotice },
-        auth,
-        source,
-        inEnvironment
-      }) => ({
-        id,
-        assistant,
-        company,
-        keyPage,
-        pricingPage,
-        checked,
-        batchRate,
-        dataUse,
-        searchNotice: !!searchNotice,
-        configured: !!auth.key,
-        keySource: source,
-        inEnvironment,
-        hasWorkspace: !!environment.workspace,
-        workspaceId: auth.workspace
-      })
-    );
+    return this.links.map(summaryOf);
   }
   // The model that each connected provider uses for simple work, unless the user chose one.
   smallModels(): Record<string, string> {
     return Object.fromEntries(
-      this.links.filter(({ auth }) => auth.key).map(({ provider, models }) => [provider.id, smallModel(provider, models)])
+      this.links
+        .filter(isConnected)
+        .map(({ provider, models }) => [provider.id, smallModel(provider, models)])
+        .filter(([, model]) => model)
     );
   }
   // Takes the saved keys, for the providers that have none yet.
   async openSaved(): Promise<void> {
     await this.saved.open();
     for (const link of this.links) {
-      const auth = link.auth.key ? null : this.saved.of(link.provider.id);
+      const auth = isConnected(link) || link.provider.local ? null : this.saved.of(link.provider.id);
       if (auth) Object.assign(link, { auth, source: 'safe' });
     }
+  }
+  // Takes the programs on this computer from Settings: the ones that the user connected, and how much room their models get. The limits of a
+  // model depend on that room, so the models have to be loaded again.
+  usePrograms({ localPorts, localRoom }: Pick<Settings, 'localPorts' | 'localRoom'>) {
+    this.room = localRoom;
+    for (const link of this.links.filter(({ provider }) => provider.local)) {
+      const port: unknown = isObject(localPorts) ? localPorts[link.provider.id] : undefined;
+      link.auth = isPort(port) ? { ...noAuth, local: { port, room: localRoom } } : noAuth;
+      if (!link.auth.local) link.models = [];
+    }
+  }
+  async loadPrograms(): Promise<void> {
+    await Promise.allSettled(this.links.filter(({ auth }) => auth.local).map(link => this.loadModels(link)));
   }
   // Saves the key that is used now, or removes the saved one and goes on using it until the app is closed. Resolves to false when that did
   // not work.
@@ -110,116 +91,66 @@ export class Connections implements ModelAccess {
     return done;
   }
   // Keys from the environment and saved ones never go through the Connect button, so the models (and their limits) load here. One provider that
-  // does not answer does not keep the others waiting. The error says which one it was.
+  // does not answer does not keep the others waiting. The error says which one it was. A program on this computer that was not started yet is
+  // no error.
   async load(): Promise<void> {
-    const connected = this.links.filter(link => link.auth.key);
-    const results = await Promise.allSettled(
-      connected.map(async link => {
-        link.models = await this.listModels(link, link.auth);
-      })
-    );
+    const [results] = await Promise.all([
+      Promise.allSettled(this.links.filter(({ auth }) => auth.key).map(link => this.loadModels(link))),
+      this.loadPrograms()
+    ]);
     const failed = results.flatMap(result => (result.status === 'rejected' ? [result.reason] : []));
     if (failed.length) throw failed[0];
   }
-  // Tries a key by asking for the models. Nothing changes until `use` is called, so a wrong key does not replace a working one.
-  async check(input: JsonObject): Promise<{ use: () => ModelInfo[] }> {
+  // Tries a key, or a program on this computer, by asking for the models. Nothing changes until `use` is called, so a wrong key does not
+  // replace a working one. `port` is what Settings has to remember about a program.
+  async check(input: JsonObject): Promise<{ use: () => ModelInfo[]; port?: Record<string, number> }> {
     const link = this.find(input.provider);
-    const { company } = link.provider;
-    const key = input.key || link.auth.key;
-    const workspace = input.workspaceId ?? link.auth.workspace;
-    if (!isText(key) || key.length < 10 || key.length > 500 || /\s/.test(key)) throw fail(`Enter a valid ${company} API key.`);
-    if (!isText(workspace) || workspace.length > 200 || /[\r\n]/.test(workspace)) throw fail('Invalid workspace ID.');
-    const auth = { key, workspace };
+    const { provider } = link;
+    const auth = provider.local ? readPort(input, link, provider.local.port, this.room) : readKey(input, link);
     const models = await this.listModels(link, auth);
     return {
+      ...(auth.local ? { port: { [provider.id]: auth.local.port } } : {}),
       use: () => {
         // A saved key with another workspace is not the saved one any more, until `remember` saves it.
-        if (input.key || (link.source === 'safe' && workspace !== link.auth.workspace)) link.source = 'memory';
-        link.auth = auth;
-        link.models = models;
+        if (input.key || (link.source === 'safe' && auth.workspace !== link.auth.workspace)) link.source = 'memory';
+        Object.assign(link, { auth, models, answers: true });
         return models;
       }
     };
   }
   disconnect(provider?: unknown) {
-    Object.assign(this.find(provider), { auth: { key: '', workspace: '' }, source: null, models: [] });
+    Object.assign(this.find(provider), { auth: noAuth, source: null, models: [], answers: false });
   }
 
-  // The model to start with at a provider whose key is there (the first one, unless one is named). Empty when there is no key at all.
+  // The model to start with at a provider that is connected (the first one, unless one is named). Empty when there is none at all.
   startingModel(id?: unknown): string {
-    const link = id === undefined ? this.links.find(({ auth }) => auth.key) : this.find(id);
-    if (!link?.auth.key) return '';
+    const link = id === undefined ? this.links.find(isConnected) : this.find(id);
+    if (!link || !isConnected(link)) return '';
     const { provider, models } = link;
-    const best = [provider.defaultModel, ...provider.modelIds].map(name => modelName(provider, name));
-    return best.find(name => models.some(model => model.id === name)) ?? models[0]?.id ?? best[0];
+    const best = [provider.defaultModel, ...provider.modelIds].filter(Boolean).map(name => modelName(provider, name));
+    const known = best.find(name => models.some(model => model.id === name));
+    // Of the models on this computer, one that can also work on a project.
+    return known ?? (models.find(({ tools }) => tools !== false) ?? models[0])?.id ?? best[0] ?? '';
   }
 
-  // --- For conversations ---
-  require(model: string) {
-    this.ready(model);
-  }
-  connected(model: string) {
-    return !!this.linkOf(model)?.auth.key;
-  }
-  describe(model: string): ModelInfo {
-    return this.siblings(model).find(item => item.id === model) ?? describeModel(model);
-  }
-  siblings(model: string): ModelInfo[] {
-    return this.linkOf(model)?.models ?? [];
-  }
-
-  async count(request: ModelRequest, signal?: AbortSignal): Promise<TokenCount> {
-    const { client, auth, id } = this.ready(request.model);
-    const counted = await client.count({ ...request, model: id }, { ...auth, signal });
-    if (!Number.isFinite(counted.tokens) || counted.tokens < 0) throw new Error('The API returned an invalid token estimate.');
-    return counted;
-  }
-  message(request: ModelRequest, handlers: StreamHandlers, signal?: AbortSignal) {
-    const { client, auth, id } = this.ready(request.model);
-    return client.message({ ...request, model: id }, { ...auth, signal }, handlers);
-  }
-  createBatch(model: string, requests: BatchRequest[]) {
-    const { batches, auth } = this.batches(model);
-    return batches.create(
-      requests.map(item => ({ ...item, request: { ...item.request, model: providerOf(item.request.model).id } })),
-      auth
-    );
-  }
-  batchState(model: string, id: string) {
-    const { batches, auth } = this.batches(model);
-    return batches.status(id, auth);
-  }
-  batchResults(model: string, id: string) {
-    const { batches, auth } = this.batches(model);
-    return batches.results(id, auth);
-  }
-
-  private batches(model: string): { batches: BatchClient; auth: Auth } {
-    const {
-      client: { batches },
-      auth,
-      provider
-    } = this.ready(model);
-    if (!batches) throw fail(`${provider.company} has no batch processing.`);
-    return { batches, auth };
-  }
-  private async listModels({ provider, client }: Link, auth: Auth): Promise<ModelInfo[]> {
-    return (await client.models(auth)).map(model => ({ ...model, id: modelName(provider, model.id) }));
-  }
-  private linkOf(model: string) {
-    const found = findProvider(model);
-    return found ? this.links.find(link => link.provider === found.provider) : undefined;
-  }
   // The page may leave the provider out as long as it knows only one.
   private find(id: unknown): Link {
     const link = id === undefined ? this.links[0] : this.links.find(item => item.provider.id === id);
     if (!link) throw fail('Unknown provider.');
     return link;
   }
-  private ready(model: string): Link & { id: string } {
-    const { id } = providerOf(model);
-    const link = this.linkOf(model);
-    if (!link?.auth.key) throw fail(`Connect your ${providerOf(model).provider.company} API key in Settings first.`);
-    return { ...link, id };
-  }
+}
+
+function readKey(input: JsonObject, { auth, provider: { company } }: Link): Auth {
+  const key = input.key || auth.key;
+  const workspace = input.workspaceId ?? auth.workspace;
+  if (!isText(key) || key.length < 10 || key.length > 500 || /\s/.test(key)) throw fail(`Enter a valid ${company} API key.`);
+  if (!isText(workspace) || workspace.length > 200 || /[\r\n]/.test(workspace)) throw fail('Invalid workspace ID.');
+  return { key, workspace };
+}
+const isPort = (value: unknown): value is number => isInteger(value) && value >= 1 && value <= 65535;
+function readPort(input: JsonObject, { auth }: Link, usual: number, room: number): Auth {
+  const port = input.port ?? auth.local?.port ?? usual;
+  if (!isPort(port)) throw fail('Enter a port from 1 to 65535.');
+  return { ...noAuth, local: { port, room } };
 }

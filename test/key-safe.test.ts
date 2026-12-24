@@ -6,13 +6,13 @@ import path from 'node:path';
 import test from 'node:test';
 import { linuxSafe, macSafe, NoSafe, windowsSafe, type KeySafe } from '../src/server/key-safe.ts';
 import { windowsPowerShell } from '../src/project/programs.ts';
-import { providers } from '../src/providers/registry.ts';
+import { onlineProviders, providers } from '../src/providers/registry.ts';
 import { Connections } from '../src/server/connection.ts';
 import { SavedKeys } from '../src/server/saved-keys.ts';
 import { appFixture, fixture } from './support/app.ts';
 import { fuzz } from './support/random.ts';
 
-const [first, second] = providers;
+const [first, second] = onlineProviders;
 // In memory, the way a system would keep it. `broken` makes it fail like a program that ends with an error.
 function memorySafe(text: string | null = null) {
   const safe = {
@@ -52,7 +52,7 @@ const sources = (connections: Connections) =>
   connections
     .summary()
     .slice(0, 2)
-    .map(({ keySource }) => keySource);
+    .map(provider => (provider.local ? null : provider.keySource));
 
 test('a remembered key is there after the next start, and a forgotten one is not', async () => {
   const safe = memorySafe();

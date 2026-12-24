@@ -1,11 +1,19 @@
 // One turn: from the user's message to the end of the model's answer. Every round is one paid request. When the answer calls
 // tools, they run and their results go into the next round.
-import { readBatchReport } from '../conversation/batch.ts';
-import { compactSession } from '../conversation/compact.ts';
+import { readBatchReport } from '../conversation/batch-report.ts';
+import { compactSession, summarizeAt } from '../conversation/compact.ts';
 import { checkAttachmentLimits, expandBlock } from '../conversation/context.ts';
+import { fitResult, makeRoom } from '../conversation/old-results.ts';
 import { readOutcome, type Outcome } from '../conversation/outcome.ts';
 import { startingHistory } from '../conversation/replay.ts';
-import { checkThinking, declinedContext, dropMismatchedThinking, reasoningContext, sessionSettings } from '../conversation/thinking.ts';
+import {
+  checkThinking,
+  declinedContext,
+  dropAllThinking,
+  dropMismatchedThinking,
+  reasoningContext,
+  sessionSettings
+} from '../conversation/thinking.ts';
 import { PaidRequests } from '../costs/paid-request.ts';
 import { getPrice, outputLimit, reserveFor } from '../costs/pricing.ts';
 import { waysOut } from '../costs/ways-out.ts';
@@ -66,9 +74,9 @@ const sharedOutputs = new Outputs();
 
 // Replaces older messages with a summary when the last request showed that the context has become large. Returns what it cost.
 async function summarizeWhenLarge({ store, session, models, signal, emit }: AgentInput, settings: Settings): Promise<number> {
-  const lastInput =
-    settings.compactAt > 0 ? store.spending.lastInputTokens(session.id, store.messages.compaction(session.id)?.created || '') : null;
-  if (!lastInput || lastInput <= settings.compactAt) return 0;
+  const limit = summarizeAt(settings, models.describe(settings.model));
+  const lastInput = limit > 0 ? store.spending.lastInputTokens(session.id, store.messages.compaction(session.id)?.created || '') : null;
+  if (!lastInput || lastInput <= limit) return 0;
   try {
     const summary = await compactSession({ store, session, models, signal, emit, settings });
     emit('notice', { text: `Summarized ${summary.summarized} earlier messages to save tokens. The full conversation stays visible here.` });
@@ -157,6 +165,7 @@ class Turn {
   }
 
   private tools(): ClientTool[] {
+    if (this.context.model.tools === false) return [];
     const ask = accessTool(this.context.provider);
     const tools = [...(this.request.tools || []), ...(this.web.mustAsk ? [ask] : [])];
     if (this.web.limits) return tools;
@@ -220,7 +229,7 @@ class Turn {
         if (this.recovery.recover(error)) return null;
         throw error;
       });
-      if (!counted) continue;
+      if (!counted || this.makeRoom(counted)) continue;
       signal.throwIfAborted();
       const inputTokens = counted.tokens;
       const { price, reserve } = this.checkBudget(request, counted);
@@ -241,6 +250,18 @@ class Turn {
       this.keepWhatCame(sent, progress.text, writtenFor);
       throw sent.error;
     }
+  }
+  // Whether the request had filled the model's window and got smaller, so it has to be counted again.
+  private makeRoom({ tokens }: TokenCount): boolean {
+    const { history, model, provider, emit } = this.context;
+    const count = makeRoom(history, tokens, model);
+    if (!count) return false;
+    if (provider.reasoningScope === 'conversation') dropAllThinking(history);
+    const what = count === 1 ? 'one older result of its tools was' : `${count} older results of its tools were`;
+    emit('notice', {
+      text: `This turn has almost filled what ${model.name} can read at once, so ${what} left out of the next request. It can read the files again.`
+    });
+    return true;
   }
   private keepWhatCame(sent: { rejected: boolean; usage: Usage; cost: number }, text: string, writtenFor: string) {
     if (!sent.rejected) this.reportInterrupted(sent.usage, sent.cost);
@@ -333,14 +354,14 @@ class Turn {
   }
   // Runs the calls one after another and saves one result for every call, including cancelled or rejected ones.
   private async runTools(calls: ToolUseBlock[]) {
-    const { store, session, history, careful } = this.context;
+    const { store, session, history, careful, model } = this.context;
     const results: ToolResultBlock[] = [];
     let lastOutside: { block: ToolResultBlock; text: string } | null = null;
     for (const call of calls) {
       const { content, failed } = await this.outcomeOf(call);
       const block: ToolResultBlock = { type: 'tool_result', tool_use_id: call.id, content, ...(failed ? { is_error: true } : {}) };
       if (!Array.isArray(content)) {
-        const finished = careful.finishResult(content.slice(0, 256000), call);
+        const finished = careful.finishResult(fitResult(content, model, 256000), call);
         block.content = finished.text;
         if (finished.wrapped) lastOutside = { block, text: finished.text };
       }

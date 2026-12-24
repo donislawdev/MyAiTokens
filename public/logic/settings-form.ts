@@ -23,6 +23,7 @@ export const numberRules = {
   compactKeep: { min: 1, max: 10, whole: true, unit: 'turns' },
   trimTurnAt: { min: 0, max: 2000000, whole: true, unit: 'tokens' },
   commandTimeout: { min: 5, max: 1800, whole: true, unit: 'seconds' },
+  localRoom: { min: 8192, max: 1048576, whole: true, unit: 'tokens' },
   approvalTimeout: { min: 1, max: 1440, whole: true, unit: 'minutes' }
 } as const satisfies Partial<Record<keyof Settings, NumberRule>>;
 export type NumberSetting = keyof typeof numberRules;

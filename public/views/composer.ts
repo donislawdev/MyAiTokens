@@ -5,9 +5,9 @@ import { messageOf, post } from '../core/api.ts';
 import { drawOn } from '../core/changes.ts';
 import { addText, composer, write } from '../core/composer.ts';
 import { h, icon, show, showOne } from '../core/dom.ts';
-import { busy, company, keyMissing, live, mode, model, openId, page, project } from '../core/page.ts';
+import { busy, company, here, keyMissing, live, mode, model, openId, page, project } from '../core/page.ts';
 import { attachmentKind, attachmentProblem, messageLimit, readText, type Attachment } from '../logic/attachments.ts';
-import { thinkingOf } from '../logic/models.ts';
+import { providerOf, thinkingOf } from '../logic/models.ts';
 import { presets } from '../logic/presets.ts';
 import { note } from '../parts/bits.ts';
 import { button } from '../parts/button.ts';
@@ -124,6 +124,8 @@ function choices(): HTMLElement[] {
   const running = busy();
   const groups = () => modelChoices({ also: name });
   const count = groups().reduce((sum, group) => sum + group.choices.length, 0);
+  const noWeb = !!providerOf(page.app, name)?.noWebSearch;
+  const web = noWeb ? 'off' : settings.webAccess;
   const levels = (): { label?: string; choices: Choice<typeof settings.thinkingLevel>[] }[] => [
     { label: thinkingNote(name) || undefined, choices: thinkingChoices(name) }
   ];
@@ -158,11 +160,17 @@ function choices(): HTMLElement[] {
     chooser({
       label: t('web.label'),
       tip: t('web.hint'),
-      text: t(`web.${settings.webAccess}`),
-      name: t('web.value', { choice: t(`web.${settings.webAccess}`) }),
-      value: settings.webAccess,
+      text: t(`web.${web}`),
+      name: t('web.value', { choice: t(`web.${web}`) }),
+      value: web,
       icon: 'web',
-      groups: () => [{ choices: webs.map(value => ({ value, label: t(`web.${value}`), more: t(`web.about.${value}`) })) }],
+      groups: () => [
+        {
+          choices: noWeb
+            ? [{ value: 'off', label: t('web.off'), more: t('web.about.none') }]
+            : webs.map(value => ({ value, label: t(`web.${value}`), more: t(`web.about.${value}`) }))
+        }
+      ],
       onpick: chooseWeb
     }),
     ...(mode() === 'code'
@@ -231,8 +239,15 @@ function choicesNow(): string {
   const keys = providers.map(provider => provider.configured);
   return JSON.stringify([model(), mode(), busy(), thinkingLevel, webAccess, autoApprove, models.length, catalogue.length, keys]);
 }
+// Where the message goes, or what is missing before it can go there.
+function whoAnswers(): string {
+  if (!keyMissing()) return t(here() ? 'composer.here' : 'composer.privacy', { company: company() });
+  if (!page.app.configured) return t('composer.needsAnyKey');
+  return t(here() ? 'composer.needsProgram' : 'composer.needsKey', { company: company() });
+}
 function footer(): HTMLElement {
-  const last = page.lastTurn.get(openId() ?? '');
+  // A model on this computer costs nothing, so there is nothing to count.
+  const last = here() ? undefined : page.lastTurn.get(openId() ?? '');
   const known = estimate.of === estimated() ? estimate.text : '';
   const turn = last
     ? [
@@ -245,14 +260,7 @@ function footer(): HTMLElement {
   return h(
     'div',
     { class: 'composer-foot' },
-    h(
-      'span',
-      { class: known ? 'soft' : '' },
-      known ||
-        (keyMissing() && !page.app.configured
-          ? t('composer.needsAnyKey')
-          : t(keyMissing() ? 'composer.needsKey' : 'composer.privacy', { company: company() }))
-    ),
+    h('span', { class: known ? 'soft' : '' }, known || whoAnswers()),
     h(
       'span',
       { class: 'row' },
@@ -260,7 +268,7 @@ function footer(): HTMLElement {
       // Without any key at all, the same button is in the middle of the page.
       keyMissing()
         ? page.app.configured && button({ label: t('welcome.connect'), icon: 'key', small: true, kind: 'plain', onclick: askForKey })
-        : button({ label: t('composer.estimate'), small: true, kind: 'plain', tip: t('composer.estimateHint'), onclick: count })
+        : !here() && button({ label: t('composer.estimate'), small: true, kind: 'plain', tip: t('composer.estimateHint'), onclick: count })
     )
   );
 }

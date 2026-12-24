@@ -64,6 +64,8 @@ function limitsOf(spent: Spent, settings: Limits, { turnCost = 0, sessionId = ''
 }
 // Returns an explanation when a request must not start, or null when it may proceed.
 export function guardMessage(spent: Spent, settings: Limits, reserve: number, asking: Asking = {}): string | null {
+  // A model on this computer costs nothing, also when the budget is used up.
+  if (reserve === 0) return null;
   const reached = limitsOf(spent, settings, asking).find(({ left }) => reserve > left);
   if (!reached) return null;
   return `Not sent: this request could cost up to ${rounded(reserve, Math.ceil)}, and only ${rounded(Math.max(0, reached.left), Math.floor)} is left of ${reached.of}. ${reached.help}`;

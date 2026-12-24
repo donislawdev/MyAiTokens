@@ -8,16 +8,19 @@ import type { ThinkingLevel } from '../../src/types.ts';
 
 export const priceText = (model: string) => {
   const price = priceOf(page.app, model);
+  if (price && !price.input && !price.output) return t('model.free');
   return price ? t('model.price', { input: wholeMoney(price.input), output: wholeMoney(price.output) }) : t('model.priceUnknown');
 };
 export function modelChoices({ also = '', all = false } = {}): { label: string; choices: Choice<string>[] }[] {
   return modelGroups(page.app, { also, all }).map(({ provider, models }) => ({
-    label: provider.configured ? provider.assistant : `${provider.assistant} (${t('model.noKey')})`,
-    choices: models.map(({ id, name, maxInput }) => ({
+    label: provider.configured ? provider.assistant : `${provider.assistant} (${t(provider.local ? 'model.notConnected' : 'model.noKey')})`,
+    choices: models.map(({ id, name, maxInput, tools }) => ({
       value: id,
       label: name,
       side: priceText(id),
-      more: maxInput ? t('model.context', { tokens: compact(maxInput) }) : undefined
+      more: [maxInput && t('model.context', { tokens: compact(maxInput) }), tools === false && t('model.chatOnly')]
+        .filter(Boolean)
+        .join(' · ')
     }))
   }));
 }

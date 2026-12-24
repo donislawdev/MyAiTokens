@@ -68,5 +68,10 @@ export const defaults: Settings = {
   webCareful: 'commands',
   // Show the page in the usual browser when the app starts.
   openAtStart: true,
+  // The programs on this computer whose models the user connected, with the port where each one answers: { [provider]: port }.
+  localPorts: {},
+  // How many tokens a model on this computer keeps in view: instructions, conversation, and answer together. The app's own instructions and
+  // tools take about 8,000 of them. More needs more memory: with a model of 5 GB, this much usually fits a graphics card of 12 GB.
+  localRoom: 32768,
   systemPrompt: 'You are a helpful assistant. Answer in the language the user writes in. Be concise and practical.'
 };

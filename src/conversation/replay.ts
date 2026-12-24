@@ -5,7 +5,8 @@ import { mediaProblem } from '../media.ts';
 import type { ProviderDefinition } from '../providers/contract.ts';
 import { findProvider } from '../providers/registry.ts';
 import type { ContentBlock, HistoryMessage, ModelInfo } from '../types.ts';
-import { buildHistory, describeBlock, pruneOldResults } from './context.ts';
+import { buildHistory, describeBlock } from './context.ts';
+import { pruneOldResults } from './old-results.ts';
 import { dropEarlierThinking, isThinkingBlock, replayMessages, writtenBy } from './thinking.ts';
 
 type Provider = Pick<ProviderDefinition, 'id' | 'reasoningScope'>;

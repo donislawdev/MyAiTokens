@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { TestContext } from 'node:test';
 import type { BatchClient, ProviderClient, RequestAuth, StreamHandlers } from '../../src/providers/contract.ts';
-import { describeModel, providers } from '../../src/providers/registry.ts';
+import { describeModel, onlineProviders } from '../../src/providers/registry.ts';
 import { createApp, type AppOptions } from '../../src/server/app.ts';
 import { listenAnywhere } from '../../src/server/port.ts';
 import { defaults } from '../../src/data/default-settings.ts';
@@ -30,7 +30,7 @@ export const beforeCleanup = (root: string, cleanup: () => unknown) => {
   cleanups.get(root)?.push(cleanup);
 };
 // The conversations of a test, beside its project and not inside it.
-const dataOf = (root: string) => `${root}-data`;
+export const dataOf = (root: string) => `${root}-data`;
 export async function fixture(t: TestContext): Promise<string> {
   // The app keeps the real path of a project, and the temporary folder can be a link (macOS) or have a short name (Windows).
   const temporary = await fs.realpath(os.tmpdir());
@@ -128,7 +128,7 @@ export async function appFixture(
       return answer(request, auth, { ...silent, ...handlers });
     }
   };
-  const connected = providers.filter((provider, index) => !index || also.includes(provider.id));
+  const connected = onlineProviders.filter((provider, index) => !index || also.includes(provider.id));
   const app = createApp({
     dataDir: dataOf(root),
     safe,
@@ -136,7 +136,7 @@ export async function appFixture(
     clients: Object.fromEntries(
       connected.map(provider => [
         provider.id,
-        provider === providers[0] ? client : { ...client, models: async () => provider.modelIds.map(id => provider.describe(id)) }
+        provider === onlineProviders[0] ? client : { ...client, models: async () => provider.modelIds.map(id => provider.describe(id)) }
       ])
     ),
     screenshot

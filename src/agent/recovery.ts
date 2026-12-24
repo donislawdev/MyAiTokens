@@ -1,13 +1,10 @@
 // What to do when the API refuses a request before generating anything: change the request so that it fits, and try again.
+import { keptResults } from '../conversation/old-results.ts';
 import { dropAllThinking, dropEarlierThinking, isThinkingBlock } from '../conversation/thinking.ts';
 import type { ModelRequest, ProviderDefinition, RequestOption } from '../providers/contract.ts';
 import { ProviderError } from '../providers/errors.ts';
 import type { Store } from '../data/store.ts';
 import type { Emit, HistoryMessage, ThinkingLevel } from '../types.ts';
-
-// In a long turn, the API may leave out the oldest tool results: the model can read a file again when it needs it. What the user
-// decided and what the model planned cannot be read again, so those results stay.
-const keptResults = ['update_plan', 'ask_user', 'remember', 'request_folder_access', 'request_web_access'];
 
 export class Recovery {
   private readonly context: {
@@ -17,7 +14,7 @@ export class Recovery {
     thinking: ThinkingLevel;
     provider: Pick<ProviderDefinition, 'company' | 'options'>;
   };
-  // The input size from which old tool results are left out. 0 turns it off.
+  // In a long turn, the API may leave out the oldest tool results. This is the input size from which it does. 0 turns it off.
   private trimAt: number;
   private stage = 0;
   private dropStale = false;

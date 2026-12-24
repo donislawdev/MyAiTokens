@@ -57,7 +57,8 @@
 }
 
 /* Switch */
-.switch { display: inline-flex; align-items: center; gap: var(--s2); width: fit-content; cursor: pointer; }
+/* The hidden checkbox stays inside, or it would make a window longer that only scrolls its middle part. */
+.switch { position: relative; display: inline-flex; align-items: center; gap: var(--s2); width: fit-content; cursor: pointer; }
 .switch-track { position: relative; flex: none; width: calc(var(--control-s) + var(--s2)); height: var(--s5); border-radius: var(--round); background: var(--raised); border: var(--hair) solid var(--edge); transition: background var(--quick), border-color var(--quick); }
 .switch-track::after { content: ""; position: absolute; inset-block: var(--s1); inset-inline-start: var(--s1); aspect-ratio: 1; border-radius: var(--round); background: var(--soft); transition: translate var(--quick), background var(--quick); }
 .switch input { position: absolute; opacity: 0; pointer-events: none; }
