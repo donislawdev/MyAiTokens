@@ -1,10 +1,10 @@
 // Claude, by Anthropic.
 import { describeFrom, findModel } from '../catalogue.ts';
-import type { ProviderDefinition } from '../contract.ts';
+import type { OnlineProvider } from '../contract.ts';
 import { AnthropicClient } from './client.ts';
 import { catalogue, checked } from './models.ts';
 
-export const anthropic: ProviderDefinition = {
+export const anthropic: OnlineProvider = {
   id: 'anthropic',
   assistant: 'Claude',
   company: 'Anthropic',
@@ -22,7 +22,7 @@ export const anthropic: ProviderDefinition = {
   },
   options: ['trimToolResults', 'dropStaleReasoning'],
   reasoningScope: 'conversation',
-  batchRate: 0.5,
+  batch: { rate: 0.5 },
   webSearchPrice: 0.01,
   modelIds: Object.keys(catalogue),
   defaultModel: 'claude-sonnet-5-6',

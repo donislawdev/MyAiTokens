@@ -4,7 +4,7 @@ import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { windowsFolder } from '../src/values.ts';
-import { dist, fill, fresh, packageFile, run, tar, version } from './files.ts';
+import { dist, fill, fresh, packageFile, run, tar, version, type Processor } from './files.ts';
 
 const icon = path.join(import.meta.dirname, 'app.ico');
 const windows = windowsFolder();
@@ -12,9 +12,9 @@ const windows = windowsFolder();
 export const files = path.join(dist, 'My AI Tokens');
 export const program = 'MyAiTokens.exe';
 
-export async function makeFiles() {
-  await fill(fresh('My AI Tokens'), 'win-x64.zip');
-  // The compiler is a part of Windows, and so is everything that the program made with it needs.
+export async function makeFiles(processor: Processor) {
+  await fill(fresh('My AI Tokens'), `windows-${processor}.zip`);
+  // The compiler is a part of Windows, and so is everything that the program made with it needs. The program itself runs on every processor.
   const about = path.join(dist, 'version.cs');
   writeFileSync(
     about,
@@ -37,7 +37,8 @@ export async function extract(zip: string) {
   rmSync(files, { recursive: true, force: true });
   await run(tar, ['-xf', zip, '-C', dist]);
 }
-export async function makeZip(output = packageFile('windows-x64.zip')) {
+export async function makeZip(processor: Processor) {
+  const output = packageFile(`windows-${processor}.zip`);
   rmSync(output, { force: true });
   await run(tar, ['-a', '-cf', output, '--options', 'zip:compression-level=9', '-C', path.dirname(files), path.basename(files)]);
 }
@@ -58,13 +59,13 @@ export function findWix(): string {
   }
   return wix;
 }
-export async function makeInstaller(from = files, as = version, output = packageFile('windows-x64.msi')) {
+export async function makeInstaller(processor: Processor, from = files, as = version, output = packageFile(`windows-${processor}.msi`)) {
   rmSync(output, { force: true });
   await run(findWix(), [
     'build',
     path.join(import.meta.dirname, 'installer.wxs'),
     '-arch',
-    'x64',
+    processor,
     '-pdbtype',
     'none',
     '-d',
@@ -77,7 +78,7 @@ export async function makeInstaller(from = files, as = version, output = package
     output
   ]);
 }
-export async function makeWindows() {
-  await makeFiles();
-  await Promise.all([makeZip(), makeInstaller()]);
+export async function makeWindows(processor: Processor) {
+  await makeFiles(processor);
+  await Promise.all([makeZip(processor), makeInstaller(processor)]);
 }

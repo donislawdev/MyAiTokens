@@ -8,20 +8,17 @@ import type {
   Compaction,
   ContentBlock,
   DocumentBlock,
-  HistoryMessage,
   ImageBlock,
   StoredMessage,
   TextBlock,
   ToolResultBlock,
-  ToolResultPart,
-  ToolUseBlock
+  ToolResultPart
 } from '../types.ts';
 import type { Store } from '../data/store.ts';
 import { mediaLimits } from '../media.ts';
 import { isDeclined, withoutThinking } from './thinking.ts';
 
-const MAX_TRANSCRIPT_CHARS = 400000;
-const clip = (text: string, limit: number) =>
+export const clip = (text: string, limit: number) =>
   text.length > limit ? `${text.slice(0, limit)}… [${text.length - limit} characters omitted]` : text;
 
 function summaryText(summary: string) {
@@ -81,11 +78,14 @@ export function locate(messages: { id: string }[], compaction: Pick<Compaction, 
   return compaction ? messages.findIndex(message => message.id === compaction.from_id) : -1;
 }
 
+// The longest transcript in characters. A model that can read less gets less.
+export const longestTranscript = 400000;
 // Chooses the messages [from, to) to summarize. The newest `keep` turns, including the one in progress, stay as written.
 export function planCompaction(
   messages: (ApiMessage & { id: string })[],
   compaction: Pick<Compaction, 'from_id' | 'summary'> | null,
-  keep = 2
+  keep = 2,
+  most = longestTranscript
 ): { from: number; to: number; previousSummary: string | null } | null {
   const located = locate(messages, compaction);
   const from = Math.max(0, located);
@@ -101,16 +101,20 @@ export function planCompaction(
   for (const candidate of candidates) {
     for (const message of messages.slice(cursor, candidate)) size += describeMessage(message).length;
     cursor = candidate;
-    if (candidate !== candidates[0] && size > MAX_TRANSCRIPT_CHARS) break;
+    if (candidate !== candidates[0] && size > most) break;
     to = candidate;
   }
   return { from, to, previousSummary: compaction && located >= 0 ? compaction.summary : null };
 }
 
-export function transcript(messages: ApiMessage[], previousSummary?: string | null): string {
-  return [previousSummary ? `PREVIOUS SUMMARY OF EVEN OLDER MESSAGES:\n${previousSummary}` : '', ...messages.map(describeMessage)]
+export function transcript(messages: ApiMessage[], previousSummary?: string | null, most = longestTranscript * 2): string {
+  const text = [previousSummary ? `PREVIOUS SUMMARY OF EVEN OLDER MESSAGES:\n${previousSummary}` : '', ...messages.map(describeMessage)]
     .filter(Boolean)
     .join('\n\n---\n\n');
+  if (text.length <= most) return text;
+  // One turn alone can be too long. What was asked is at its beginning, and what came of it at its end.
+  const start = Math.floor(most / 3);
+  return `${text.slice(0, start)}\n[… ${(text.length - most).toLocaleString('en-US')} characters omitted …]\n${text.slice(text.length - (most - start))}`;
 }
 
 type HistoryStore = Pick<Store, 'messages' | 'attachments'>;
@@ -155,49 +159,6 @@ export function expandBlock(store: Pick<Store, 'attachments'>, block: ContentBlo
     return { ...block, content: block.content.map(item => (item?.type === 'attachment' ? attachmentBlock(store, item) : item)) };
   }
   return block;
-}
-
-// How many pictures and documents a result has, and how many characters of text.
-function extentOf(content: ToolResultBlock['content']): { media: number; size: number } {
-  if (typeof content === 'string') return { media: 0, size: content.length };
-  if (!Array.isArray(content)) return { media: 0, size: 0 };
-  return {
-    media: content.filter(item => item?.type === 'image' || item?.type === 'document').length,
-    size: content.reduce((sum, item) => sum + (item?.type === 'text' ? item.text.length : 0), 0)
-  };
-}
-// Every step of a Code turn resends everything the earlier steps read. Once a turn is finished, its large tool results (file contents,
-// search results, images) are replaced by a one-line note saying what they were, so later turns do not pay for them again.
-// The model can read the file again if it needs it. Only the request changes. Stored messages stay as they are.
-// The rule depends only on which turns are finished, so it is the same for every step of a turn and the prompt cache stays valid.
-export function pruneOldResults(history: HistoryMessage[], { minChars = 1500 } = {}): number {
-  const starts = turnStarts(history);
-  const current = starts.at(-1) ?? -1;
-  if (current <= 0) return 0;
-  const calls = new Map<string, ToolUseBlock>();
-  for (const message of history.slice(0, current)) {
-    for (const block of message.content) if (block.type === 'tool_use') calls.set(block.id, block);
-  }
-  let pruned = 0;
-  for (let index = 0; index < current; index++) {
-    const message = history[index];
-    if (message.role !== 'user' || !message.content.some(block => block.type === 'tool_result')) continue;
-    const content = message.content.map((block): ContentBlock => {
-      if (block.type !== 'tool_result' || block.is_error) return block;
-      const { media, size } = extentOf(block.content);
-      if (!media && size <= minChars) return block;
-      const call = calls.get(block.tool_use_id);
-      const what = call ? `${call.name} ${clip(JSON.stringify(call.input ?? {}), 200)}` : 'a tool';
-      const extent = media ? `${media} image/PDF file${media === 1 ? '' : 's'}` : `${size.toLocaleString('en-US')} characters`;
-      pruned++;
-      return {
-        ...block,
-        content: `[Earlier result of ${what} (${extent}) was removed from this request to save tokens. Run the tool again if you need it.]`
-      };
-    });
-    history[index] = { ...message, content };
-  }
-  return pruned;
 }
 
 export function checkAttachmentLimits(history: ApiMessage[]): void {

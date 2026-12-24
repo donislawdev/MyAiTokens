@@ -19,7 +19,8 @@ export class Web {
     this.granted = this.mode === 'on';
   }
   get mode() {
-    return this.context.settings.webAccess || 'off';
+    const { settings, provider } = this.context;
+    return provider.noWebSearch ? 'off' : settings.webAccess || 'off';
   }
   // Whether the model has to ask before it can use the web.
   get mustAsk() {

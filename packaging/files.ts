@@ -13,7 +13,20 @@ const root = path.join(import.meta.dirname, '..');
 export const dist = path.join(root, 'dist');
 export const version = manifest.version;
 export type Build = keyof typeof runtime.sha256;
-export type Kind = 'windows-x64.zip' | 'windows-x64.msi' | 'macos-arm64.tar.gz' | 'linux-x64.tar.gz';
+// Every package that people can download, and the Node.js that is in it.
+export const nodeIn = {
+  'windows-x64.msi': 'win-x64.zip',
+  'windows-x64.zip': 'win-x64.zip',
+  'windows-arm64.msi': 'win-arm64.zip',
+  'windows-arm64.zip': 'win-arm64.zip',
+  'macos-arm64.tar.gz': 'darwin-arm64.tar.gz',
+  'linux-x64.tar.gz': 'linux-x64.tar.gz',
+  'linux-arm64.tar.gz': 'linux-arm64.tar.gz'
+} as const satisfies Record<string, Build>;
+export type Kind = keyof typeof nodeIn;
+export const kinds = Object.keys(nodeIn) as Kind[];
+// Intel and AMD, or ARM. There are packages for both on Windows and Linux.
+export type Processor = 'x64' | 'arm64';
 export const nameOf = (kind: Kind, of = version) => `MyAiTokens-v${of}-${kind}`;
 export const packageFile = (kind: Kind) => path.join(dist, nameOf(kind));
 export const nodeAddress = (build: Build) => `https://nodejs.org/dist/v${runtime.version}/node-v${runtime.version}-${build}`;
@@ -48,14 +61,15 @@ async function downloadNode(build: Build): Promise<string> {
 }
 
 // Fills an empty folder with `app`, `runtime`, and the licence. The app finds its own Node.js by this arrangement (src/project/runtime.ts).
-export async function fill(folder: string, build: Build) {
+export async function fill(folder: string, kind: Kind) {
+  const build = nodeIn[kind];
   const archive = await downloadNode(build);
   const inside = path.basename(archive).replace(/\.(zip|tar\.gz)$/, '');
   const app = path.join(folder, 'app');
   const node = path.join(folder, 'runtime');
   mkdirSync(app, { recursive: true });
   mkdirSync(node);
-  const isWindows = build === 'win-x64.zip';
+  const isWindows = build.startsWith('win-');
   await run(tar, [
     '-xf',
     archive,

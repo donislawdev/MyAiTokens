@@ -70,11 +70,15 @@ export interface BatchRequest {
 interface BatchState {
   ended: boolean;
   counts?: Record<string, number>;
+  // Why requests of an ended batch may be without an answer of their own: it was refused as a whole, stopped, or ran out of time.
+  problem?: string;
 }
 export type BatchAnswer = { id: string; result: MessageResult } | { id: string; failure: string };
+// All requests of a batch are for the same model. They hold a system text and texts of the user: no tools, no pictures, no earlier answers.
 export interface BatchClient {
   create(requests: BatchRequest[], auth: RequestAuth): Promise<string>;
-  status(id: string, auth: RequestAuth): Promise<BatchState>;
+  // `size` is the number of requests that were sent, for an API that reads them only after it has said yes.
+  status(id: string, auth: RequestAuth, size: number): Promise<BatchState>;
   results(id: string, auth: RequestAuth): Promise<BatchAnswer[]>;
 }
 // The part that talks to the API. Tests and the demo replace it with a simulated one.
@@ -91,35 +95,53 @@ export type ReasoningScope = 'conversation' | 'model' | 'provider';
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
 // Everything known about a provider without asking it. Adding a provider means writing one of these and listing it in registry.ts.
-export interface ProviderDefinition {
-  // Part of saved model names, so it never changes.
-  id: string;
-  // How the model is called on the screen, and the company that bills for it.
-  assistant: string;
-  company: string;
+export type ProviderDefinition = OnlineProvider | LocalProvider;
+// A company that is asked over the internet, with a key of the user's account there.
+export interface OnlineProvider extends AnyProvider {
+  local?: undefined;
   // The environment variables that hold the key and, where the provider has them, the workspace.
   environment: { key: string; workspace?: string };
   keyPage: string;
   pricingPage: string;
   dataUse: DataUse;
+}
+// A program of the user that runs models on this computer. It needs no key and charges nothing. `port` is where it answers unless the user
+// changed that, `page` is where to get it, and `models` where to find models for it.
+export interface LocalProvider extends AnyProvider {
+  local: { port: number; page: string; models: string };
+}
+interface AnyProvider {
+  // Part of saved model names, so it never changes.
+  id: string;
+  // How the model is called on the screen, and the company that bills for it.
+  assistant: string;
+  company: string;
+  // What the name of one of its models looks like, for a provider that uses more than letters, digits, dots, and hyphens.
+  names?: RegExp;
   // The day the bundled models and prices were compared with the provider's own pages.
   checked: string;
   // Options this API understands. The app does not ask for the others.
   options: readonly RequestOption[];
   reasoningScope: ReasoningScope;
+  // The reasoning arrives word for word. The other providers send a summary of it.
+  showsAllReasoning?: true;
+  // Nobody searches the web for this model, so the app does not offer it.
+  noWebSearch?: true;
   // Whether the web search also opens the pages it finds. Otherwise the model has a second tool for that.
   searchOpensPages?: boolean;
   // Ready-made HTML that the terms of the search ask every app to show with an answer. The page puts it in a frame that can do nothing.
   searchNotice?(content: ContentBlock[]): string;
   // The output limit of this API counts only the answer, so nothing limits the reasoning in front of it. The app then sets more money aside.
   reasoningUnlimited?: boolean;
-  // What a request in a batch costs, compared with a normal one. Absent when the provider has no batches.
-  batchRate?: number;
+  // What a request in a batch costs, compared with a normal one, and how large a batch may be where that is less than the app would send.
+  // Absent when the provider has no batches.
+  batch?: { rate: number; maxBytes?: number };
   // The price of one web search, on top of the tokens.
   webSearchPrice: number;
-  // The bundled models, the newest first.
+  // The bundled models, the newest first. Empty for a program on this computer, which has the ones that the user got for it.
   modelIds: readonly string[];
-  // The model of a new installation, and the ones for simple work such as exploring a project, the preferred one first.
+  // The model of a new installation (empty when nothing is bundled), and the ones for simple work such as exploring a project, the preferred
+  // one first.
   defaultModel: string;
   smallModels: readonly string[];
   describe(id: string): ModelInfo;
@@ -140,6 +162,6 @@ export interface ModelAccess {
   count(request: ModelRequest, signal?: AbortSignal): Promise<TokenCount>;
   message(request: ModelRequest, handlers: StreamHandlers, signal?: AbortSignal): Promise<MessageResult>;
   createBatch(model: string, requests: BatchRequest[]): Promise<string>;
-  batchState(model: string, id: string): Promise<BatchState>;
+  batchState(model: string, id: string, size: number): Promise<BatchState>;
   batchResults(model: string, id: string): Promise<BatchAnswer[]>;
 }

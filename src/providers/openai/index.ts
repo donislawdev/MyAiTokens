@@ -2,10 +2,11 @@
 import type { JsonObject } from '../../values.ts';
 import { isObject, asText } from '../../values.ts';
 import { describeFrom, findModel } from '../catalogue.ts';
-import type { ModelRequest, ProviderDefinition } from '../contract.ts';
+import type { ModelRequest, OnlineProvider } from '../contract.ts';
 import { explainStatus } from '../http.ts';
 import { ResponsesClient } from '../responses/client.ts';
 import type { Dialect } from '../responses/dialect.ts';
+import { OpenAiBatches } from './batches.ts';
 import { catalogue, checked, fromList, savesOnRequest } from './models.ts';
 
 const lifetimes = { '5m': '30m', '1h': '12h' };
@@ -21,7 +22,11 @@ const dialect: Dialect = {
     endpoints: [
       { method: 'GET', path: '/models' },
       { method: 'POST', path: '/responses' },
-      { method: 'POST', path: '/responses/input_tokens' }
+      { method: 'POST', path: '/responses/input_tokens' },
+      { method: 'POST', path: '/files' },
+      { method: 'GET', path: /^\/files\/[\w-]{1,100}\/content$/ },
+      { method: 'POST', path: '/batches' },
+      { method: 'GET', path: /^\/batches\/[\w-]{1,100}$/ }
     ],
     headers: ({ key }) => ({ authorization: `Bearer ${key}` }),
     explain(status, detail, payload) {
@@ -51,10 +56,11 @@ const dialect: Dialect = {
     ...(request.web ? { max_tool_calls: request.web.searches + request.web.pages } : {})
   }),
   webTools: () => [{ type: 'web_search' }],
-  models: fromList
+  models: fromList,
+  batches: api => new OpenAiBatches(api, dialect)
 };
 
-export const openai: ProviderDefinition = {
+export const openai: OnlineProvider = {
   id: 'openai',
   assistant: 'GPT',
   company: 'OpenAI',
@@ -66,6 +72,7 @@ export const openai: ProviderDefinition = {
   options: ['showReasoning'],
   reasoningScope: 'model',
   searchOpensPages: true,
+  batch: { rate: 0.5 },
   webSearchPrice: 0.01,
   modelIds: Object.keys(catalogue),
   defaultModel: 'gpt-6.2-sol',

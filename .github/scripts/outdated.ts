@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import runtime from '../../packaging/runtime.json' with { type: 'json' };
-import { providers } from '../../src/providers/registry.ts';
+import { onlineProviders } from '../../src/providers/registry.ts';
 import { errorMessage } from '../../src/values.ts';
 
 interface NodeRelease {
@@ -63,7 +63,7 @@ export function newestWithin(major: number, releases: Release[], now = Date.now(
 // The app counts with the prices that it has inside, and a limit is worth nothing with an old one.
 export function oldPrices(
   now = Date.now(),
-  list: { company: string; checked: string; pricingPage: string }[] = [...providers],
+  list: { company: string; checked: string; pricingPage: string }[] = [...onlineProviders],
   days = 60
 ): string[] {
   // A date that cannot be read is not a recent one.

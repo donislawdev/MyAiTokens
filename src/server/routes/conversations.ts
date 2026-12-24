@@ -1,6 +1,6 @@
 // Conversations: creating, changing, copying, importing, exporting, summarizing, and reviewing many files at once.
 import { previewBatch, submitBatch } from '../../conversation/batch.ts';
-import { compactSession } from '../../conversation/compact.ts';
+import { compactSession, summaryModel } from '../../conversation/compact.ts';
 import { estimateTurn } from '../../agent/estimate.ts';
 import { conversationMarkdown } from '../../conversation/export.ts';
 import { validateImport } from '../../conversation/importer.ts';
@@ -144,7 +144,7 @@ async function compact(state: AppState, { params: [id] }: Call) {
   state.requireIdle(id);
   const settings = store.settingsFor(session);
   // The summary is written by the summary model, so its key and its price are the ones that are needed.
-  const model = settings.summaryModel || settings.model;
+  const model = summaryModel(settings);
   connections.require(model);
   if (!getPrice(model, settings.priceOverrides)) {
     throw fail(`No token prices are known for the summary model "${model}". Choose another summary model in Settings.`);

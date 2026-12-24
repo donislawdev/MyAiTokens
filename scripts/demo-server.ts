@@ -10,8 +10,10 @@
 //             (from the first model that is asked, so any other one answers)
 //   "file"    proposes a new file (Code)                "command"      proposes a command (Code)
 //   "ask"     asks you a question (Code)                "slow"         thinks for about twenty seconds
+//   "rename"  replaces a name in several files (Code)
 //   "unsafe"  writes HTML that must stay text
-// Two providers have no key at first. Any key connects them, except one that begins with "wrong".
+// Two providers have no key at first. Any key connects them, except one that begins with "wrong". Of the programs on this computer, Ollama
+// answers and LM Studio does not.
 import { spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { promises as fs, rmSync } from 'node:fs';
@@ -23,11 +25,11 @@ import { createApp } from '../src/server/app.ts';
 import { listenAnywhere, readPort } from '../src/server/port.ts';
 import { AnthropicClient } from '../src/providers/anthropic/client.ts';
 import { anthropic } from '../src/providers/anthropic/index.ts';
-import type { ModelRequest, ProviderClient, ProviderDefinition } from '../src/providers/contract.ts';
+import type { ModelRequest, OnlineProvider, ProviderClient, ProviderDefinition, RequestAuth } from '../src/providers/contract.ts';
 import { ProviderError } from '../src/providers/errors.ts';
-import { providers } from '../src/providers/registry.ts';
+import { onlineProviders, providers } from '../src/providers/registry.ts';
 import { findProgram } from '../src/project/programs.ts';
-import type { StopReason } from '../src/types.ts';
+import type { ModelInfo, StopReason } from '../src/types.ts';
 import { addSamples } from './demo-samples.ts';
 
 const first = process.argv.includes('--new');
@@ -129,6 +131,13 @@ function script(body): { think: number; note?: string; blocks: any[]; stop: Stop
       stop: 'tool_use'
     };
   }
+  if (wants(/\brename\b/, 'replace_in_files')) {
+    return {
+      think: 120,
+      blocks: [tool('replace_in_files', { old_text: 'summary', new_text: 'dailySummary', whole_word: true })],
+      stop: 'tool_use'
+    };
+  }
   if (wants(/\bcommand\b/, 'run_command')) {
     return {
       think: 120,
@@ -155,6 +164,10 @@ function script(body): { think: number; note?: string; blocks: any[]; stop: Stop
       stop: 'end_turn'
     };
   }
+  if (/at once/.test(asked)) {
+    const lines = Array.from({ length: 200 }, (_, index) => `- Item ${index + 1} of the list`);
+    return { think: 0, blocks: [{ type: 'text', text: lines.join('\n') }], stop: 'end_turn' };
+  }
   return {
     think: /slow/.test(asked) ? 9000 : 700,
     note: 'Compared two ways to structure the answer and kept the shorter one.',
@@ -167,6 +180,8 @@ function script(body): { think: number; note?: string; blocks: any[]; stop: Stop
     stop: 'end_turn'
   };
 }
+// A long text arrives at once, as from a fast model.
+const partsOf = (text: string): string[] => (text.length > 1000 ? [text] : (text.match(/[\s\S]{1,14}/g) ?? []));
 async function* stream(body, signal) {
   const encoder = new TextEncoder();
   const event = data => encoder.encode(`event: ${data.type}\ndata: ${JSON.stringify(data)}\n\n`);
@@ -198,7 +213,7 @@ async function* stream(body, signal) {
   for (const block of blocks) {
     if (block.type === 'text') {
       yield event({ type: 'content_block_start', index, content_block: { type: 'text', text: '' } });
-      for (const part of block.text.match(/[\s\S]{1,14}/g)) {
+      for (const part of partsOf(block.text)) {
         await pause(25);
         signal?.throwIfAborted();
         output += 4;
@@ -239,15 +254,34 @@ const fetchImpl = async (url: string, { body, signal }: RequestInit) => {
   });
 };
 
+async function onlineModels(provider: OnlineProvider, { key }: RequestAuth) {
+  await pause(400);
+  if (key.startsWith('wrong')) {
+    throw new ProviderError(`${provider.company}: The API key is not valid. [401]`, { kind: 'key', status: 401 });
+  }
+  return provider.modelIds.map(id => provider.describe(id));
+}
+async function localModels({ id, company, describe }: ProviderDefinition, { local }: RequestAuth): Promise<ModelInfo[]> {
+  await pause(400);
+  if (id !== 'ollama') {
+    throw new ProviderError(`Could not reach ${company}. Start ${company} on this computer, then try again.`, { kind: 'network' });
+  }
+  const maxInput = ((local?.room ?? 0) * 3) / 4;
+  return [
+    {
+      ...describe('qwen3:8b'),
+      images: false,
+      pdf: false,
+      thinking: { known: true, levels: ['auto', 'off'] },
+      maxInput,
+      maxOutput: maxInput / 3
+    },
+    { ...describe('gemma3:4b'), tools: false, pdf: false, thinking: { known: true, levels: ['auto'] }, maxInput, maxOutput: maxInput / 3 }
+  ];
+}
 // Claude is simulated above the way its API streams. The others follow the same script in the app's own words.
 const simulated = (provider: ProviderDefinition): ProviderClient => ({
-  models: async ({ key }) => {
-    await pause(400);
-    if (key.startsWith('wrong')) {
-      throw new ProviderError(`${provider.company}: The API key is not valid. [401]`, { kind: 'key', status: 401 });
-    }
-    return provider.modelIds.map(id => provider.describe(id));
-  },
+  models: auth => (provider.local ? localModels(provider, auth) : onlineModels(provider, auth)),
   count: async () => ({ tokens: 15520, estimated: true }),
   message: async (request: ModelRequest, { signal }, handlers) => {
     const { think, note, blocks, stop } = script(request);
@@ -271,7 +305,7 @@ const simulated = (provider: ProviderDefinition): ProviderClient => ({
         usage.output_tokens += 60;
         continue;
       }
-      for (const part of block.text.match(/[\s\S]{1,14}/g)) {
+      for (const part of partsOf(block.text)) {
         await pause(25);
         signal?.throwIfAborted();
         usage.output_tokens += 4;
@@ -293,7 +327,7 @@ const simulated = (provider: ProviderDefinition): ProviderClient => ({
 const clients = Object.fromEntries(
   providers.map(provider => [provider.id, provider === anthropic ? new AnthropicClient(fetchImpl) : simulated(provider)])
 );
-const withKey = first ? [] : providers.filter(({ id }) => ['anthropic', 'openai', 'gemini'].includes(id));
+const withKey = first ? [] : onlineProviders.filter(({ id }) => ['anthropic', 'openai', 'gemini'].includes(id));
 const catalogue = '/scripts/catalogue';
 // Keys are saved in the memory of the demo only, so it never touches the ones that this computer keeps for the real app.
 let savedKeys: string | null = null;

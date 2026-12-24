@@ -70,6 +70,7 @@ test('search filters by path, adds context, and also finds files that .gitignore
     '1 matches:\nsrc/a.js-1- one\nsrc/a.js:2: Needle here\nsrc/a.js-3- three\n--'
   );
   assert.equal(formatSearch(await searchFiles(workspace, 'absent')), 'No matches in the project.');
+  assert.equal(formatSearch(await searchFiles(workspace, 'Needle', { matchCase: true })), '1 matches:\nsrc/a.js:2: Needle here');
 });
 
 test('a search says when the project has more files than it can search', async t => {

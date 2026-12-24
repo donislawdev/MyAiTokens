@@ -1,6 +1,7 @@
 // What the same work would have cost with other models: the tokens in the ledger, at the prices of today.
 import type { Comparison } from '../page-data.ts';
 import type { ModelInfo, Rate, UsageRow } from '../types.ts';
+import { findProvider } from '../providers/registry.ts';
 import { calculateCost, getPrice } from './pricing.ts';
 
 // The last 30 calendar days in local time, the ones that the chart of the spending screen shows.
@@ -23,6 +24,8 @@ export function compareModels(rows: UsageRow[], models: ModelInfo[], overrides: 
   const used = charged.filter(comparable);
   const largest = used.reduce((most, row) => Math.max(most, inputOf(row)), 0);
   const costs = models.flatMap(({ id, maxInput }): [string, number][] => {
+    // A model on this computer always costs nothing, which says nothing about the work it would have done.
+    if (findProvider(id)?.provider.local) return [];
     const price = getPrice(id, overrides, now);
     // A model that could not have read the largest request could not have done the work.
     if (!price || (maxInput && largest > maxInput)) return [];

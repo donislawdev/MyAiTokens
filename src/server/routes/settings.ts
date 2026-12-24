@@ -27,22 +27,32 @@ async function saveSettings(state: AppState, { body }: Call) {
   if (Object.keys(input).some(name => !safeWhileRunning.has(name))) state.requireNoRuns();
   const target = isText(input.sessionId) ? input.sessionId : null;
   if (target && input.thinkingLevel !== undefined) state.requireIdle(target);
-  return store.saveSettings(
-    validateSettings(input, store.settings(), model => connections.describe(model), target ? store.conversations.get(target)?.model : '')
+  const before = store.settings();
+  const saved = store.saveSettings(
+    validateSettings(input, before, model => connections.describe(model), target ? store.conversations.get(target)?.model : '')
   );
+  if (saved.localRoom !== before.localRoom) {
+    connections.usePrograms(saved);
+    await connections.loadPrograms();
+  }
+  return saved;
 }
 
 async function connect(state: AppState, { body }: Call) {
   const { store, connections } = state;
   state.requireNoRuns();
   const input = await body();
-  const { use } = await connections.check(input);
+  const { use, port } = await connections.check(input);
   state.requireNoRuns();
   const models = use();
-  const { model } = store.settings();
-  // Whoever never chose a model gets one that works with the key. A choice stays, also while its provider has no key.
-  const usable = model !== defaults.model || connections.connected(model) ? model : connections.startingModel(input.provider);
-  store.saveSettings(validateSettings({ model: usable }, store.settings(), model => connections.describe(model)));
+  const settings = store.settings();
+  const { model } = settings;
+  // Whoever never chose a model gets one that works now. A choice stays, also while its provider is not connected.
+  const usable = model !== defaults.model || connections.connected(model) ? model : connections.startingModel(input.provider) || model;
+  store.saveSettings({
+    ...validateSettings({ model: usable }, settings, model => connections.describe(model)),
+    localPorts: { ...settings.localPorts, ...port }
+  });
   // The key works either way, so a computer that could not save it is a part of the answer and not an error.
   return { models, saved: typeof input.remember === 'boolean' ? await connections.remember(input.provider, input.remember) : null };
 }
@@ -55,6 +65,11 @@ async function disconnect(state: AppState, { body }: Call) {
   const { provider } = await body();
   state.requireNoRuns();
   state.connections.disconnect(provider);
+  const settings = state.store.settings();
+  if (isText(provider) && Object.hasOwn(settings.localPorts, provider)) {
+    const { [provider]: _port, ...localPorts } = settings.localPorts;
+    state.store.saveSettings({ ...settings, localPorts });
+  }
   return { saved: await state.connections.remember(provider, false) };
 }
 

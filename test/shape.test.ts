@@ -43,13 +43,12 @@ const lists = ['public/texts/en.ts'];
 const known: Record<string, Partial<Record<Kind, number>>> = {
   // Runs as a whole inside the page it looks at, so it cannot call a function that stands outside it.
   'scripts/faults.ts faults': { complexity: 41 },
-  'public/views/folder-picker.ts FolderPicker': { 'members of a class': 31 },
-  'src/server/connection.ts Connections': { 'members of a class': 27 }
+  'public/views/folder-picker.ts FolderPicker': { 'members of a class': 31 }
 };
 
 // How often one condition with ? and : stands inside another, and one template inside another. Both are hard to read, and an if or a name for
 // the inner one always helps. The numbers are exact: whoever removes one lowers the number, so that the next one cannot come back unseen.
-const nested = { conditions: 29, templates: 23 };
+const nested = { conditions: 28, templates: 20 };
 
 const { AmpersandAmpersandToken, BarBarToken, CatchClause, ConditionalExpression, SwitchStatement, TryStatement } = SyntaxKind;
 const loops = [

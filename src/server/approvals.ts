@@ -72,14 +72,22 @@ export class Approvals {
       decide(answer);
       return;
     }
-    if (input.always === true) {
-      // "Always allow" remembers this exact command for this project. Commands that always need review cannot be remembered.
-      if (!input.approved || action?.kind !== 'command' || needsManualReview(action.payload)) {
-        throw fail('This command cannot be allowed permanently.');
-      }
-      const settings = this.store.settings();
-      this.store.saveSettings({ ...settings, commandRules: addRule(settings.commandRules, action.payload.repo, action.payload) });
-    }
+    if (input.always === true) this.remember(action, input.approved);
     decide(input.approved);
+    if (input.all === true) for (const other of this.waitingWith(action)) this.waiting.get(other)?.(input.approved);
+  }
+  // "Always allow" remembers this exact command for this project. Commands that always need review cannot be remembered.
+  private remember(action: Action | undefined, approved: boolean) {
+    if (!approved || action?.kind !== 'command' || needsManualReview(action.payload)) {
+      throw fail('This command cannot be allowed permanently.');
+    }
+    const settings = this.store.settings();
+    this.store.saveSettings({ ...settings, commandRules: addRule(settings.commandRules, action.payload.repo, action.payload) });
+  }
+  // The other files in which the same text is replaced: "Save all" and "Reject all" answer for them too.
+  private waitingWith(action: Action | undefined): string[] {
+    const together = (of: Action | undefined) => (of?.kind === 'file' ? of.payload.together?.id : undefined);
+    const id = together(action);
+    return id ? [...this.waiting.keys()].filter(key => together(this.store.actions.get(key)) === id) : [];
   }
 }

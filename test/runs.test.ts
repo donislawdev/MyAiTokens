@@ -1,7 +1,9 @@
 // Turns that keep running without a browser, and several at once.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { RequestProgress } from '../src/agent/progress.ts';
 import { Runs } from '../src/conversation/runs.ts';
+import type { Progress } from '../src/types.ts';
 import { appFixture, readEvents, textResponse } from './support/app.ts';
 import { finished, gate, until, wait } from './support/helpers.ts';
 
@@ -202,4 +204,26 @@ test('the run registry numbers events, trims old ones, and builds snapshots', ()
   assert.equal(runs.snapshot('s1'), null);
   assert.deepEqual(runs.recent.get('s1')!.notices, [{ text: 'Broke', error: true }]);
   assert.equal(runs.since(runs.seq - 1)![0].type, 'done');
+});
+
+test('the words of an answer are a sign of life, and the page hears at once that the answer has begun', t => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
+  const reports: Progress[] = [];
+  const progress = new RequestProgress(
+    (type, data) => {
+      if (type === 'progress') reports.push(data as Progress);
+    },
+    { round: 1, inputTokens: 10, price: { input: 0, output: 0 }, assistant: 'Ollama' }
+  );
+  const { text } = progress.handlers();
+  t.mock.timers.tick(40000);
+  assert.equal(reports.at(-1)!.quietMs, 40000);
+  const before = reports.length;
+  text?.('Still ');
+  text?.('writing.');
+  assert.equal(reports.length, before + 1, 'one report for the new phase, none for every word');
+  assert.notEqual(reports.at(-1)!.phase, reports.at(-2)!.phase);
+  t.mock.timers.tick(10000);
+  progress.stop();
+  assert.equal(reports.at(-1)!.quietMs, 10000);
 });

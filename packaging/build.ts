@@ -1,4 +1,4 @@
-// Makes what people download, for the system it runs on:
+// Makes what people download, for the system and the processor it runs on:
 //   npm run package        into dist/
 // Windows: a ZIP and an installer. macOS: an app. Linux: a folder to extract. Nothing is signed here, that is packaging/sign.ts.
 import { errorMessage } from '../src/values.ts';
@@ -8,9 +8,11 @@ import { makeMacos } from './macos.ts';
 import { makeWindows } from './windows.ts';
 
 const systems: Record<string, { make: () => Promise<void>; kinds: Kind[] }> = {
-  'win32-x64': { make: makeWindows, kinds: ['windows-x64.zip', 'windows-x64.msi'] },
+  'win32-x64': { make: () => makeWindows('x64'), kinds: ['windows-x64.zip', 'windows-x64.msi'] },
+  'win32-arm64': { make: () => makeWindows('arm64'), kinds: ['windows-arm64.zip', 'windows-arm64.msi'] },
   'darwin-arm64': { make: makeMacos, kinds: ['macos-arm64.tar.gz'] },
-  'linux-x64': { make: makeLinux, kinds: ['linux-x64.tar.gz'] }
+  'linux-x64': { make: () => makeLinux('x64'), kinds: ['linux-x64.tar.gz'] },
+  'linux-arm64': { make: () => makeLinux('arm64'), kinds: ['linux-arm64.tar.gz'] }
 };
 try {
   const system = systems[`${process.platform}-${process.arch}`];

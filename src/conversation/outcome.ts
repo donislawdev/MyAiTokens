@@ -41,6 +41,12 @@ function outOfRoom(assistant: string, text: string, lostCalls: boolean) {
   );
 }
 
+// A model that finishes may still have left something out, and the smaller it is, the more often.
+function explainComplete(ending: MessageResult['stop_reason'], assistant: string, text: string, lost: boolean) {
+  if (lost) return about(`A tool call from ${assistant} was incomplete, so it was discarded and nothing was run.`, '');
+  if (text || ending !== 'end_turn') return about('', '');
+  return about(`${assistant} finished without writing an answer.`, 'Press Retry, ask it to go on, or choose another model.');
+}
 function explain(
   { stop_reason, refusal }: MessageResult,
   assistant: string,
@@ -86,10 +92,7 @@ function explain(
         )
       };
     default:
-      return {
-        state: 'complete',
-        ...(lost ? about(`A tool call from ${assistant} was incomplete, so it was discarded and nothing was run.`, '') : about('', ''))
-      };
+      return { state: 'complete', ...explainComplete(stop_reason, assistant, text, lost) };
   }
 }
 

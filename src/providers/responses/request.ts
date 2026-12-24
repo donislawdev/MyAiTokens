@@ -1,7 +1,8 @@
 // Builds the body of a Responses API request from a request in the app's own words.
 import type { ApiMessage, ClientTool, ContentBlock, DocumentBlock, ImageBlock, MediaSource, ToolResultBlock } from '../../types.ts';
-import { isText, type JsonObject } from '../../values.ts';
+import type { JsonObject } from '../../values.ts';
 import type { ModelRequest } from '../contract.ts';
+import { readResult } from '../tool-results.ts';
 import type { Dialect } from './dialect.ts';
 
 const dataUrl = ({ media_type, data }: MediaSource) => `data:${media_type};base64,${data}`;
@@ -16,15 +17,13 @@ const parts = (blocks: ContentBlock[]) =>
     return block.type === 'image' || block.type === 'document' ? [media(block)] : [];
   });
 
-// The API has no field that says that a tool failed.
-const failed = '[The tool reported an error]';
-function result({ tool_use_id, content, is_error }: ToolResultBlock, mediaInside: boolean): { item: JsonObject; after: JsonObject[] } {
-  const blocks: ContentBlock[] = isText(content) ? [{ type: 'text', text: content }] : content;
-  const shown = blocks.filter(block => block.type === 'image' || block.type === 'document');
-  const all: ContentBlock[] = [...(is_error ? [{ type: 'text' as const, text: failed }] : []), ...blocks];
-  const inside = mediaInside && shown.length > 0;
-  const output = inside ? parts(all) : all.flatMap(block => (block.type === 'text' ? [block.text] : [])).join('\n');
-  return { item: { type: 'function_call_output', call_id: tool_use_id, output }, after: inside ? [] : parts(shown) };
+function result(block: ToolResultBlock, mediaInside: boolean): { item: JsonObject; after: JsonObject[] } {
+  const { blocks, text, media } = readResult(block);
+  const inside = mediaInside && media.length > 0;
+  return {
+    item: { type: 'function_call_output', call_id: block.tool_use_id, output: inside ? parts(blocks) : text },
+    after: inside ? [] : parts(media)
+  };
 }
 // The results come first: nothing may stand between a call and its result.
 function userItems(content: ContentBlock[], { mediaInResults }: Dialect): JsonObject[] {
@@ -89,6 +88,11 @@ export function responsesBody(request: ModelRequest, dialect: Dialect): JsonObje
     stream: true,
     ...dialect.fields(request)
   };
+}
+// One request of a batch. Nobody watches it, it is never continued, and a batch has a price of its own whatever the tier.
+export function batchBody(request: ModelRequest, dialect: Dialect): JsonObject {
+  const { stream: _stream, include: _include, service_tier: _tier, ...body } = responsesBody(request, dialect);
+  return body;
 }
 // Counting takes only what the model gets to read.
 export function countBody(request: ModelRequest, dialect: Dialect): JsonObject {

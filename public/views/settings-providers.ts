@@ -1,7 +1,5 @@
 // Settings: the providers and their keys. A key works as soon as it is connected, so nothing here waits for Save.
-import { refreshApp } from '../actions/tasks.ts';
-import { messageOf, post } from '../core/api.ts';
-import { changed } from '../core/changes.ts';
+import { post } from '../core/api.ts';
 import { h, icon } from '../core/dom.ts';
 import { page } from '../core/page.ts';
 import { modelInfo } from '../logic/models.ts';
@@ -12,8 +10,10 @@ import { toggle } from '../parts/field.ts';
 import { outside } from '../parts/markdown-view.ts';
 import { toast } from '../parts/toast.ts';
 import { country, day, t } from '../texts/index.ts';
-import type { ProviderSummary } from '../../src/page-data.ts';
+import type { OnlineSummary } from '../../src/page-data.ts';
 import type { DataUse, ModelInfo } from '../../src/types.ts';
+import { connectForm, reload } from './connect-form.ts';
+import { localSection } from './settings-local.ts';
 import { section, type Form } from './settings-rows.ts';
 
 function kept({ keptDays, keptModels }: DataUse): string {
@@ -22,7 +22,7 @@ function kept({ keptDays, keptModels }: DataUse): string {
     ? t('data.keptModels', { models: keptModels.map(id => modelInfo(page.app, id).name).join(', '), days: keptDays })
     : t('data.kept', { days: keptDays });
 }
-const dataFold = ({ id, company, dataUse }: ProviderSummary) =>
+const dataFold = ({ id, company, dataUse }: OnlineSummary) =>
   fold(`data-${id}`, [t('providers.data', { company })], () =>
     h(
       'div',
@@ -55,14 +55,8 @@ function savedKeysNote(): Node | null {
   return state === 'ready' ? null : note('', t(kind === 'linux' ? 'providers.noKeyring' : 'providers.noSafe'));
 }
 
-async function reload(form: Form) {
-  await refreshApp();
-  changed('open', 'composer');
-  form.redraw();
-}
-
 // `saved` is what the switch says. After it was moved, `provider` is only as new as the last answer of the server.
-async function disconnect(form: Form, { id, company, keySource, inEnvironment }: ProviderSummary, saved: boolean) {
+async function disconnect(form: Form, { id, company, keySource, inEnvironment }: OnlineSummary, saved: boolean) {
   if (
     (saved || keySource === 'safe') &&
     !(await askConfirm({
@@ -80,11 +74,11 @@ async function disconnect(form: Form, { id, company, keySource, inEnvironment }:
   await reload(form);
 }
 // Where the key comes from, when there is nothing to choose about saving it.
-function origin({ keySource, inEnvironment }: ProviderSummary): HTMLElement {
+function origin({ keySource, inEnvironment }: OnlineSummary): HTMLElement {
   const elsewhere = inEnvironment ? 'providers.insteadOfEnvironment' : 'providers.unsaved';
   return h('p', { class: 'fine' }, t(keySource === 'environment' ? 'providers.fromEnvironment' : elsewhere));
 }
-function links(provider: ProviderSummary, leave: () => void): HTMLElement {
+function links(provider: OnlineSummary, leave: () => Promise<void>): HTMLElement {
   const { configured, company, keyPage, pricingPage } = provider;
   return h(
     'div',
@@ -99,7 +93,7 @@ function links(provider: ProviderSummary, leave: () => void): HTMLElement {
     configured ? button({ label: t('providers.disconnect'), kind: 'plain', small: true, onclick: leave }) : null
   );
 }
-const keyField = ({ id, company, configured }: ProviderSummary) =>
+const keyField = ({ id, company, configured }: OnlineSummary) =>
   h('input', {
     class: 'input',
     id: `key-${id}`,
@@ -119,15 +113,10 @@ const workspaceField = (value: string) =>
     value,
     'aria-label': t('providers.workspace')
   });
-function card(form: Form, provider: ProviderSummary): HTMLElement {
+function card(form: Form, provider: OnlineSummary): HTMLElement {
   const { id, assistant, company, configured, keySource, inEnvironment, hasWorkspace, workspaceId } = provider;
-  const problem = h('div');
   const key = keyField(provider);
   const workspace = hasWorkspace ? workspaceField(workspaceId) : null;
-  // With a key in the field the button connects it. Without one it only asks the provider for its models again.
-  const verb = () => t(configured && !key.value ? 'providers.reconnect' : 'providers.connect');
-  const connect = button({ label: verb(), kind: configured ? undefined : 'main', submit: true });
-  const name = (text: string) => connect.lastElementChild?.replaceChildren(text);
   // Hardly anybody needs it, and next to the key it looks like something that is missing.
   const more =
     workspace &&
@@ -137,7 +126,6 @@ function card(form: Form, provider: ProviderSummary): HTMLElement {
       () => h('div', { class: 'stack near' }, h('p', { class: 'fine' }, t('providers.workspaceHint')), workspace),
       { open: !!workspaceId }
     );
-  const fields = h('form', { class: 'provider-key' }, key, connect);
   // A key that is connected already is saved or forgotten at once. Otherwise the switch says what Connect does.
   let remember = canSave() && !inEnvironment ? !configured || keySource === 'safe' : undefined;
   const place = h('p', { class: 'fine' }, wherever(!!remember));
@@ -154,38 +142,33 @@ function card(form: Form, provider: ProviderSummary): HTMLElement {
     warnUnless(saved, on);
     await reload(form);
   };
-  key.addEventListener('input', () => name(verb()));
-  fields.addEventListener('submit', async event => {
-    event.preventDefault();
-    problem.replaceChildren();
-    // The switch can be moved while the provider is still answering.
-    const wanted = remember;
-    if (!key.value.trim() && !configured) {
+  const { node, problem, rename } = connectForm({
+    fields: [key],
+    main: !configured,
+    // With a key in the field the button connects it. Without one it only asks the provider for its models again.
+    verb: () => t(configured && !key.value ? 'providers.reconnect' : 'providers.connect'),
+    waiting: t('providers.checking'),
+    send: () => {
+      if (key.value.trim() || configured) return send();
       key.focus();
-      return;
-    }
-    connect.disabled = true;
-    connect.setAttribute('aria-busy', 'true');
-    name(t('providers.checking'));
-    try {
-      const { models, saved } = await post<{ models: ModelInfo[]; saved: boolean | null }>('/api/connection', {
-        provider: id,
-        key: key.value.trim() || undefined,
-        workspaceId: workspace?.value.trim(),
-        remember: wanted
-      });
-      key.value = '';
-      toast(t('providers.models', { count: models.length }), { kind: 'good' });
-      warnUnless(saved, wanted);
-      await reload(form);
-    } catch (error) {
-      problem.replaceChildren(note('bad', messageOf(error)));
-      problem.scrollIntoView({ block: 'nearest' });
-      connect.disabled = false;
-      connect.removeAttribute('aria-busy');
-      name(verb());
+      return false;
     }
   });
+  const send = async () => {
+    // The switch can be moved while the provider is still answering.
+    const wanted = remember;
+    const { models, saved } = await post<{ models: ModelInfo[]; saved: boolean | null }>('/api/connection', {
+      provider: id,
+      key: key.value.trim() || undefined,
+      workspaceId: workspace?.value.trim(),
+      remember: wanted
+    });
+    key.value = '';
+    toast(t('providers.models', { count: models.length }), { kind: 'good' });
+    warnUnless(saved, wanted);
+    await reload(form);
+  };
+  key.addEventListener('input', rename);
   return h(
     'div',
     { class: 'card provider' },
@@ -197,7 +180,7 @@ function card(form: Form, provider: ProviderSummary): HTMLElement {
       configured ? label(t('providers.connected'), 'good', 'done') : label(t('providers.notConnected'))
     ),
     configured && remember === undefined ? origin(provider) : null,
-    fields,
+    node,
     problem,
     remember === undefined
       ? null
@@ -209,7 +192,7 @@ function card(form: Form, provider: ProviderSummary): HTMLElement {
           }),
           place
         ),
-    links(provider, () => void disconnect(form, provider, !!remember)),
+    links(provider, () => disconnect(form, provider, !!remember)),
     dataFold(provider),
     more
   );
@@ -232,7 +215,8 @@ export const providersPage = (form: Form): Node[] => [
     t('providers.intro'),
     whatIsKey(),
     savedKeysNote(),
-    ...page.app.providers.map(provider => card(form, provider)),
+    ...page.app.providers.flatMap(provider => (provider.local ? [] : [card(form, provider)])),
     h('p', { class: 'row fine' }, icon('shield', 'small'), t('providers.private'))
-  )
+  ),
+  localSection(form)
 ];

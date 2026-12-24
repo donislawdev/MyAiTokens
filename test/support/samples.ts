@@ -3,18 +3,23 @@
 import type { ErrorKind } from '../../src/providers/errors.ts';
 import type { ContentBlock, MessageResult, Usage } from '../../src/types.ts';
 
-interface Samples {
+export interface Samples {
   // One answer as a list of events, and what the app makes of it: reasoning, text, and two tool calls.
   answer: { events: object[]; result: MessageResult };
   // What of that answer has to be in the next request exactly as it came.
   opaque: string[];
   // The output limit cuts the second tool call off.
   cutOff: { events: object[]; kept: ContentBlock['type'][]; discarded: string[] };
-  refusal: object[];
+  // Missing where the API has no way to say that a model refused.
+  refusal?: object[];
   // Events, or fields of events, that this app version does not know.
   unknown: object[];
   // An error in the middle of an answer.
   broken: object;
+  // A program on this computer is asked about the model before it gets the message. This is what it says, by the path of the address.
+  before?: Record<string, object>;
+  // It sends one object per line instead of events.
+  lines?: true;
   errors: { status: number; payload: unknown; kind: ErrorKind; option?: string }[];
 }
 
@@ -124,7 +129,7 @@ interface Variant {
   refusal: { items: object[]; status?: string; incomplete_details?: object };
   errors: Samples['errors'];
 }
-const written = 'Zażółć 🦊 and more.';
+export const written = 'Zażółć 🦊 and more.';
 const path = '{"path":"żółw.md"}';
 export const textItem = (text: string, more = {}) => ({
   id: 'msg_1',
@@ -155,14 +160,17 @@ const item = (output_index: number, whole: object, ...deltas: object[]) => [
 ];
 const textDelta = (delta: string) => ({ type: 'response.output_text.delta', content_index: 0, delta });
 const argumentsDelta = (delta: string) => ({ type: 'response.function_call_arguments.delta', delta });
-const failure = (status: number, code: string | null, message: string, kind: ErrorKind, more = {}) => ({
+export const failure = (status: number, code: string | null, message: string, kind: ErrorKind, more = {}) => ({
   status,
   payload: { error: { message, type: 'invalid_request_error', code, param: null, ...more } },
   kind,
   option: undefined as string | undefined
 });
 
-function responses(provider: string, { reasoning, reasoningDelta, opaque, usage: used, counted, cost, refusal, errors }: Variant): Samples {
+export function responses(
+  provider: string,
+  { reasoning, reasoningDelta, opaque, usage: used, counted, cost, refusal, errors }: Variant
+): Samples {
   const first = { type: 'response.created', response: { id: 'resp_1', status: 'in_progress', output: [] } };
   const native = (whole: object) => ({ provider, item: whole as Record<string, unknown> });
   const charged = cost === undefined ? {} : { cost };
@@ -225,7 +233,7 @@ function responses(provider: string, { reasoning, reasoningDelta, opaque, usage:
   };
 }
 const summaryDelta = (delta: string, summary_index: number) => ({ type: 'response.reasoning_summary_text.delta', summary_index, delta });
-const says = { items: [textItem('', { content: [{ type: 'refusal', refusal: 'I cannot help with that.' }] })] };
+export const says = { items: [textItem('', { content: [{ type: 'refusal', refusal: 'I cannot help with that.' }] })] };
 
 const openai = responses('openai', {
   reasoning: {

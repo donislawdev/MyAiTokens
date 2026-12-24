@@ -25,25 +25,36 @@ export interface SavedKeysSummary {
   kind: SafeKind | null;
   state: SafeState;
 }
-export interface ProviderSummary {
+export type ProviderSummary = OnlineSummary | LocalSummary;
+interface AnySummary {
   id: string;
   assistant: string;
   company: string;
-  keyPage: string;
-  pricingPage: string;
   // The day the bundled prices were compared with the provider's own page.
   checked: string;
-  // `inEnvironment`: there is a key in .env or in the environment, which is the one the app starts with.
   configured: boolean;
-  keySource: 'environment' | 'safe' | 'memory' | null;
-  inEnvironment: boolean;
-  hasWorkspace: boolean;
-  workspaceId: string;
   // What a request in a batch costs, compared with a normal one. Absent when the provider has no batches.
   batchRate?: number;
   // Whether an answer from its web search comes with something of the provider's own to show (/api/sessions/:id/search-notice/:message).
   searchNotice: boolean;
+  noWebSearch: boolean;
+  // Whether its reasoning is shown word for word, and not as a summary.
+  showsAllReasoning: boolean;
+}
+export interface OnlineSummary extends AnySummary {
+  local?: undefined;
+  keyPage: string;
+  pricingPage: string;
   dataUse: DataUse;
+  // `inEnvironment`: there is a key in .env or in the environment, which is the one the app starts with.
+  keySource: 'environment' | 'safe' | 'memory' | null;
+  inEnvironment: boolean;
+  hasWorkspace: boolean;
+  workspaceId: string;
+}
+// A program on this computer: where it answers, where to get it and models for it, and whether it answered when it was asked last.
+export interface LocalSummary extends AnySummary {
+  local: { port: number; page: string; models: string; answers: boolean };
 }
 export interface ActiveRun {
   id: string;

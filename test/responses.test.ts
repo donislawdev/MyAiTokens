@@ -300,6 +300,8 @@ test('an answer that the rules of the provider stopped is a refusal, and a fault
       (error: any) => error instanceof ProviderError && error.kind === kind && /Why\./.test(error.message)
     );
   }
+  // The advice is the same as for a request that was refused at once.
+  await assert.rejects(send(openai, {}, failed('server_error')), { message: /^OpenAI: Why\. This is a problem at OpenAI/ });
   // Ended for a reason this version does not know: the answer stays, and the reason is said to be unknown.
   const { result } = await send(openai, {}, [
     ended([textItem('Part.')], {}, { status: 'incomplete', incomplete_details: { reason: 'something_new' } })

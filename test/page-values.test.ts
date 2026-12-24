@@ -160,6 +160,18 @@ test('a model is found with its provider, its price, and its levels of thinking'
   assert.equal(priceOf(app({ settings: { priceOverrides: { 'claude-opus-5-6': { input: 9, output: 9 } } } }), 'claude-opus-5-6').input, 9);
   assert.deepEqual([modelInfo(app(), 'openai:brand-new').name, modelInfo(app(), 'openai:brand-new').thinking.known], ['brand-new', false]);
   assert.equal(thinkingOf(app(), 'claude-opus-5-6', 'off').level, 'auto', 'a level that this model does not have counts as automatic');
+  const note = (thinking: any) => thinkingOf({ catalogue: [{ id: 'm', name: 'm', thinking }] }, 'm', 'auto').note;
+  assert.deepEqual(
+    [
+      { known: false, levels: ['auto'] },
+      { known: true, levels: ['auto'] },
+      { known: true, levels: ['auto', 'low', 'high'] },
+      { known: true, levels: ['auto', 'low', 'off'] },
+      { known: true, levels: ['auto', 'low', 'off'], minimumOutput: 2048 }
+    ].map(note),
+    ['unknown', 'none', 'always', undefined, 'budget'],
+    'a model that cannot think is not said to think always'
+  );
   const listed = (options: any) =>
     modelGroups(app(), options).map(({ provider: { id }, models: list }: any) => [id, list.map((model: any) => model.id)]);
   assert.deepEqual(listed({}), [['anthropic', ['claude-opus-5-6']]]);

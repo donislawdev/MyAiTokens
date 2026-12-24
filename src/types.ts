@@ -171,9 +171,11 @@ export interface ThinkingSupport {
 }
 // `afterRefusal`: the models that its provider names to answer what this one declined, the best one first. Absent when it names none.
 // `imageTypes`: the only kinds of images the model accepts, when it does not take all that this app can attach.
+// `tools`: false for a model that cannot call tools, so it can hold a conversation but not work on a project.
 export interface ModelInfo {
   id: string;
   name: string;
+  tools?: false;
   maxInput?: number;
   maxOutput?: number;
   images?: boolean;
@@ -185,6 +187,12 @@ export interface ModelInfo {
 export interface Auth {
   key: string;
   workspace: string;
+  local?: LocalAccess;
+}
+// How to reach a program that runs models on this computer: the port where it answers, and how many tokens its models keep in view at once.
+interface LocalAccess {
+  port: number;
+  room: number;
 }
 // The place of the system where saved keys are: the account protection of Windows, the Keychain, or the keyring of a Linux desktop.
 export type SafeKind = 'windows' | 'macos' | 'linux';
@@ -263,6 +271,8 @@ export interface Settings {
   offlineAuto: boolean;
   openAtStart: boolean;
   webCareful: 'commands' | 'all' | 'off';
+  localPorts: Record<string, number>;
+  localRoom: number;
   systemPrompt: string;
 }
 
@@ -346,6 +356,8 @@ export interface FilePayload extends Reviewed {
   folder?: string;
   // The change that this one undoes.
   revertOf?: string;
+  // One of many changes that replace the same text, by the id they share. The page asks about all of them at once.
+  together?: { id: string; from: string; to: string };
   // Only in what the page gets, for a large file: `before` and `after` start and end this many lines from its beginning and end.
   left?: { start: number; end: number };
 }

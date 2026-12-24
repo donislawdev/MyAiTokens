@@ -46,6 +46,9 @@ const look = (root: string) =>
     gitReview(root, {}),
     gitReview(root, { view: 'stat' }),
     gitReview(root, { view: 'log' }),
+    gitReview(root, { view: 'log', path: 'a.txt' }),
+    gitReview(root, { view: 'log', contains: 'one' }),
+    gitReview(root, { view: 'lines', path: 'a.txt', start_line: 1 }),
     listFiles(new Workspace(root)),
     searchFiles(new Workspace(root), 'two')
   ]);
@@ -61,6 +64,11 @@ const planted: Record<string, { settings: string; attributes?: string; trigger: 
     settings: `[filter "lfs"]\n\tprocess = "${program}"\n\trequired = false\n`,
     attributes: '* filter=lfs\n',
     trigger: ['diff']
+  },
+  'a program that makes files readable for a comparison': {
+    settings: `[diff "x"]\n\ttextconv = "sh -c 'echo x > it-ran; cat $0'"\n`,
+    attributes: '* diff=x\n',
+    trigger: ['log', '-Sone']
   },
   'hooks in another folder': { settings: '[core]\n\thooksPath = hooks\n', trigger: ['status'] }
 };
@@ -79,7 +87,8 @@ describe('a project with its own Git settings', { concurrency: true }, () => {
       assert.ok(!existsSync(mark));
       assert.ok(status.available);
       assert.ok(status.files.some(file => file.path === 'a.txt'));
-      assert.deepEqual(status.skippedFilters, attributes ? [/"(.*)"/.exec(settings)![1]] : undefined);
+      const filter = /^\[filter "(.*)"/.exec(settings)?.[1];
+      assert.deepEqual(status.skippedFilters, filter === undefined ? undefined : [filter]);
       if (commits) {
         // A commit is the decision of the person, and without its filter a file would be stored in another form than the project wants.
         await gitCommit(root, 'second', ['a.txt']);

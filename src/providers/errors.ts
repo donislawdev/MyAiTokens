@@ -17,12 +17,15 @@ export class ProviderError extends Error {
   readonly kind: ErrorKind;
   // The HTTP status, when the API refused the request. Then nothing was generated, so nothing was billed.
   readonly status?: number;
+  // Certain also without an answer of the API: it broke off before anything was ordered.
+  readonly unbilled: boolean;
   readonly option?: RequestOption;
-  constructor(message: string, about: { kind: ErrorKind; status?: number; option?: RequestOption; cause?: unknown }) {
+  constructor(message: string, about: { kind: ErrorKind; status?: number; unbilled?: boolean; option?: RequestOption; cause?: unknown }) {
     super(message, { cause: about.cause });
     this.name = 'ProviderError';
     this.kind = about.kind;
     this.status = about.status;
+    this.unbilled = about.unbilled ?? (about.status ?? 0) >= 400;
     this.option = about.option;
   }
 }

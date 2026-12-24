@@ -436,7 +436,7 @@ test('a batch is created, watched, and read at the documented addresses', async 
   });
   const request: any = { model: 'claude-sonnet-5-5', maxTokens: 4096, messages: [user('hello')] };
   assert.equal(await batches.create([{ id: 'f0', request }], auth), 'msgbatch_1');
-  assert.deepEqual(await batches.status('msgbatch_1', auth), { ended: false, counts: { processing: 3 } });
+  assert.deepEqual(await batches.status('msgbatch_1', auth, 1), { ended: false, counts: { processing: 3 } });
   assert.deepEqual(await batches.results('msgbatch_1', auth), [
     { id: 'f0', result: { content: [{ type: 'text', text: 'Fine.' }], usage: { input_tokens: 5 }, stop_reason: 'end_turn' } },
     {
@@ -458,6 +458,6 @@ test('a batch is created, watched, and read at the documented addresses', async 
     ['GET', `${base}/msgbatch_1`, undefined],
     ['GET', `${base}/msgbatch_1/results`, undefined]
   ]);
-  await assert.rejects(batches.status('../../feedback', auth), /blocked by the app privacy policy/);
+  await assert.rejects(batches.status('../../feedback', auth, 1), /blocked by the app privacy policy/);
   assert.equal(calls.length, 3);
 });

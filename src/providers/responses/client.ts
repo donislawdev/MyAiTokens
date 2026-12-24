@@ -1,10 +1,10 @@
 // Talks to a Responses API, whichever provider offers it.
 import type { ContentBlock, MessageResult, ModelInfo, Native, StopReason, ToolUseBlock, Usage, WebSearchResult } from '../../types.ts';
 import { asCount, asObject, asObjects, asText, isObject, isText, type JsonObject } from '../../values.ts';
-import type { FetchLike, ModelRequest, ProviderClient, RequestAuth, StreamHandlers, TokenCount } from '../contract.ts';
+import type { BatchClient, FetchLike, ModelRequest, ProviderClient, RequestAuth, StreamHandlers, TokenCount } from '../contract.ts';
 import { ProviderError, type ErrorKind } from '../errors.ts';
 import { estimateTokens } from '../estimate.ts';
-import { ApiClient } from '../http.ts';
+import { ApiClient, brokenOff } from '../http.ts';
 import type { Dialect } from './dialect.ts';
 import { countBody, responsesBody } from './request.ts';
 import { addCited, citations, readArguments } from '../answer-parts.ts';
@@ -87,20 +87,15 @@ class Answer {
     this.dialect = dialect;
   }
 
-  private error(code: string, message: string): ProviderError {
-    return new ProviderError(`${this.dialect.api.company}: ${message || 'the answer broke off.'}`, {
-      kind: failures[code] ?? 'overloaded'
-    });
+  private error(error: JsonObject): ProviderError {
+    return brokenOff(this.dialect.api, error, failures[asText(error.code)]);
   }
   add(event: JsonObject) {
     const at = Number(event.output_index);
     const delta = asText(event.delta);
     switch (event.type) {
       case 'error':
-        throw this.error(
-          asText(event.code) || asText(asObject(event.error).code),
-          asText(event.message) || asText(asObject(event.error).message)
-        );
+        throw this.error(isObject(event.error) ? event.error : event);
       case 'response.output_item.added':
         return this.begin(at, asObject(event.item));
       case 'response.output_item.done':
@@ -192,7 +187,7 @@ class Answer {
     const reason = asText(asObject(end.incomplete_details).reason);
     if (end.status === 'failed') {
       if (isPolicy(asText(error.code))) return this.refused(asText(error.message));
-      throw this.error(asText(error.code), asText(error.message));
+      throw this.error(error);
     }
     if (reason === 'content_filter') return this.refused(`${company} stopped the answer because of its content rules.`);
     const refusal = items.map(item => partsOf(item, 'refusal', 'refusal')).join('');
@@ -204,12 +199,21 @@ class Answer {
     return { content, usage, stop_reason, ...(discarded.length ? { discarded } : {}), ...this.charged() };
   }
 }
+// An answer that comes in one piece.
+export function readResponse(response: JsonObject, dialect: Dialect): MessageResult {
+  const answer = new Answer({}, dialect);
+  answer.add({ type: 'response.completed', response });
+  return answer.result();
+}
+
 export class ResponsesClient implements ProviderClient {
+  readonly batches?: BatchClient;
   private readonly api: ApiClient;
   private readonly dialect: Dialect;
   constructor(dialect: Dialect, fetchImpl?: FetchLike) {
     this.dialect = dialect;
     this.api = new ApiClient(dialect.api, fetchImpl);
+    this.batches = dialect.batches?.(this.api);
   }
 
   async models(auth: RequestAuth): Promise<ModelInfo[]> {

@@ -3,16 +3,17 @@
 // reads the results when they are ready, and one report is added to the conversation.
 //
 // Batch requests have no tools and no conversation history, so each one only contains the instruction and one file's content.
-import { calculateCost, getPrice, outputLimit, reserveCost } from '../costs/pricing.ts';
-import { guardMessage, money } from '../costs/budget.ts';
-import { readOutcome } from './outcome.ts';
-import { sessionSettings } from './thinking.ts';
+import { calculateCost, getPrice, outputLimit, reserveFor } from '../costs/pricing.ts';
+import { guardMessage } from '../costs/budget.ts';
+import { addReport, rateText, reviewOf } from './batch-report.ts';
+import { checkThinking, sessionSettings } from './thinking.ts';
 import { listFiles } from '../project/file-list.ts';
 import { Workspace } from '../project/workspace.ts';
 import { gitChanges } from '../project/git.ts';
 import { withSafety } from '../safety.ts';
-import { chunks, errorMessage, errorStatus, isInteger, isText, asText } from '../values.ts';
-import type { BatchAnswer, BatchRequest, ModelAccess } from '../providers/contract.ts';
+import { chunks, counted, errorMessage, isText } from '../values.ts';
+import type { BatchRequest, ModelAccess, ModelRequest } from '../providers/contract.ts';
+import { ProviderError } from '../providers/errors.ts';
 import { findProvider, providerOf } from '../providers/registry.ts';
 import type { BatchPreview, ChangedFile } from '../page-data.ts';
 import type { Batch, BatchEntry, BatchFile, Session } from '../types.ts';
@@ -32,61 +33,57 @@ interface BatchScope {
   filter?: unknown;
 }
 
-// How the lower price is called on the screen: "half price", "80% of the normal price".
-const rateText = (rate: number) => (rate === 0.5 ? 'half price' : `${Math.round(rate * 100)}% of the normal price`);
-// A batch can cover a whole project: up to 3,000 files. The conversation only gets a digest of the results when there are more than
-// digestFiles of them. Every review is kept in full and read on demand with read_batch_report.
+// A batch can cover a whole project: up to 3,000 files.
 const batchLimits = {
   files: 3000,
   fileChars: 120000,
-  totalChars: 80e6,
+  totalBytes: 80e6,
   maxTokens: 8000,
   readBytes: 2e6,
-  digestFiles: 30,
-  digestChars: 60000,
-  digestLines: 150,
   savedChars: 20000
 };
-const severities = ['critical', 'high', 'medium', 'low', 'none'];
-const severityRank = (severity: string) => {
-  const index = severities.indexOf(severity);
-  return index < 0 ? 2.5 : index;
-}; // Unrated reviews sort after medium.
 // What a whole-project review leaves out: lock files, minified and generated bundles, images, archives, fonts, binaries, databases.
 const notReviewed =
   /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|composer\.lock|Cargo\.lock|poetry\.lock|Pipfile\.lock|go\.sum|bun\.lockb?)$|\.min\.(js|css)$|\.(map|lock|png|jpe?g|gif|webp|ico|svg|pdf|zip|gz|tgz|tar|7z|rar|woff2?|ttf|otf|eot|mp[34]|mov|avi|wasm|exe|dll|so|dylib|class|jar|pyc|sqlite3?|db|bin|dat)$/i;
-// The first line of every review: SEVERITY: critical|high|medium|low|none, then a short summary.
-export function parseSeverity(text: string): { severity: string; summary: string } {
-  const found = /^\W*SEVERITY\W*:?\W*(critical|high|medium|low|none)\b[\s:\u2014\u2013-]*(.*)$/im.exec(String(text).slice(0, 600));
-  return found ? { severity: found[1].toLowerCase(), summary: found[2].trim().slice(0, 300) } : { severity: 'unrated', summary: '' };
-}
-
 const clipText = (text: string) =>
   text.length > batchLimits.fileChars
     ? `${text.slice(0, batchLimits.fileChars)}\n[Truncated after ${batchLimits.fileChars.toLocaleString('en-US')} characters.]`
     : text;
 
+// A text takes more room in a request than on the disk: line ends, quotation marks, and letters outside of English count more than once.
+const sizeOf = (text: string) => Buffer.byteLength(JSON.stringify(text));
+// How many bytes all requests may have together, and how many each one has besides the text of its file.
+interface Room {
+  total: number;
+  each: number;
+}
 // What is collected for a review, up to its limits, and what is left out, each with the reason.
 class Basket {
   readonly items: ReviewItem[] = [];
   readonly skipped: Skipped[] = [];
-  private total = 0;
+  private readonly room: Room;
+  private used = 0;
+  constructor(room: Room) {
+    this.room = room;
+  }
   // Why a text of this size does not fit any more, or null.
   full(size = 0): string | null {
     if (this.items.length >= batchLimits.files) return `more than ${batchLimits.files} files`;
-    return this.total + size > batchLimits.totalChars ? 'too much text in total' : null;
+    return this.used + this.room.each + size > this.room.total ? 'more text than fits in one batch' : null;
   }
   skip(path: string, reason: string) {
     this.skipped.push({ path, reason });
   }
-  add(path: string, kind: BatchFile['kind'], text: string) {
-    const reason = this.full(text.length);
+  add(path: string, kind: BatchFile['kind'], whole: string) {
+    const text = clipText(whole);
+    const size = sizeOf(text);
+    const reason = this.full(size);
     if (reason) {
       this.skip(path, reason);
       return;
     }
-    this.total += text.length;
-    this.items.push({ path, kind, text: clipText(text) });
+    this.used += this.room.each + size;
+    this.items.push({ path, kind, text });
   }
 }
 
@@ -117,10 +114,7 @@ function chooseFiles(basket: Basket, files: string[], { mode, filter }: BatchSco
     const wanted = files.filter(file => !notReviewed.test(file));
     const left = files.length - wanted.length;
     if (left) {
-      basket.skip(
-        `${left} file${left === 1 ? '' : 's'}`,
-        'lock files, minified or generated bundles, images, archives, and binaries are not reviewed'
-      );
+      basket.skip(counted(left, 'file'), 'lock files, minified or generated bundles, images, archives, and binaries are not reviewed');
     }
     return wanted;
   }
@@ -139,7 +133,7 @@ async function addFiles(basket: Basket, workspace: Workspace, scope: BatchScope)
   for (const chunk of chunks(wanted, 16)) {
     const reason = basket.full(1);
     if (reason) {
-      basket.skip(`${left} more file${left === 1 ? '' : 's'}`, reason);
+      basket.skip(counted(left, 'more file'), reason);
       return;
     }
     const texts = await Promise.all(chunk.map(file => workspace.read(file, true, batchLimits.readBytes).catch(() => null)));
@@ -152,9 +146,9 @@ async function addFiles(basket: Basket, workspace: Workspace, scope: BatchScope)
   }
 }
 
-async function gatherItems(session: Pick<Session, 'repo'>, scope: BatchScope = {}): Promise<Pick<Basket, 'items' | 'skipped'>> {
+async function gatherItems(session: Pick<Session, 'repo'>, scope: BatchScope = {}, room: Room): Promise<Pick<Basket, 'items' | 'skipped'>> {
   const workspace = new Workspace(session.repo);
-  const basket = new Basket();
+  const basket = new Basket(room);
   const { mode } = scope;
   if (mode === 'changed') await addChanges(basket, workspace);
   else if (mode === 'filter' || mode === 'all') await addFiles(basket, workspace, scope);
@@ -171,7 +165,7 @@ async function gatherItems(session: Pick<Session, 'repo'>, scope: BatchScope = {
 
 function buildRequests(
   items: ReviewItem[],
-  { model, maxTokens, system, instruction }: { model: string; maxTokens: number; system: string; instruction: string }
+  { instruction, ...shared }: Omit<ModelRequest, 'messages'> & { instruction: string }
 ): BatchRequest[] {
   const label = {
     diff: 'Changes to review (git diff against the last commit):',
@@ -181,9 +175,7 @@ function buildRequests(
   return items.map((item, index) => ({
     id: `f${index}`,
     request: {
-      model,
-      maxTokens,
-      system,
+      ...shared,
       messages: [
         {
           role: 'user',
@@ -214,26 +206,33 @@ async function prepareBatch({ store, session, models, instruction, scope }: Batc
   }
   const settings = sessionSettings(store, session, models);
   const {
-    provider: { batchRate, company }
+    provider: { batch, company }
   } = providerOf(settings.model);
-  if (!batchRate) {
+  if (!batch) {
     throw new Error(
       `${company} has no batch processing, so batch review does not work with this model. Choose a model of another provider for this conversation.`
     );
   }
   const price = getPrice(settings.model, settings.priceOverrides);
   if (!price) throw new Error('Set token prices for this model in Settings first.');
-  const { items, skipped } = await gatherItems(session, scope);
-  const maxTokens = Math.min(outputLimit(settings, models.describe(settings.model)), batchLimits.maxTokens);
+  const known = models.describe(settings.model);
+  const maxTokens = Math.min(outputLimit(settings, known), batchLimits.maxTokens);
+  const { thinkingLevel: thinking } = settings;
+  checkThinking({ maxTokens, thinkingLevel: thinking }, known);
   const system = withSafety(
     `${session.instructions || settings.systemPrompt}\nYou review one file or one diff at a time. The user reads all of the reviews together afterwards, so state findings briefly, most serious first, with line references. If there is nothing to report, say so in one line.\nBegin every answer with exactly one line in this form: SEVERITY: <critical|high|medium|low|none> - <one short sentence>. Use none when there is nothing to report. The line sorts the reviews of a large project.`
   );
-  const requests = buildRequests(items, { model: settings.model, maxTokens, system, instruction: instruction.trim() });
+  const { items, skipped } = await gatherItems(session, scope, {
+    total: Math.min(batchLimits.totalBytes, batch.maxBytes ?? Infinity),
+    each: sizeOf(system) + sizeOf(instruction) + 600
+  });
+  const requests = buildRequests(items, { model: settings.model, maxTokens, thinking, system, instruction: instruction.trim() });
   // Tokens are estimated from the characters (generously). The allowance is replaced by the real cost when the results are read.
   const tokens = items.map(item => Math.ceil((item.text.length + instruction.length + system.length) / 2.5) + 400);
-  const reserve = tokens.reduce((sum, count) => sum + reserveCost(count, maxTokens, price), 0) * batchRate;
+  const reserve =
+    tokens.reduce((sum, count) => sum + reserveFor({ model: settings.model, maxTokens }, { tokens: count }, price), 0) * batch.rate;
   // What it will most likely cost: the input at the batch price and about 600 tokens of answer per file (the allowance above is the upper bound).
-  const likely = tokens.reduce((sum, count) => sum + calculateCost({ input_tokens: count, output_tokens: 600 }, price), 0) * batchRate;
+  const likely = tokens.reduce((sum, count) => sum + calculateCost({ input_tokens: count, output_tokens: 600 }, price), 0) * batch.rate;
   return {
     settings,
     items,
@@ -273,8 +272,8 @@ export async function submitBatch(input: BatchInput & { models: Pick<ModelAccess
   try {
     remoteId = await models.createBatch(settings.model, requests);
   } catch (error) {
-    // An error response means nothing was queued, so nothing is billed. A broken connection may have created the batch: the allowance stays.
-    if ((errorStatus(error) ?? 0) >= 400) store.spending.update(usageId, {}, 0, false, 'Batch was not created');
+    // Where the connection broke while the batch was ordered, it may exist: the allowance stays.
+    if (error instanceof ProviderError && error.unbilled) store.spending.update(usageId, {}, 0, false, 'Batch was not created');
     throw error;
   }
   const batch = store.batches.add({
@@ -288,122 +287,7 @@ export async function submitBatch(input: BatchInput & { models: Pick<ModelAccess
   return { batch, skipped };
 }
 
-// A part of a report: a title and its lines, or nothing when there are none. What does not fit is counted, and `where` says where it is.
-function listed(title: string, lines: string[], most: number, where = ''): string[] {
-  if (!lines.length) return [];
-  const rest = lines.length - most;
-  return [title, '', ...lines.slice(0, most), ...(rest > 0 ? [`- \u2026 and ${rest} more${where}`] : []), ''];
-}
-
-// A report for a large project: the most serious reviews in full (within a size limit), the rest as one line each, and a count of files
-// without findings. This is what keeps hundreds of reviews readable in one conversation.
-function digestReport(entries: BatchEntry[], batchId: string): string[] {
-  const counts: Record<string, number> = {};
-  for (const entry of entries) counts[entry.severity] = (counts[entry.severity] || 0) + 1;
-  const ranked = entries
-    .filter(entry => entry.ok && entry.severity !== 'none')
-    .sort((a, b) => severityRank(a.severity) - severityRank(b.severity) || a.path.localeCompare(b.path));
-  const full: BatchEntry[] = [];
-  const brief: BatchEntry[] = [];
-  let chars = 0;
-  for (const entry of ranked) {
-    if (severityRank(entry.severity) <= 2.5 && chars + entry.text.length <= batchLimits.digestChars) {
-      full.push(entry);
-      chars += entry.text.length;
-    } else brief.push(entry);
-  }
-  const out = [
-    `Findings: ${[...severities, 'unrated', 'failed']
-      .filter(name => counts[name])
-      .map(name => `${counts[name]} ${name}`)
-      .join(', ')}.`,
-    '',
-    `The full review of every file is saved. Ask for more with read_batch_report (batch ${batchId}): by path, by lowest severity, or page by page.`,
-    ''
-  ];
-  if (full.length) out.push('## Most serious findings', '', ...full.flatMap(entry => [`### ${entry.path}`, '', entry.text, '']));
-  const found = brief.map(entry => `- ${entry.path} - ${entry.severity}: ${entry.summary || 'see the full review'}`);
-  const failed = entries.filter(entry => !entry.ok).map(entry => `- ${entry.path}: ${entry.summary}`);
-  return [
-    ...out,
-    ...listed('## Other findings, one line each', found, batchLimits.digestLines, ' (read_batch_report)'),
-    '## No findings',
-    '',
-    `${counts.none || 0} file${counts.none === 1 ? '' : 's'}.`,
-    '',
-    ...listed('## No result', failed, 20)
-  ];
-}
-
-// Reviews from a saved batch report for the read_batch_report tool: filtered by path text and lowest severity, one page at a time.
-export function readBatchReport(
-  entries: BatchEntry[],
-  { path = '', severity, offset = 0, limit = 20000 }: { path?: unknown; severity?: unknown; offset?: unknown; limit?: number } = {}
-): string {
-  const needle = asText(path).toLowerCase();
-  const lowest = isText(severity) && severities.includes(severity) ? severities.indexOf(severity) : severities.length;
-  const chosen = entries
-    .filter(entry => entry.path.toLowerCase().includes(needle) && severityRank(entry.severity) <= lowest + 0.5)
-    .sort((a, b) => severityRank(a.severity) - severityRank(b.severity) || a.path.localeCompare(b.path));
-  if (!chosen.length) return `No reviews match (${entries.length} reviews in this batch).`;
-  const start = isInteger(offset) && offset > 0 ? offset : 0;
-  const parts: string[] = [];
-  let size = 0;
-  let next = start;
-  for (; next < chosen.length; next++) {
-    const entry = chosen[next];
-    const part = `## ${entry.path} - ${entry.severity}\n\n${entry.text}\n`;
-    if (parts.length && size + part.length > limit) break;
-    parts.push(part);
-    size += part.length;
-  }
-  if (!parts.length) return `No reviews at offset ${start}: ${chosen.length} reviews match.`;
-  return `${parts.join('\n')}${next < chosen.length ? `\n[${chosen.length - next} more reviews match. Call again with offset ${next}.]` : ''}`;
-}
-
-// The report as an answer in the conversation, behind a message that says what was asked.
-function addReport(store: Store, batch: Batch, entries: BatchEntry[], note: string, { rate, cost }: { rate: number; cost: number | null }) {
-  const files = `${batch.files.length} file${batch.files.length === 1 ? '' : 's'}`;
-  const body =
-    entries.length > batchLimits.digestFiles
-      ? digestReport(entries, batch.id)
-      : entries.flatMap(entry => [`## ${entry.path}`, '', entry.text, '']);
-  const report = [
-    `# Batch review \u00b7 ${files}`,
-    '',
-    `Reviewed as a batch, at ${rateText(rate)}${cost === null ? '' : `, about ${money(cost)} in total`}. ${note}.`,
-    '',
-    ...body
-  ].join('\n');
-  store.messages.add(batch.session_id, 'user', [
-    { type: 'text', text: `Batch review of ${files} (${rateText(rate)}): ${batch.instruction}` }
-  ]);
-  store.messages.add(batch.session_id, 'assistant', [{ type: 'text', text: report }]);
-  if (store.conversations.get(batch.session_id)?.title === 'Untitled conversation')
-    store.conversations.rename(batch.session_id, `Batch review \u00b7 ${files}`);
-}
-
 const kindNames: Record<string, string> = { diff: ' (changes)', 'new file': ' (new file)' };
-// The review of one file, or why there is none.
-function reviewOf(answer: BatchAnswer | undefined, assistant: string): Omit<BatchEntry, 'path'> {
-  const outcome = answer && 'result' in answer ? readOutcome(answer.result, assistant) : null;
-  if (outcome && outcome.state !== 'discarded') {
-    const { text, problem } = outcome;
-    return {
-      ok: true,
-      ...parseSeverity(text),
-      text: [text || '(The model returned no text.)', ...(problem ? [`_${problem}_`] : [])].join('\n\n')
-    };
-  }
-  const why = outcome?.problem || (answer && 'failure' in answer && answer.failure) || 'no result';
-  return {
-    ok: false,
-    severity: 'failed',
-    summary: `No review: ${why}`.slice(0, 300),
-    text: `No review: ${why.replace(/\.$/, '')}.`
-  };
-}
-
 // Reads the results of an ended batch, settles its cost, and adds the report to the conversation.
 // Returns { status: 'in_progress' | 'deferred' | 'ended', ... }.
 interface PollInput {
@@ -416,7 +300,7 @@ type PollResult =
   | { status: 'deferred' }
   | { status: 'ended'; cost: number; succeeded: number; failed: number };
 export async function pollBatch({ store, models, batch, busy = () => false }: PollInput & { batch: Batch }): Promise<PollResult> {
-  const remote = await models.batchState(batch.model, batch.remote_id);
+  const remote = await models.batchState(batch.model, batch.remote_id, batch.files.length);
   store.batches.update(batch.id, { checked: new Date().toISOString() });
   if (!remote.ended) return { status: 'in_progress', counts: remote.counts || null };
   const session = store.conversations.get(batch.session_id);
@@ -427,7 +311,7 @@ export async function pollBatch({ store, models, batch, busy = () => false }: Po
   if (!store.batches.isOpen(batch.id) || (session && busy(session.id))) return { status: 'deferred' };
   const price = getPrice(batch.model, store.settings().priceOverrides, new Date(batch.created));
   const provider = findProvider(batch.model)?.provider;
-  const rate = provider?.batchRate ?? 1;
+  const rate = provider?.batch?.rate ?? 1;
   const assistant = provider?.assistant ?? 'The model';
   const byId = new Map(answers.map(answer => [answer.id, answer]));
   const usage = { input_tokens: 0, output_tokens: 0 };
@@ -440,7 +324,7 @@ export async function pollBatch({ store, models, batch, busy = () => false }: Po
       usage.output_tokens += used.output_tokens || 0;
       if (price) cost += charged ?? calculateCost(used, price) * rate;
     }
-    return { path: file.path + (kindNames[file.kind] ?? ''), ...reviewOf(answer, assistant) };
+    return { path: file.path + (kindNames[file.kind] ?? ''), ...reviewOf(answer, assistant, remote.problem) };
   });
   const succeeded = entries.filter(entry => entry.ok).length;
   const failed = entries.length - succeeded;

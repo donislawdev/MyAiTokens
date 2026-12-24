@@ -2,12 +2,13 @@
 import { alwaysAllow, commandText, decide } from '../actions/project.ts';
 import { h, icon, type Entry } from '../core/dom.ts';
 import { page } from '../core/page.ts';
+import { fold, note } from '../parts/bits.ts';
 import { button } from '../parts/button.ts';
 import { codeBox } from '../parts/code.ts';
 import { t } from '../texts/index.ts';
 import type { ActionView } from '../../src/page-data.ts';
-import type { ActionOf } from '../../src/types.ts';
-import { askTitle, details, liveOutput, nameOf } from './action-details.ts';
+import type { ActionOf, FilePayload } from '../../src/types.ts';
+import { askTitle, details, fileChange, filePath, liveOutput, nameOf } from './action-details.ts';
 
 function yes(action: ActionView): string {
   if (action.kind === 'command') return t(action.payload.background ? 'ask.start' : 'ask.run');
@@ -35,6 +36,62 @@ function card(action: ActionView): HTMLElement {
       button({ label: yes(action), icon: 'check', kind: deleting ? 'danger' : 'main', onclick: () => decide(action, true) }),
       action.canRemember ? button({ label: t('ask.always'), onclick: () => alwaysAllow(action) }) : null,
       button({ label: t('ask.reject'), icon: 'close', onclick: () => decide(action, false) })
+    ),
+    h('p', { class: 'fine' }, t('ask.waiting'))
+  );
+}
+type Together = NonNullable<FilePayload['together']>;
+// The same text replaced in many files is one question, with every file and what changes in it.
+function filesCard(changes: ActionOf<'file'>[], { from, to }: Together): HTMLElement {
+  const count = changes.length;
+  const careful = changes.find(({ payload }) => payload.careful)?.payload.careful;
+  const text = t('ask.files', { count });
+  return h(
+    'section',
+    { class: 'card ask', 'aria-label': text },
+    h('header', null, icon('pencil'), h('h3', null, text)),
+    h('div', { class: 'diff-lines' }, h('div', { class: 'diff-plain removed' }, from), h('div', { class: 'diff-plain added' }, to)),
+    careful ? note('warn', t('ask.careful', { what: careful })) : null,
+    changes.map(({ payload }) =>
+      payload.review
+        ? note('warn', t('ask.review', { reason: t('ask.fileReview', { file: filePath(payload), reason: payload.review }) }))
+        : null
+    ),
+    h('p', null, t('ask.filesText')),
+    h(
+      'div',
+      { class: 'ask-files' },
+      changes.map(action =>
+        fold(
+          `ask-${action.id}`,
+          [h('code', { class: 'cut' }, filePath(action.payload))],
+          () =>
+            h(
+              'div',
+              { class: 'stack' },
+              fileChange(action),
+              count > 1
+                ? h(
+                    'div',
+                    { class: 'ask-buttons' },
+                    button({ label: t('ask.save'), icon: 'check', small: true, onclick: () => decide(action, true) }),
+                    button({ label: t('ask.reject'), icon: 'close', small: true, onclick: () => decide(action, false) })
+                  )
+                : null
+            ),
+          { open: count <= 3 }
+        )
+      )
+    ),
+    h(
+      'div',
+      { class: 'ask-buttons' },
+      button({ label: t('ask.filesSave', { count }), icon: 'check', kind: 'main', onclick: () => decide(changes[0], true, { all: true }) }),
+      button({
+        label: t(count > 1 ? 'ask.filesReject' : 'ask.reject'),
+        icon: 'close',
+        onclick: () => decide(changes[0], false, { all: true })
+      })
     ),
     h('p', { class: 'fine' }, t('ask.waiting'))
   );
@@ -86,8 +143,20 @@ function running(action: ActionOf<'command'>): HTMLElement {
 }
 
 export function decisions(): Entry[] {
-  return (page.open?.actions ?? []).flatMap((action): Entry[] => {
+  const actions = page.open?.actions ?? [];
+  const asked = new Set<string>();
+  return actions.flatMap((action): Entry[] => {
     if (action.status === 'pending') {
+      const together = action.kind === 'file' ? action.payload.together : undefined;
+      if (together) {
+        if (asked.has(together.id)) return [];
+        asked.add(together.id);
+        const all = actions.filter(
+          (other): other is ActionOf<'file'> =>
+            other.status === 'pending' && other.kind === 'file' && other.payload.together?.id === together.id
+        );
+        return [{ key: `files-${together.id}`, stamp: all.map(({ id }) => id).join(), draw: () => filesCard(all, together) }];
+      }
       return [
         {
           key: action.id,

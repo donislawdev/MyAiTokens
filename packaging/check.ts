@@ -1,8 +1,8 @@
 // Starts what people download, the way they get it: nothing of this repository is used, and there is no Node.js on the search path.
 //   npm run package && npm run check:package
-// It looks at the packages for the system it runs on. With CHECK_INSTALLER=1 it also installs, updates, and removes the app on Windows. That
-// needs an administrator and changes the computer, so it is meant for a machine that is thrown away afterwards, such as the one of the checks
-// on GitHub. With CHECK_SIGNATURES=1 the packages have to be signed as well.
+// It looks at the packages for the system and the processor it runs on. With CHECK_INSTALLER=1 it also installs, updates, and removes the app
+// on Windows. That needs an administrator and changes the computer, so it is meant for a machine that is thrown away afterwards, such as the
+// one of the checks on GitHub. With CHECK_SIGNATURES=1 the packages have to be signed as well.
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -15,7 +15,7 @@ import { promisify } from 'node:util';
 import manifest from '../package.json' with { type: 'json' };
 import { runningVersion } from '../src/server/open-page.ts';
 import { windowsFolder } from '../src/values.ts';
-import { packageFile, run, tar } from './files.ts';
+import { packageFile, run, tar, type Kind, type Processor } from './files.ts';
 import { program as linuxProgram } from './linux.ts';
 import { bundle, program as macProgram } from './macos.ts';
 import { macProblems, packageProblems, powershell, signatureOf } from './signature.ts';
@@ -23,6 +23,7 @@ import { files, makeInstaller, program as windowsProgram } from './windows.ts';
 
 const { platform } = process;
 const onWindows = platform === 'win32';
+const processor = process.arch as Processor;
 const work = mkdtempSync(path.join(tmpdir(), 'my-ai-tokens-package-'));
 const windows = windowsFolder();
 const system = path.join(windows, 'System32');
@@ -88,20 +89,31 @@ const dataOf = (data: string) =>
     'my-ai-tokens.sqlite'
   );
 
+const packed: Partial<Record<NodeJS.Platform, Kind>> = {
+  win32: `windows-${processor}.zip`,
+  darwin: 'macos-arm64.tar.gz',
+  linux: `linux-${processor}.tar.gz`
+};
+const archive = packageFile(packed[platform]!);
 // Extracts the package like a person does, and says what to start.
 async function extracted(place: string): Promise<string> {
   if (onWindows) {
     await powershell(
       'Add-Type -AssemblyName System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::ExtractToDirectory($env:FROM, $env:TO)',
-      { FROM: packageFile('windows-x64.zip'), TO: place }
+      { FROM: archive, TO: place }
     );
     return path.join(place, 'My AI Tokens', windowsProgram);
   }
-  await run(tar, ['-xzf', packageFile(platform === 'darwin' ? 'macos-arm64.tar.gz' : 'linux-x64.tar.gz'), '-C', place]);
+  await run(tar, ['-xzf', archive, '-C', place]);
   return platform === 'darwin' ? path.join(place, bundle, macProgram) : path.join(place, 'my-ai-tokens', linuxProgram);
 }
 
 describe('the packages', { concurrency: true }, () => {
+  // Windows and macOS also run the Node.js of another processor, and the wrong package would be looked at. GitHub says what it really has.
+  test('these are the packages for this processor', { skip: !process.env.RUNNER_ARCH }, () => {
+    assert.equal(process.arch, process.env.RUNNER_ARCH?.toLowerCase());
+  });
+
   test('the app runs from any folder, on a computer without Node.js', async () => {
     // Spaces, a letter outside of ASCII, and characters that mean something to a shell.
     const data = folder('data-');
@@ -186,7 +198,10 @@ describe('the packages', { concurrency: true }, () => {
       if (platform === 'darwin') {
         return assert.deepEqual(await macProblems(path.join(await extracted(folder('trusted-')), '..', '..', '..')), []);
       }
-      assert.deepEqual(await packageProblems({ program: path.join(files, windowsProgram), installer: packageFile('windows-x64.msi') }), []);
+      assert.deepEqual(
+        await packageProblems({ program: path.join(files, windowsProgram), installer: packageFile(`windows-${processor}.msi`) }),
+        []
+      );
       assert.equal((await signatureOf(path.join(files, 'runtime', 'node.exe'))).status, 'Valid');
     }
   );
@@ -200,11 +215,11 @@ describe('the packages', { concurrency: true }, () => {
       const newer = path.join(folder('newer-'), 'files');
       const update = path.join(work, 'update.msi');
       const data = folder('data-');
-      const installer = packageFile('windows-x64.msi');
+      const installer = packageFile(`windows-${processor}.msi`);
       cpSync(files, newer, { recursive: true });
       const about = path.join(newer, 'app', 'package.json');
       writeFileSync(about, readFileSync(about, 'utf8').replace(`"version": "${manifest.version}"`, `"version": "${next}"`));
-      await makeInstaller(newer, next, update);
+      await makeInstaller(processor, newer, next, update);
       const msiexec = (...args: string[]) =>
         new Promise<number>(resolve =>
           execFile(path.join(system, 'msiexec.exe'), [...args, '/qn', '/norestart'], error => resolve(Number(error?.code ?? 0)))

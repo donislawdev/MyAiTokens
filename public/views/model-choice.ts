@@ -1,23 +1,36 @@
 // The models and the levels of thinking as entries of a list. The message box and the settings offer the same ones.
 import { page } from '../core/page.ts';
-import { modelGroups, modelInfo, priceOf, providerOf, thinkingOf } from '../logic/models.ts';
+import { isFree, modelGroups, modelInfo, priceOf, providerOf, thinkingOf } from '../logic/models.ts';
 import { askText } from '../parts/dialog.ts';
 import type { Choice } from '../parts/menu.ts';
 import { compact, t, wholeMoney } from '../texts/index.ts';
+import type { ProviderSummary } from '../../src/page-data.ts';
 import type { ThinkingLevel } from '../../src/types.ts';
 
 export const priceText = (model: string) => {
   const price = priceOf(page.app, model);
-  return price ? t('model.price', { input: wholeMoney(price.input), output: wholeMoney(price.output) }) : t('model.priceUnknown');
+  if (!price) return t('model.priceUnknown');
+  return isFree(price) ? t('model.free') : t('model.price', { input: wholeMoney(price.input), output: wholeMoney(price.output) });
 };
+// What the prices in a list are for, unless no model in it has one.
+export function priceNote(groups: { choices: Choice<string>[] }[]): string | undefined {
+  const prices = groups.flatMap(({ choices }) => choices.map(({ value }) => priceOf(page.app, value)));
+  return prices.some(price => price && !isFree(price)) ? t('model.priceNote') : undefined;
+}
+function groupName({ assistant, configured, local }: ProviderSummary): string {
+  if (configured) return assistant;
+  return `${assistant} (${t(local ? 'model.notConnected' : 'model.noKey')})`;
+}
 export function modelChoices({ also = '', all = false } = {}): { label: string; choices: Choice<string>[] }[] {
   return modelGroups(page.app, { also, all }).map(({ provider, models }) => ({
-    label: provider.configured ? provider.assistant : `${provider.assistant} (${t('model.noKey')})`,
-    choices: models.map(({ id, name, maxInput }) => ({
+    label: groupName(provider),
+    choices: models.map(({ id, name, maxInput, tools }) => ({
       value: id,
       label: name,
       side: priceText(id),
-      more: maxInput ? t('model.context', { tokens: compact(maxInput) }) : undefined
+      more: [maxInput && t('model.context', { tokens: compact(maxInput) }), tools === false && t('model.chatOnly')]
+        .filter(Boolean)
+        .join(' · ')
     }))
   }));
 }
@@ -46,9 +59,7 @@ export const thinkingChoices = (model: string): Choice<ThinkingLevel>[] =>
     more: t(`thinking.about.${level}`)
   }));
 export function thinkingNote(model: string): string {
-  const { known, budget, canStop } = thinkingOf(page.app, model, 'auto');
-  if (!known) return t('thinking.unknown');
-  if (budget) return t('thinking.budget');
-  return canStop ? '' : t('thinking.always');
+  const { note } = thinkingOf(page.app, model, 'auto');
+  return note ? t(`thinking.${note}`) : '';
 }
 export const modelLabel = (id: string) => modelInfo(page.app, id).name;

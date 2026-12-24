@@ -36,7 +36,9 @@ test('every way an answer can end says what may be kept, what may run, and what 
   };
   assert.deepEqual(read('tool_use'), ['complete', 1, [], '']);
   assert.deepEqual(read('end_turn', [text('Done.')]), ['complete', 0, [], '']);
+  assert.deepEqual(read('end_turn', []), ['complete', 0, [], 'Claude finished without writing an answer.']);
   assert.deepEqual(read('pause_turn', [text('Searching.')]), ['complete', 0, [], '']);
+  assert.deepEqual(read('pause_turn', []), ['complete', 0, [], '']);
   assert.deepEqual(read('refusal', undefined, { refusal }), [
     'discarded',
     0,
@@ -84,7 +86,8 @@ test('whatever an answer contains, nothing runs unless the model asked for it wi
         calls
       );
       if (state === 'discarded') assert.deepEqual([content, written], [[], '']);
-      assert.equal(problem === '', state === 'complete' && !dropped.length);
+      const wordless = result.stop_reason === 'end_turn' && !written;
+      assert.equal(problem === '', state === 'complete' && !dropped.length && !wordless);
     });
   await check(readOutcome);
   // The same check notices a reader that goes by the content alone.
@@ -156,6 +159,19 @@ test('after a refusal, Retry asks another model the same question', async t => {
   await turn(app, session, { retry: true });
   assert.equal(app.bodies.at(-1).model, 'claude-opus-5-5');
   assert.deepEqual(app.bodies.at(-1).messages, [{ role: 'user', content: [text('A question')] }]);
+  assert.equal(app.store.messages.of(session.id).length, 2);
+  assert.equal(lastText(app, session), 'The answer.');
+});
+
+test('an answer without a word says so in the conversation, where it stays, and the turn can be repeated', async t => {
+  const app = await appFixture(t);
+  const session = await app.create();
+  app.queue.push({ content: [{ type: 'thinking', thinking: 'What now?' }], usage, stop_reason: 'end_turn' });
+  const events = await turn(app, session, { text: 'A question' });
+  assert.ok(!events.some(event => event.type === 'notice' || event.type === 'error'));
+  assert.match(lastText(app, session), /^\[Claude finished without writing an answer\. Press Retry/);
+  app.queue.push(textResponse('The answer.'));
+  await turn(app, session, { retry: true });
   assert.equal(app.store.messages.of(session.id).length, 2);
   assert.equal(lastText(app, session), 'The answer.');
 });
@@ -273,7 +289,7 @@ test('a summary that was declined or cut off replaces nothing', async t => {
   for (const [answer, reason] of [
     [refused([text('A summary')]), /Claude declined this request/],
     [{ content: [text('A summ')], usage, stop_reason: 'max_tokens' }, /limit was reached/],
-    [{ content: [], usage, stop_reason: 'end_turn' }, /empty summary/]
+    [{ content: [], usage, stop_reason: 'end_turn' }, /without writing an answer/]
   ] as const) {
     app.queue.push(answer);
     const response = await compact();

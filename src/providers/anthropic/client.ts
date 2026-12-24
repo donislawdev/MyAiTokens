@@ -1,6 +1,6 @@
 // Talks to the Claude API.
 import type { ContentBlock, MessageResult, ModelInfo, Refusal, StopReason, Usage } from '../../types.ts';
-import { isObject } from '../../values.ts';
+import { asCount, asObject, asObjects, asText, isObject, isText } from '../../values.ts';
 import type {
   BatchAnswer,
   BatchClient,
@@ -12,7 +12,7 @@ import type {
   TokenCount
 } from '../contract.ts';
 import { ProviderError } from '../errors.ts';
-import { ApiClient, explainStatus, type ApiDescription } from '../http.ts';
+import { ApiClient, brokenOff, explainStatus, fileTime, type ApiDescription } from '../http.ts';
 import { fromList, type ListedModel } from './models.ts';
 import { betasFor, countBody, messageBody, type MessageBody } from './request.ts';
 
@@ -98,9 +98,7 @@ class Answer {
 
   add(event: any) {
     if (event.type === 'error') {
-      throw new ProviderError(`Anthropic: ${event.error?.message || 'the answer broke off.'}`, {
-        kind: event.error?.type === 'overloaded_error' ? 'overloaded' : 'network'
-      });
+      throw brokenOff(api, asObject(event.error), event.error?.type === 'overloaded_error' ? 'overloaded' : 'network');
     }
     if (event.type === 'message_start') this.usage = { ...event.message?.usage };
     if (event.type === 'content_block_start' && isObject(event.content_block)) this.begin(event.index, event.content_block);
@@ -202,24 +200,14 @@ export class AnthropicClient implements ProviderClient {
 }
 
 // Message Batches: answered within a day (usually much sooner) at half the price. Nothing here streams.
-interface BatchLine {
-  custom_id: string;
-  result: {
-    type: string;
-    message?: Ending & { content?: ContentBlock[]; usage?: Usage };
-    error?: { message?: string; error?: { message?: string } };
-  };
-}
 class AnthropicBatches implements BatchClient {
   private readonly api: ApiClient;
   constructor(client: ApiClient) {
     this.api = client;
   }
   async create(requests: Parameters<BatchClient['create']>[0], auth: RequestAuth) {
-    const { id } = await this.api.json('/messages/batches', {
-      ...auth,
-      body: { requests: requests.map(item => ({ custom_id: item.id, params: messageBody(item.request) })) }
-    });
+    const body = { requests: requests.map(item => ({ custom_id: item.id, params: messageBody(item.request) })) };
+    const { id } = await this.api.json('/messages/batches', { ...auth, body }, fileTime);
     if (typeof id !== 'string' || !id) {
       throw new ProviderError('Anthropic did not say under which name the batch was saved.', { kind: 'network' });
     }
@@ -233,16 +221,21 @@ class AnthropicBatches implements BatchClient {
     };
   }
   async results(id: string, auth: RequestAuth): Promise<BatchAnswer[]> {
-    const text = await (await this.api.request(`/messages/batches/${encodeURIComponent(id)}/results`, auth)).text();
-    if (text.length > 200e6) throw new Error('The batch results are too large to read.');
-    return text
-      .split('\n')
-      .filter(line => line.trim())
-      .map(line => JSON.parse(line) as BatchLine)
-      .map(({ custom_id, result: { type, message = {}, error } }) => {
-        if (type !== 'succeeded') return { id: custom_id, failure: error?.error?.message || error?.message || type };
-        const { content = [], usage = {} } = message;
-        return { id: custom_id, result: { content, usage, ...ending(message, content, usage) } };
-      });
+    const lines = await this.api.lines(`/messages/batches/${encodeURIComponent(id)}/results`, auth);
+    return lines.map(({ custom_id: id, result }) => {
+      const { type, message, error } = asObject(result);
+      if (!isText(id)) throw this.api.unreadable();
+      if (type !== 'succeeded') {
+        const { error: inner, message: outer } = asObject(error);
+        return { id, failure: asText(asObject(inner).message) || asText(outer) || asText(type) || 'Anthropic gave no answer' };
+      }
+      const whole = asObject(message);
+      const usage: Usage = asObject(whole.usage);
+      const { input_tokens = 0, output_tokens = 0 } = usage;
+      // Without the tokens nobody knows what the answer cost.
+      if (asCount(input_tokens) !== input_tokens || asCount(output_tokens) !== output_tokens) throw this.api.unreadable();
+      const content = asObjects(whole.content) as unknown as ContentBlock[];
+      return { id, result: { content, usage, ...ending(whole, content, usage) } };
+    });
   }
 }

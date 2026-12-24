@@ -88,6 +88,39 @@ jobs:
         if: ${{ !cancelled() }}
         run: npm run check:package
 
+  # Computers with an ARM processor. Only Node.js and the packages differ there, so one version is enough, and no screens.
+  arm:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # GitHub has no "latest" for them.
+        os: [ubuntu-24.04-arm, windows-11-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - name: tests
+        run: npm test
+      # The version that packaging/windows.ts asks for.
+      - if: ${{ !cancelled() && runner.os == 'Windows' }}
+        run: dotnet tool install --global wix --version 5.0.2
+      - name: make what people download
+        if: ${{ !cancelled() }}
+        run: npm run package
+      - name: start it like they do, and on Windows also install, update, and remove it
+        if: ${{ !cancelled() }}
+        run: npm run check:package
+        env:
+          CHECK_INSTALLER: '1'
+
   # The installer changes the computer, so a machine that nobody uses again is the place to try it.
   packages:
     name: packages, ${{ matrix.os }}

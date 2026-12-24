@@ -53,6 +53,10 @@ describe('Git', { concurrency: true }, () => {
     await assert.rejects(gitReview(root, { base: '--output=owned.txt' }), /Invalid base/);
     await assert.rejects(gitReview(root, { base: 'a..b' }), /Invalid base/);
     await assert.rejects(gitReview(root, { head: 'HEAD' }), /needs a base/);
+    for (const path of [null, 5, ['a.txt'], {}, '', '../a.txt', '.env']) {
+      for (const view of ['diff', 'log', 'lines'])
+        await assert.rejects(gitReview(root, { view, path, start_line: 1 }), /outside the workspace/);
+    }
     await assert.rejects(gitReview(root, { path: '.env' }), /excluded/);
     // Long output is paged and says how to continue.
     await fs.writeFile(path.join(root, 'app.js'), Array.from({ length: 6000 }, (_, index) => `line number ${index}`).join('\n'));
@@ -60,6 +64,44 @@ describe('Git', { concurrency: true }, () => {
     assert.match(page, /Call git_diff again with offset=\d+/);
     const offset = Number(page.match(/offset=(\d+)/)![1]);
     assert.match(await gitReview(root, { offset }), /characters \d+-\d+ of \d+/);
+  });
+
+  test('git_diff shows which commits changed a file, a text, or some lines, also under the name the file had before', async t => {
+    const root = await fixture(t);
+    const git = (...args) => capture('git', args, root);
+    await gitRepo(root);
+    const commit = async (name: string, text: string, message: string) => {
+      await fs.writeFile(path.join(root, name), text);
+      await git('add', '-A');
+      await git('commit', '-q', '-m', message);
+    };
+    await commit('old.js', 'one\ntwo\nthree\n', 'Start');
+    await commit('.env', 'SECRET=1\n', 'Add a secret');
+    await commit('other.js', 'const other = 1;\n', 'Add the other one');
+    await git('mv', 'old.js', 'app.js');
+    await git('commit', '-q', '-m', 'Give it a better name');
+    await commit('app.js', 'one\nTWO\nthree\n', 'Say it louder');
+    const messages = async (request: object) =>
+      (await gitReview(root, request))
+        .split('\n')
+        .filter(line => /^[a-f\d]{7,} \d{4}-\d\d-\d\d /.test(line))
+        .map(line => line.replace(/^\S+ \S+ /, ''));
+    assert.deepEqual(await messages({ view: 'log', path: 'app.js' }), ['Say it louder', 'Give it a better name', 'Start']);
+    assert.deepEqual(await messages({ view: 'log', path: 'app.js', base: 'HEAD~1' }), ['Say it louder']);
+    assert.deepEqual(await messages({ view: 'log', contains: 'other' }), ['Add the other one']);
+    assert.deepEqual(await messages({ view: 'log', contains: 'SECRET' }), []);
+    assert.deepEqual(await messages({ view: 'lines', path: 'app.js', start_line: 2, end_line: 2 }), ['Say it louder', 'Start']);
+    assert.match(await gitReview(root, { view: 'lines', path: 'app.js', start_line: 2 }), /-two\n\+TWO/);
+    const refused: [object, RegExp][] = [
+      [{ view: 'log', path: '.env' }, /excluded/],
+      [{ view: 'log', contains: '' }, /1 to 500/],
+      [{ view: 'lines', path: '.env', start_line: 1 }, /excluded/],
+      [{ view: 'lines', start_line: 1 }, /needs the path/],
+      [{ view: 'lines', path: 'app.js', start_line: 0 }, /start_line/],
+      [{ view: 'lines', path: 'app.js', start_line: 3, end_line: 2 }, /start_line/],
+      [{ view: 'lines', path: 'app.js', start_line: 900 }, /has only 3 lines/]
+    ];
+    for (const [request, reason] of refused) await assert.rejects(gitReview(root, request), reason);
   });
 
   test('git status output is parsed, including renames and untracked files', () => {

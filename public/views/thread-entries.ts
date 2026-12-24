@@ -5,7 +5,7 @@ import { composer } from '../core/composer.ts';
 import { h, icon, type Entry } from '../core/dom.ts';
 import { busy, live, modelName, openId, page } from '../core/page.ts';
 import { diffLines } from '../logic/diff.ts';
-import { afterRefusal } from '../logic/models.ts';
+import { afterRefusal, providerOf } from '../logic/models.ts';
 import { stepText } from '../logic/steps.ts';
 import {
   changesByQuestion,
@@ -168,11 +168,13 @@ function answerEntry(item: Extract<Item, { type: 'answer' }>, last: boolean, idl
       )
   };
 }
+export function thoughts(key: string, model: string, text: string): HTMLElement {
+  const title = t(providerOf(page.app, model)?.showsAllReasoning ? 'message.thinkingAll' : 'message.thinking');
+  return fold(key, [icon('thinking', 'small'), title], () => prose(text), { class: 'thinking' });
+}
 function workNode(part: Work, running: boolean): HTMLElement {
   if ('thinking' in part) {
-    return fold(`thinking-${part.id}`, [icon('thinking', 'small'), t('message.thinking')], () => prose(part.thinking), {
-      class: 'thinking'
-    });
+    return thoughts(`thinking-${part.id}`, part.model, part.thinking);
   }
   const {
     step: { id, tool, input, state }

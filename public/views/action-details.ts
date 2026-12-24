@@ -13,7 +13,7 @@ import type { ActionView } from '../../src/page-data.ts';
 import type { ActionOf, CommandPayload, FilePayload, PackageFinding } from '../../src/types.ts';
 
 // A file in an added folder is written the way the model names it: @folder/path.
-const filePath = (payload: FilePayload, path = payload.path) => `${payload.folder ? `@${payload.folder}/` : ''}${path}`;
+export const filePath = (payload: FilePayload, path = payload.path) => `${payload.folder ? `@${payload.folder}/` : ''}${path}`;
 
 type NameKey = Extract<TextKey, `action.name.${string}`>;
 function fileName(payload: FilePayload): [IconName, NameKey, string] {
@@ -88,7 +88,7 @@ function commandResult(result: string | null | undefined): CommandResult | null 
   return { output: result, end: '', failed: true };
 }
 
-const fileChange = ({ id, payload }: FileAction): HTMLElement => {
+export const fileChange = ({ id, payload }: FileAction): HTMLElement => {
   if (payload.directory) return h('p', { class: 'quiet' }, t(payload.directory === 'create' ? 'diff.folderCreate' : 'diff.folderRemove'));
   if (payload.renameTo) return h('p', { class: 'quiet' }, t('diff.moveNote'));
   return diffView(id, payload);

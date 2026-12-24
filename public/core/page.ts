@@ -56,6 +56,8 @@ export const titleOf = (id: string) => summaryOf(id)?.title || t('conversation.u
 export const assistant = () => providerOf(page.app, model())?.assistant ?? t('message.assistant');
 export const company = () => providerOf(page.app, model())?.company ?? t('message.provider');
 export const modelName = (id: string) => modelInfo(page.app, id).name;
+// Whether the model in use runs on this computer: nothing is sent out, and nothing is charged.
+export const here = () => !!providerOf(page.app, model())?.local;
 export const keyMissing = () => providerOf(page.app, model())?.configured !== true;
 
 export const waitingActions = (): ActionView[] => (live() ? (page.open?.actions.filter(action => action.status === 'pending') ?? []) : []);

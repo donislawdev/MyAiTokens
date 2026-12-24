@@ -47,7 +47,7 @@ function prices(form: Form): HTMLElement {
   const model = pricesOf;
   const name = modelInfo(page.app, model).name;
   const texts = edits.priceTexts(model);
-  const known = priceOf({ prices: page.app.prices, settings: { ...page.app.settings, priceOverrides: {} } }, model);
+  const known = priceOf({ ...page.app, settings: { ...page.app.settings, priceOverrides: {} } }, model);
   const field = (part: 'input' | 'output') => {
     const input = h('input', {
       class: 'input',
@@ -228,7 +228,7 @@ const safetyPage = (form: Form): Node[] => [
 type SettingsPage = 'providers' | 'model' | 'spending' | 'context' | 'code' | 'safety' | 'prompts' | 'app';
 // `atOnce`: what is done on this page works right away, so there is nothing to save.
 const pages: Record<SettingsPage, { icon: IconName; draw: (form: Form) => Node[]; settings: (keyof Settings)[]; atOnce?: true }> = {
-  providers: { icon: 'key', draw: providersPage, settings: [], atOnce: true },
+  providers: { icon: 'key', draw: providersPage, settings: ['localRoom'], atOnce: true },
   model: { icon: 'model', draw: modelsPage, settings: ['systemPrompt', 'priceOverrides'] },
   spending: {
     icon: 'coins',
@@ -358,7 +358,7 @@ export function openSettings(start?: SettingsPage, provider = '') {
   });
   current = { dialog, go, refresh };
   go(name);
-  if (provider) content.querySelector<HTMLElement>(`#key-${provider}`)?.focus();
+  if (provider) content.querySelector<HTMLElement>(`#key-${provider}, #port-${provider}`)?.focus();
 }
 // A task that starts or ends decides whether everything can be saved.
 export const watchSettings = () => drawOn(['run', 'app'], () => current?.refresh());

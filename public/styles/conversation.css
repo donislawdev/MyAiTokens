@@ -73,6 +73,7 @@
 .ask > header > .icon { color: var(--warn); }
 .ask h3 { font-size: var(--text-read); overflow-wrap: anywhere; }
 .ask-buttons { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.ask-files { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
 .packages { display: grid; gap: var(--s1); }
 .packages > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .running-output > pre { max-height: var(--chart); }

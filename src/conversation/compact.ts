@@ -3,13 +3,13 @@
 // rules as chat: reserve first, settle afterwards, and keep the allowance if the request fails.
 import { PaidRequests } from '../costs/paid-request.ts';
 import { getPrice, outputLimit, reserveFor } from '../costs/pricing.ts';
-import { planCompaction, sharedMessages, transcript } from './context.ts';
+import { longestTranscript, planCompaction, sharedMessages, transcript } from './context.ts';
 import { readOutcome } from './outcome.ts';
 import { leastThinking } from './thinking.ts';
 import type { ModelAccess, ModelRequest } from '../providers/contract.ts';
-import { providerOf } from '../providers/registry.ts';
+import { helperFor, providerOf } from '../providers/registry.ts';
 import { withSafety } from '../safety.ts';
-import type { Emit, Session, Settings } from '../types.ts';
+import type { Emit, ModelInfo, Session, Settings } from '../types.ts';
 import type { Store } from '../data/store.ts';
 
 const system = withSafety(`You compress conversations so that an AI assistant can continue them after the older messages are removed.
@@ -29,6 +29,17 @@ Keep exact identifiers. Do not invent anything that is not in the conversation. 
 // A summary is short, but the model's reasoning shares this limit. It does not follow Maximum output tokens, which is about answers.
 const maxTokens = 16000;
 
+// Summaries can use a cheaper model than the conversation itself.
+export const summaryModel = ({ model, summaryModel: chosen }: Pick<Settings, 'model' | 'summaryModel'>) =>
+  helperFor(model, chosen) || model;
+// The size of a request, in tokens, from which older messages are summarized: the one in Settings, or three quarters of what a model with less
+// room can read. 0 is never.
+export const summarizeAt = ({ compactAt }: Pick<Settings, 'compactAt'>, { maxInput = Infinity }: Pick<ModelInfo, 'maxInput'>) =>
+  Math.min(compactAt, maxInput * 0.75);
+// The transcript has to fit next to the instructions above. A token has about three characters.
+const transcriptLimit = ({ maxInput = Infinity }: Pick<ModelInfo, 'maxInput'>) =>
+  Math.max(3000, Math.min(longestTranscript, (maxInput - 2000) * 3));
+
 interface CompactionInput {
   store: Store;
   session: Session;
@@ -47,18 +58,18 @@ export async function compactSession({
   turnCost = 0,
   settings = store.settings()
 }: CompactionInput) {
-  // Summaries can use a cheaper model than the conversation itself.
-  const model = settings.summaryModel || settings.model;
+  const model = summaryModel(settings);
   const price = getPrice(model, settings.priceOverrides);
   if (!price) throw new Error(`No token prices are known for the summary model "${model}". Choose another summary model in Settings.`);
   const messages = sharedMessages(store, session.id);
-  const plan = planCompaction(messages, store.messages.compaction(session.id), settings.compactKeep);
+  const about = models.describe(model);
+  const most = transcriptLimit(about);
+  const plan = planCompaction(messages, store.messages.compaction(session.id), settings.compactKeep, most);
   if (!plan) {
     throw Object.assign(new Error('There is nothing to summarize yet. The most recent turns are always kept as written.'), {
       code: 'NOTHING'
     });
   }
-  const about = models.describe(model);
   // Not cached: it is sent once.
   const request: ModelRequest = {
     model,
@@ -71,7 +82,7 @@ export async function compactSession({
         content: [
           {
             type: 'text',
-            text: `<conversation>\n${transcript(messages.slice(plan.from, plan.to), plan.previousSummary)}\n</conversation>\n\n${instruction}`
+            text: `<conversation>\n${transcript(messages.slice(plan.from, plan.to), plan.previousSummary, most)}\n</conversation>\n\n${instruction}`
           }
         ]
       }

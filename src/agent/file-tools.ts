@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import type { FolderSet } from '../project/folders.ts';
 import { listFiles } from '../project/file-list.ts';
 import { formatListing, formatSearch } from '../project/listing.ts';
-import { outlineFile, readSymbol } from '../project/outline.ts';
+import { findSymbol, outlineFile, readSymbol } from '../project/outline.ts';
 import { searchFiles } from '../project/search.ts';
 import type { ToolInput, ToolResultPart } from '../types.ts';
 import { errorMessage, isText } from '../values.ts';
@@ -101,6 +101,7 @@ export class FileReader {
       context: input.context,
       mode: input.mode,
       regex: input.regex === true,
+      matchCase: input.match_case === true,
       offset: input.offset
     });
     for (const match of [...result.matches, ...(result.files || [])]) match.path = workspace.prefix + match.path;
@@ -114,8 +115,8 @@ export class FileReader {
     return outlineFile(where.workspace, where.path);
   }
   async readSymbol(input: ToolInput): Promise<string> {
-    const where = this.file(input);
-    return readSymbol(where.workspace, where.path, input.name);
+    const where = this.scope(input.path);
+    return where.path ? readSymbol(where.workspace, where.path, input.name) : findSymbol(where.workspace, input.name);
   }
 
   handlers() {

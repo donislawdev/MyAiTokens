@@ -42,6 +42,8 @@ const halfPrice = { ids: ['gemini-3.8-flash', 'gemini-3.6-flash'], until: Date.U
 // From this day on, Gemini 4 charges a quarter more for input that it saves for the next request.
 const paidSaving = Date.UTC(2027, 0, 12);
 export const isGemini4 = (id: string) => /^gemini-(4-|helium)/.test(id);
+// What this one reads again from an earlier request costs as much in a batch as outside of it, so it is not counted as saved there.
+export const savedAtFullPrice = (id: string) => id.startsWith('gemini-3.1-pro');
 export function price(id: string, at: Date): Price | null {
   const usual = findModel(catalogue, id)?.price;
   if (!usual) return null;

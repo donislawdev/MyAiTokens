@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import { appName } from '../../public/core/brand.ts';
 import { capture, desktopEnvironment } from '../project/commands.ts';
+import { replaceFile } from '../project/disk.ts';
 import { windowsPowerShell } from '../project/programs.ts';
 import type { SafeKind } from '../types.ts';
 import { errorCode } from '../values.ts';
@@ -64,7 +65,7 @@ export function windowsSafe(folder: string, windows?: string): KeySafe {
       const temporary = `${file}.${randomUUID()}.tmp`;
       try {
         await fs.writeFile(temporary, locked, { flag: 'wx', mode: 0o600 });
-        await fs.rename(temporary, file);
+        await replaceFile(temporary, file);
       } finally {
         await fs.rm(temporary, { force: true });
       }

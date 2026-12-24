@@ -1,16 +1,18 @@
 // File changes proposed by the model, and undoing them.
 import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
+import type { FileHandle } from 'node:fs/promises';
 import path from 'node:path';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { tools } from '../src/agent/tools.ts';
 import * as approvalModule from '../src/project/approval.ts';
 import * as checksModule from '../src/project/checks.ts';
 import { rootPath } from '../src/project/paths.ts';
 import { applyChange, proposeChange } from '../src/project/proposal.ts';
 import { Workspace } from '../src/project/workspace.ts';
+import { errorMessage } from '../src/values.ts';
 import { appFixture, fixture, loosely, textResponse, toolResponse, turn } from './support/app.ts';
-import { read, toolResults } from './support/helpers.ts';
+import { read, toolResults, wait } from './support/helpers.ts';
 
 const { reverseProposal } = loosely(approvalModule);
 const { syntaxProblem } = loosely(checksModule);
@@ -20,6 +22,45 @@ const present = (app, file) =>
     () => true,
     () => false
   );
+
+// Saves a change of "one" to "two" while the file is open, as in an editor or a virus scanner that is just reading it.
+async function savedWhileOpen(t: TestContext, meanwhile: (open: FileHandle) => Promise<unknown>) {
+  const root = await fixture(t);
+  const workspace = new Workspace(await rootPath(root));
+  const file = path.join(root, 'a.txt');
+  const open = await fs.open(file, 'wx+');
+  try {
+    await open.writeFile('one\n');
+    const edit = await proposeChange(workspace, 'edit_file', { path: 'a.txt', old_text: 'one', new_text: 'two' });
+    const [outcome] = await Promise.all([applyChange(workspace, edit).catch(errorMessage), meanwhile(open)]);
+    assert.deepEqual(await fs.readdir(root), ['a.txt']);
+    return [outcome, await workspace.read('a.txt')];
+  } finally {
+    await open.close();
+  }
+}
+test('a file that another program is just reading is saved once that program is done', async t => {
+  const outcome = await savedWhileOpen(t, async open => {
+    await wait(100);
+    await open.close();
+  });
+  assert.deepEqual(outcome, ['Saved a.txt', 'two\n']);
+});
+test(
+  'a file that stays open in another program is left alone, and so is what that program saves meanwhile',
+  { skip: process.platform !== 'win32' && 'only Windows does not replace an open file' },
+  async t => {
+    const [reason, text] = await savedWhileOpen(t, async () => {});
+    assert.match(reason, /open in another program/);
+    assert.equal(text, 'one\n');
+    const changed = await savedWhileOpen(t, async open => {
+      await wait(100);
+      await open.write('new', 0);
+    });
+    assert.match(changed[0], /changed/);
+    assert.equal(changed[1], 'new\n');
+  }
+);
 
 test('delete_file and rename_file are proposed, applied, and protected like other edits', async t => {
   const root = await fixture(t);

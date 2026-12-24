@@ -9,6 +9,8 @@ export const asObjects = (value: unknown): JsonObject[] => (Array.isArray(value)
 export const asText = (value: unknown): string => (isText(value) ? value : '');
 export const asCount = (value: unknown): number => (typeof value === 'number' && value > 0 ? value : 0);
 export const isTextList = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
+// A number with what it counts: 1 file, 3 files.
+export const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? '' : 's'}`;
 // Many files are read, and Git is started, a few at a time.
 export function* chunks<T>(list: T[], size: number): Generator<T[]> {
   for (let start = 0; start < list.length; start += size) yield list.slice(start, start + size);

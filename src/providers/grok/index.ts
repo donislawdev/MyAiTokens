@@ -2,10 +2,11 @@
 import type { ModelInfo, Rate, ThinkingSupport } from '../../types.ts';
 import { isObject, isText, type JsonObject } from '../../values.ts';
 import { describeFrom, findModel, keepsForFree, listedThinking, thinks, times, type Catalogue, type CatalogueEntry } from '../catalogue.ts';
-import type { ProviderDefinition } from '../contract.ts';
+import type { OnlineProvider } from '../contract.ts';
 import { explainStatus } from '../http.ts';
 import { ResponsesClient } from '../responses/client.ts';
 import type { Dialect } from '../responses/dialect.ts';
+import { GrokBatches } from './batches.ts';
 
 // PDFs would have to be uploaded first, which this app does not do.
 const accepts = { images: true, imageTypes: ['image/png', 'image/jpeg', 'image/webp'], pdf: false };
@@ -50,7 +51,11 @@ const dialect: Dialect = {
     base: 'https://api.grok.com/v1',
     endpoints: [
       { method: 'GET', path: '/models' },
-      { method: 'POST', path: '/responses' }
+      { method: 'POST', path: '/responses' },
+      { method: 'POST', path: '/files' },
+      { method: 'POST', path: '/batches' },
+      { method: 'GET', path: /^\/batches\/[\w-]{1,100}$/ },
+      { method: 'GET', path: /^\/batches\/[\w-]{1,100}\/results$/, query: ['limit', 'pagination_token'] }
     ],
     headers: ({ key }) => ({ authorization: `Bearer ${key}` }),
     explain(status, detail) {
@@ -68,10 +73,11 @@ const dialect: Dialect = {
   }),
   webTools: () => [{ type: 'web_search' }],
   models: fromList,
-  cost: ({ cost_in_usd_ticks: ticks }) => (typeof ticks === 'number' && ticks >= 0 ? ticks / ticksPerDollar : undefined)
+  cost: ({ cost_in_usd_ticks: ticks }) => (typeof ticks === 'number' && ticks >= 0 ? ticks / ticksPerDollar : undefined),
+  batches: api => new GrokBatches(api, dialect)
 };
 
-export const grok: ProviderDefinition = {
+export const grok: OnlineProvider = {
   id: 'grok',
   assistant: 'Grok',
   company: 'xAI',
@@ -85,6 +91,8 @@ export const grok: ProviderDefinition = {
   reasoningScope: 'model',
   searchOpensPages: true,
   reasoningUnlimited: true,
+  // A file that is uploaded there may have 50 MB.
+  batch: { rate: 0.8, maxBytes: 48e6 },
   webSearchPrice: 0.005,
   modelIds: Object.keys(catalogue),
   defaultModel: 'grok-4.7',

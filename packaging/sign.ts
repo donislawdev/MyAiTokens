@@ -15,9 +15,9 @@ import { findProgram } from '../src/project/programs.ts';
 import { errorMessage } from '../src/values.ts';
 import pin from './codesign.json' with { type: 'json' };
 import { describeContents } from './contents.ts';
-import { dist, packageFile, run, tar, type Kind } from './files.ts';
+import { dist, packageFile, run, tar, type Kind, type Processor } from './files.ts';
 import { bundle, program as macProgram } from './macos.ts';
-import { digestOf, files, gh, packages, pageProblems, readPage, refuse, repository, tag, writeSums } from './release.ts';
+import { digestOf, files, gh, machines, packages, pageProblems, readPage, refuse, repository, tag, writeSums } from './release.ts';
 import { daysLeft, findCertificate, findSigntool, packageProblems, sign } from './signature.ts';
 import { extract, files as folder, findWix, makeFiles, makeInstaller, makeZip, program } from './windows.ts';
 
@@ -125,11 +125,14 @@ async function windowsIsReady(): Promise<SignFile> {
   };
 }
 // The program first, because both packages hold it, and then the installer itself. A ZIP cannot be signed.
-async function signWindows(signFile: SignFile) {
+async function signWindows(processor: Processor, signFile: SignFile) {
+  const installer = packageFile(`windows-${processor}.msi`);
   await signFile(program, path.join(folder, program));
-  await Promise.all([makeZip(), makeInstaller()]);
-  await signFile(files.msi, packageFile('windows-x64.msi'));
+  await Promise.all([makeZip(processor), makeInstaller(processor)]);
+  await signFile(path.basename(installer), installer);
 }
+// One after the other, because both are made in the same folder.
+const processors: Processor[] = ['x64', 'arm64'];
 
 // --- The release ---
 // The files of the tag, as GitHub has built and tried them. Without a look at the statement that comes with them, this would sign whatever
@@ -160,14 +163,16 @@ function fetchBuild(): (kind: Kind) => string {
   ) as { databaseId: number }[];
   if (!build) throw new Error(`The workflow "release" has not succeeded for ${tag}.`);
   const place = placeOf('unsigned');
-  const wanted = [files.zip, files.macos, files.linux].sort();
+  const wanted = packages.filter(name => !name.endsWith('.msi'));
   rmSync(place, { recursive: true, force: true });
   mkdirSync(place, { recursive: true });
-  for (const system of ['windows', 'macos', 'ubuntu']) {
-    gh('run', 'download', String(build.databaseId), '--name', `unsigned-${tag}-${system}-latest`, '--dir', place);
+  for (const machine of machines) {
+    gh('run', 'download', String(build.databaseId), '--name', `unsigned-${tag}-${machine}`, '--dir', place);
   }
-  const found = readdirSync(place).sort();
-  refuse(found.join() === wanted.join() ? [] : [`The build has ${found.join(', ')}, and not ${wanted.join(', ')}.`]);
+  const found = readdirSync(place);
+  refuse(
+    new Set(found).symmetricDifference(new Set(wanted)).size ? [`The build has ${found.join(', ')}, and not ${wanted.join(', ')}.`] : []
+  );
   for (const name of wanted) {
     gh(
       'attestation',
@@ -230,18 +235,23 @@ const steps: Record<(typeof stepNames)[number], (mac?: string) => Promise<void>>
       macIsReady(mac);
       await signMac(mac, app, app);
     }
-    await makeFiles();
-    await signWindows(signFile);
-    console.log(`\n${[...(mac ? [app] : []), packageFile('windows-x64.zip'), packageFile('windows-x64.msi')].join('\n')}`);
+    for (const processor of processors) {
+      await makeFiles(processor);
+      await signWindows(processor, signFile);
+    }
+    const made = processors.flatMap(processor => [packageFile(`windows-${processor}.zip`), packageFile(`windows-${processor}.msi`)]);
+    console.log(`\n${[...(mac ? [app] : []), ...made].join('\n')}`);
   },
   async release(mac) {
     const signFile = await windowsIsReady();
     macIsReady(mac!);
     const built = fetchBuild();
     await signMac(mac!, built('macos-arm64.tar.gz'), packageFile('macos-arm64.tar.gz'));
-    await extract(built('windows-x64.zip'));
-    await signWindows(signFile);
-    cpSync(built('linux-x64.tar.gz'), packageFile('linux-x64.tar.gz'));
+    for (const processor of processors) {
+      await extract(built(`windows-${processor}.zip`));
+      await signWindows(processor, signFile);
+      cpSync(built(`linux-${processor}.tar.gz`), packageFile(`linux-${processor}.tar.gz`));
+    }
     upload();
     await waitForPage(10);
   },

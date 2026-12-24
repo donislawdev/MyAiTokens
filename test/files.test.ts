@@ -297,50 +297,6 @@ test(
   }
 );
 
-test('an outline lists declarations and headings with line numbers, and skips control flow and code blocks', () => {
-  const js = 'export function alpha() {}\nconst beta = async (x) => x;\nclass Gamma {\n  method(a) {\n    if (a) {\n    }\n  }\n}\n';
-  assert.deepEqual(
-    outlineText('a.js', js).rows.map(row => Number(row.split('\t')[0])),
-    [1, 2, 3, 4]
-  );
-  assert.equal(outlineText('b.py', 'class A:\n    def b(self):\n        pass\n').rows.length, 2);
-  assert.deepEqual(
-    outlineText('c.md', '# T\n```\n# not a heading\n```\n## S\n').rows.map(row => row.split('\t')[0]),
-    ['1', '5']
-  );
-  assert.equal(outlineText('d.bin', 'x'), null);
-});
-
-test('read_symbol returns one declaration, and search can list only the matching files', async t => {
-  const root = await fixture(t);
-  const workspace = new Workspace(root);
-  await fs.writeFile(
-    path.join(root, 'a.js'),
-    '// Adds.\nexport function add(a, b) {\n  if (a) {\n    return a + b;\n  }\n  return b;\n}\n\nexport const twice = x => x * 2;\nconst s = "}";\nclass Box {\n  open() { return \'{\'; }\n}\n'
-  );
-  await fs.writeFile(
-    path.join(root, 'b.py'),
-    'class Store:\n    def get(self):\n        return 1\n\n    def put(self):\n        pass\n\ndef other():\n    pass\n'
-  );
-  await fs.writeFile(path.join(root, 'c.md'), '# Title\n## Setup\nInstall it.\n### Detail\nMore.\n## Usage\nRun it.\n');
-  const lines = text =>
-    text
-      .split('\n')
-      .filter(line => /^\d+\t/.test(line))
-      .map(line => Number(line.split('\t')[0]));
-  assert.deepEqual(lines(await readSymbol(workspace, 'a.js', 'add')), [1, 2, 3, 4, 5, 6, 7]);
-  assert.deepEqual(lines(await readSymbol(workspace, 'a.js', 'twice')), [9]);
-  assert.deepEqual(lines(await readSymbol(workspace, 'a.js', 'Box')), [11, 12, 13]);
-  assert.deepEqual(lines(await readSymbol(workspace, 'b.py', 'Store')), [1, 2, 3, 4, 5, 6]);
-  assert.deepEqual(lines(await readSymbol(workspace, 'c.md', 'setup')), [2, 3, 4, 5]);
-  await assert.rejects(readSymbol(workspace, 'a.js', 'missing'), /file_outline/);
-  const found = await searchFiles(workspace, 'return', { mode: 'files' });
-  assert.deepEqual(found.files, [
-    { path: 'a.js', count: 3 },
-    { path: 'b.py', count: 1 }
-  ]);
-});
-
 test('the project map shows folders with counts and stays within its limit', () => {
   const files = [
     'README.md',

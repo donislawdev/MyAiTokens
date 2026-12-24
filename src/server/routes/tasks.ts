@@ -15,11 +15,18 @@ async function sendMessage(state: AppState, { params: [id], body, send, response
   // Images and PDFs arrive as base64, which makes this the only route that needs a large body.
   const input = await body(22e6);
   state.requireIdle(id);
+  await connections.prepare(store.settingsFor(state.conversation(id)).model);
+  state.requireIdle(id);
   const session = state.conversation(id);
   const settings = sessionSettings(store, session, connections);
   const model = connections.describe(settings.model);
   connections.require(settings.model);
   if (!getPrice(settings.model, settings.priceOverrides)) throw fail('Configure pricing for this model in Settings.');
+  if (session.mode === 'code' && model.tools === false) {
+    throw fail(
+      `${model.name} cannot use tools, and a Code conversation needs them to read files. Choose another model, or ask in a Chat conversation.`
+    );
+  }
   const { maxTokens } = input;
   if (maxTokens !== undefined && !(isInteger(maxTokens) && maxTokens >= 128 && maxTokens <= settings.maxTokens)) {
     throw fail('An answer can be shorter than the length in Settings, but not longer.');

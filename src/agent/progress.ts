@@ -48,8 +48,12 @@ export class RequestProgress {
     };
   }
   private touch(phase: string) {
-    this.lastToken = Date.now();
+    // Not every API reports anything besides the words themselves before the end, so they are a sign of life as well.
+    this.lastToken = this.lastEvent = Date.now();
+    if (this.phase === phase) return;
     this.phase = phase;
+    // Not only with the next tick, or the page would say for a moment that nothing has come yet.
+    this.emit('progress', this.snapshot());
   }
   private status(text: string) {
     this.emit('status', { text });

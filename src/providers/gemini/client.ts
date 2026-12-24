@@ -2,10 +2,12 @@
 import type { ContentBlock, MessageResult, ModelInfo, Native, Usage, WebSearchResult } from '../../types.ts';
 import { asCount, asObject, asObjects, asText, isObject, isText, type JsonObject } from '../../values.ts';
 import { addCited, citations, readArguments } from '../answer-parts.ts';
-import type { FetchLike, ModelRequest, ProviderClient, RequestAuth, StreamHandlers, TokenCount } from '../contract.ts';
+import type { BatchClient, FetchLike, ModelRequest, ProviderClient, RequestAuth, StreamHandlers, TokenCount } from '../contract.ts';
 import { ProviderError, type ErrorKind } from '../errors.ts';
 import { estimateTokens } from '../estimate.ts';
-import { ApiClient, explainStatus, type ApiDescription } from '../http.ts';
+import { ApiClient, brokenOff, explainStatus, type ApiDescription } from '../http.ts';
+import { GeminiBatches } from './batches.ts';
+import { isBlocked } from './blocked.ts';
 import { fromList, isGemini4 } from './models.ts';
 import { interactionBody } from './request.ts';
 
@@ -16,7 +18,9 @@ const api: ApiDescription = {
   base: 'https://generativelanguage.googleapis.com/v1beta',
   endpoints: [
     { method: 'GET', path: '/models', query: ['pageSize'] },
-    { method: 'POST', path: '/interactions' }
+    { method: 'POST', path: '/interactions' },
+    { method: 'POST', path: /^\/models\/gemini-[\w.-]{1,100}:batchGenerateContent$/ },
+    { method: 'GET', path: /^\/batches\/[\w-]{1,100}$/ }
   ],
   headers: ({ key }) => ({ 'x-goog-api-key': key }),
   explain(status, detail) {
@@ -38,8 +42,6 @@ const failures: Record<string, ErrorKind> = {
   invalid_request: 'request',
   failed_precondition: 'request'
 };
-// Answers that Google's rules stopped. Asking again changes nothing.
-const blocked = new Set(['safety', 'recitation', 'language', 'prohibited_content', 'spii', 'blocklist', 'content_blocked']);
 
 // A request from this size on is saved for the next one, unless that is turned off.
 const smallestSaved = 4096;
@@ -106,12 +108,12 @@ class Answer {
         return this.fail(asObject(event.error));
     }
   }
-  private fail({ code, message }: JsonObject) {
-    if (blocked.has(asText(code))) {
-      this.stopped = asText(message);
+  private fail(error: JsonObject) {
+    if (isBlocked(error.code)) {
+      this.stopped = asText(error.message);
       return;
     }
-    throw new ProviderError(`${company}: ${asText(message) || 'the answer broke off.'}`, { kind: failures[asText(code)] ?? 'overloaded' });
+    throw brokenOff(api, error, failures[asText(error.code)]);
   }
   private begin(index: number, step: JsonObject) {
     this.steps.set(index, step);
@@ -276,9 +278,11 @@ function append(step: JsonObject, list: 'content' | 'summary', part: JsonObject)
 }
 
 export class GeminiClient implements ProviderClient {
+  readonly batches: BatchClient;
   private readonly api: ApiClient;
   constructor(fetchImpl?: FetchLike) {
     this.api = new ApiClient(api, fetchImpl);
+    this.batches = new GeminiBatches(this.api);
   }
 
   async models(auth: RequestAuth): Promise<ModelInfo[]> {

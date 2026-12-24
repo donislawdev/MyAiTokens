@@ -265,7 +265,7 @@ test('a whole-project batch is previewed first, skips lock files, and a large re
   const entries = app.store.batches.report(batch.id, session.id);
   assert.equal(entries.length, 40);
   assert.equal(app.store.batches.report(batch.id, 'another-session'), null);
-  const { readBatchReport, parseSeverity } = await import('../src/conversation/batch.ts');
+  const { readBatchReport, parseSeverity } = await import('../src/conversation/batch-report.ts');
   assert.deepEqual(parseSeverity('SEVERITY: High \u2014 Weak check\nrest'), { severity: 'high', summary: 'Weak check' });
   assert.deepEqual(parseSeverity('No rating here'), { severity: 'unrated', summary: '' });
   const serious = readBatchReport(entries, { severity: 'high' });
@@ -275,4 +275,90 @@ test('a whole-project batch is previewed first, skips lock files, and a large re
   assert.match(paged, /\[\d+ more reviews match\. Call again with offset 3\.\]$/);
   assert.match(readBatchReport(entries, { path: '.js', offset: 38 }), /^## f\d\d\.js - none[\s\S]*## f\d\d\.js - none/);
   assert.match(readBatchReport(entries, { path: 'nothing-like-this' }), /No reviews match \(40 reviews/);
+});
+
+test('a batch follows the provider: how much it takes, how much the model thinks, and what is set aside for it', async t => {
+  const created: any[] = [];
+  const app = await appFixture(t, {
+    also: ['gemini', 'grok', 'deepseek'],
+    batches: {
+      create: async requests => {
+        created.push(requests);
+        return `batch-${created.length}`;
+      }
+    }
+  });
+  // Google takes 20 MB, so not all of these: a letter such as this one has three bytes.
+  await Promise.all(
+    Array.from({ length: 60 }, (_, index) => fs.writeFile(path.join(app.root, `big${index}.txt`), '\u20ac'.repeat(119000)))
+  );
+  await fs.writeFile(path.join(app.root, 'a.md'), 'alpha');
+  await app.request('/api/settings', { thinkingLevel: 'low' });
+  const session = await app.create('code');
+  const post = (filter: string, preview = false) =>
+    app.request(`/api/sessions/${session.id}/batch`, { instruction: 'Check it', scope: 'filter', filter, preview });
+  const use = (model: string) => app.request(`/api/sessions/${session.id}`, { model }, { method: 'PATCH' });
+  assert.equal((await use('gemini:gemini-helium')).status, 200);
+  const { files, skipped, skippedExamples } = await (await post('.txt', true)).json();
+  assert.ok(files > 48 && files < 54, String(files));
+  assert.equal(files + skipped, 60);
+  assert.match(skippedExamples[0].reason, /more text than fits in one batch/);
+
+  assert.equal((await post('.md')).status, 201);
+  assert.equal((await use('grok:grok-4.7')).status, 200);
+  assert.equal((await post('.md')).status, 201);
+  const asked = created.map(([{ request }]) => [request.model, request.thinking, request.maxTokens]);
+  assert.deepEqual(asked, [
+    ['gemini-helium', 'low', 8000],
+    ['grok-4.7', 'low', 8000]
+  ]);
+  // The answer alone: half of 8,000 tokens at $7.50, and 80% of twice as many at $12 (the price of a long request), because nothing limits
+  // how much Grok thinks. The question adds a little.
+  const [xai, google] = app.store.spending.ledger(session.id).map(row => row.cost);
+  assert.ok(google > 0.03 && google < 0.035, String(google));
+  assert.ok(xai > 0.1536 && xai < 0.17, String(xai));
+
+  assert.equal((await use('deepseek:deepseek-v4-pro')).status, 200);
+  assert.match((await (await post('.md')).json()).error, /DeepSeek has no batch processing/);
+});
+
+test('a batch that ended without answers says why for every file, and costs nothing', async t => {
+  const answers: any[] = [];
+  let broken: ProviderError | null = null;
+  const app = await appFixture(t, {
+    batches: {
+      create: async () => {
+        if (broken) throw broken;
+        return 'batch-1';
+      },
+      status: async (_id, _auth, size) => ({ ended: size === 2, problem: 'OpenAI: Enqueued token limit reached.' }),
+      results: async () => answers
+    }
+  });
+  const session = await app.create('code');
+  for (const name of ['a.txt', 'b.txt']) await fs.writeFile(path.join(app.root, name), name);
+  const post = () => app.request(`/api/sessions/${session.id}/batch`, { instruction: 'Check it', scope: 'filter', filter: '.txt' });
+  const report = () => app.store.messages.of(session.id).at(-1).content[0].text;
+  await post();
+  await app.pollBatches();
+  assert.match(report(), /0 reviewed, 2 without a result/);
+  assert.match(report(), /## b\.txt\s+No review: OpenAI: Enqueued token limit reached\.\n/);
+  assert.equal(app.store.spending.ledger(session.id)[0].cost, 0);
+
+  // The model used all of its room to think, which is paid for and is no review.
+  const usage = { input_tokens: 1000, output_tokens: 8000 };
+  answers.push({ id: 'f0', result: { content: [], usage, stop_reason: 'max_tokens' } });
+  await post();
+  await app.pollBatches();
+  assert.match(report(), /0 reviewed, 2 without a result/);
+  assert.match(report(), /## a\.txt\s+No review: The output token limit was reached before Claude produced an answer\.\n/);
+  assert.ok(app.store.spending.ledger(session.id)[0].cost > 0);
+
+  // The upload broke off: nothing was ordered. The order broke off: it may have arrived, so the money stays set aside.
+  for (const unbilled of [true, false]) {
+    broken = new ProviderError('Could not reach OpenAI.', { kind: 'network', unbilled });
+    assert.equal((await post()).status, 400);
+    const [{ cost, estimated }] = app.store.spending.ledger(session.id);
+    assert.deepEqual([cost > 0, estimated], unbilled ? [false, 0] : [true, 1]);
+  }
 });

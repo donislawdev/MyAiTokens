@@ -6,7 +6,7 @@ import type { Emit, MessageResult, Price, Session, Settings, Usage, WayOut } fro
 import { errorStatus } from '../values.ts';
 import { guardMessage, LimitError, roomForTurn } from './budget.ts';
 import { OutputMeter } from './output-meter.ts';
-import { calculateCost, interruptedCost, interruptedUsage } from './pricing.ts';
+import { calculateCost, interruptedCost, interruptedUsage, isFree } from './pricing.ts';
 
 interface PaidRequest {
   request: ModelRequest;
@@ -80,7 +80,8 @@ export class PaidRequests {
       const rejected = (errorStatus(error) ?? 0) >= 400 && !Object.keys(observed).length;
       const usage = rejected ? {} : interruptedUsage({ observed, inputTokens, outputTokens: meter.tokens });
       const cost = rejected ? 0 : interruptedCost(usage, price, reserve);
-      settle(usage, cost, !rejected, rejected ? undefined : interruptedNote);
+      // Where nothing can be charged, there is no amount to compare with a bill later.
+      settle(usage, cost, !rejected && !isFree(price), rejected ? undefined : interruptedNote);
       return { ok: false, error, rejected, cost, usage };
     }
     // Some providers say what they charged. That is the truth. The calculation is only as good as the price list.

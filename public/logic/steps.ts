@@ -27,6 +27,7 @@ const steps: Record<string, (input: ToolInput) => [IconName, StepKey, string?]> 
   search_files: input => ['search', 'step.search', text(input.query)],
   file_outline: input => ['file', 'step.outline', text(input.path)],
   edit_file: input => ['pencil', 'step.edit', text(input.path)],
+  replace_in_files: input => ['pencil', 'step.replace', `${text(input.old_text)} > ${text(input.new_text)}`],
   create_file: input => ['plus', 'step.create', text(input.path)],
   create_directory: input => ['folder-plus', 'step.createFolder', text(input.path)],
   delete_file: input => ['trash', 'step.delete', text(input.path)],
