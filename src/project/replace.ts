@@ -29,7 +29,7 @@ function checked({ old_text: from, new_text: to }: ReplaceInput): { from: string
   if (from === to) throw new Error('old_text and new_text are the same.');
   return { from, to };
 }
-const inWord = '[\\p{L}\\p{N}_$]';
+const inWord = String.raw`[\p{L}\p{N}_$]`;
 const patternOf = (from: string, whole: boolean) =>
   new RegExp(whole ? `(?<!${inWord})${RegExp.escape(from)}(?!${inWord})` : RegExp.escape(from), 'gu');
 

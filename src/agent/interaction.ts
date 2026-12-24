@@ -2,7 +2,7 @@
 import { cleanFolders } from '../project/folders.ts';
 import { rootPath } from '../project/paths.ts';
 import type { ToolInput } from '../types.ts';
-import { isObject, isText } from '../values.ts';
+import { counted, isObject, isText } from '../values.ts';
 import { changeNotes, cleanNotes } from './notes.ts';
 import type { CodeContext, ToolHandlers } from './turn-context.ts';
 
@@ -54,7 +54,7 @@ async function remember({ store, session, actions, careful }: CodeContext, input
   if (waiting && !(await actions.decide(waiting))) throw new Error('The user did not approve saving these notes.');
   const { total, removed } = changeNotes(store, session.repo, add, remove);
   const missing = remove.length - removed.length;
-  const result = `Saved. This project has ${total} note${total === 1 ? '' : 's'}; new conversations here start with them (this one is not updated).${missing > 0 ? ` ${missing} note(s) to remove were not found.` : ''}`;
+  const result = `Saved. This project has ${counted(total, 'note')}; new conversations here start with them (this one is not updated).${missing > 0 ? ` ${missing} note(s) to remove were not found.` : ''}`;
   actions.update(waiting ?? actions.create('memory', { add, remove: removed }), 'completed', result);
   return result;
 }

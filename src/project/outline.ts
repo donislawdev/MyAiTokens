@@ -1,13 +1,15 @@
 // Reading a project from above: the functions and headings of a file, where one of them ends, and a compact tree of all files.
 import { searchFiles } from './search.ts';
 import type { Workspace } from './workspace.ts';
+import { counted } from '../values.ts';
 
 const maxParseBytes = 8e6; // These functions read a file whole.
 // A longer line was made by a program, and one made to be slow would keep the patterns below busy for hours.
 const maxLine = 1000;
 
-const sqlDefinition =
-  /^\s*create\s+(or\s+(replace|alter)\s+)?((temp|temporary|unique|materialized|unlogged|global|local)\s+)*(table|view|function|procedure|proc|trigger|index|type|schema|sequence)\b/i;
+const sqlKinds = ['table', 'view', 'function', 'procedure', 'proc', 'trigger', 'index', 'type', 'schema', 'sequence'].join('|');
+const sqlExtras = ['temp', 'temporary', 'unique', 'materialized', 'unlogged', 'global', 'local'].join('|');
+const sqlDefinition = new RegExp(String.raw`^\s*create\s+(or\s+(replace|alter)\s+)?((${sqlExtras})\s+)*(${sqlKinds})\b`, 'i');
 // Lines that start a function, class, type, or heading, per kind of file. A simple pattern match, not a parser:
 // cheap, and good enough to know where to read.
 const outlinePatterns: [RegExp, RegExp[]][] = [
@@ -67,7 +69,7 @@ function symbolEnd(name: string, lines: string[], start: number): number {
 function wordEnd(lines: string[], start: number): number {
   const first = lines[start - 1];
   // On one line: `def name = value`, or with its `end`.
-  if (/\bend\s*[,)]?\s*$/.test(first) || /^\s*def\s+[\w.?!]+(\([^)]*\))?\s*=\s/.test(first)) return start;
+  if (/\bend\s*[,)]?$/.test(first.trimEnd()) || /^\s*def\s+[\w.?!]+(\([^)]*\))?\s*=\s/.test(first)) return start;
   const own = indentOf(first);
   const last = lines.findIndex((line, index) => index >= start && /^\s*end\b/.test(line) && indentOf(line) <= own);
   return last < 0 ? Math.min(lines.length, start + 200) : last + 1;
@@ -169,7 +171,7 @@ export function projectMap(files: string[], limit = 6000): { text: string; cut: 
       for (const name of node.files) if (!add(`${pad}${name}`)) return;
     } else if (!add(`${pad}[${node.files.length} files: ${kinds(node.files)}]`)) return;
     for (const [name, child] of [...node.dirs].sort((a, b) => a[0].localeCompare(b[0]))) {
-      if (!add(`${pad}${name}/ (${child.total} file${child.total === 1 ? '' : 's'})`)) return;
+      if (!add(`${pad}${name}/ (${counted(child.total, 'file')})`)) return;
       if (depth < deepest) walk(child, depth + 1, deepest);
     }
   };
@@ -226,15 +228,25 @@ function wantedName(name: unknown): string {
   if (typeof name !== 'string' || !name.trim() || name.length > 200) throw new Error('Give the name of a function, class, or heading.');
   return name.trim();
 }
+// Types can stand inside types, so this goes from the first < to the last >.
+function withoutTypes(part: string): string {
+  const from = part.indexOf('<');
+  const to = part.lastIndexOf('>');
+  return from >= 0 && to > from ? part.slice(0, from) + part.slice(to + 1) : part;
+}
 // A declaration often mentions other names too: `function start(options: Options)` is not where Options is declared. So one where the name
 // comes first, right after the words of the language, counts more than one that only mentions it.
 const mentionsOnly = (line: string, name: string) => {
-  const before = line
+  const start = line
     .slice(0, line.search(named(name)) + 1)
-    // What may stand in front of a name: attributes, `pub(crate)`, the receiver of a method in Go, the types in <…>, and a namespace.
+    // What may stand in front of a name: attributes, `pub(crate)`, the receiver of a method in Go, a namespace, and the types in <…>.
     .replace(/^\s*(\[[^\]]*\]\s*)+/, '')
     .replace(/^\s*(pub|func)\s*\([^)]*\)/, '')
-    .replace(/<[^()=]*>|::/g, '');
+    .replaceAll('::', '');
+  const before = start
+    .split(/([()=])/)
+    .map(withoutTypes)
+    .join('');
   return /[(=:<]|\b(extends|implements|for|on)\b/i.test(before);
 };
 

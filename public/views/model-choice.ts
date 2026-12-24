@@ -4,6 +4,7 @@ import { modelGroups, modelInfo, priceOf, providerOf, thinkingOf } from '../logi
 import { askText } from '../parts/dialog.ts';
 import type { Choice } from '../parts/menu.ts';
 import { compact, t, wholeMoney } from '../texts/index.ts';
+import type { ProviderSummary } from '../../src/page-data.ts';
 import type { ThinkingLevel } from '../../src/types.ts';
 
 export const priceText = (model: string) => {
@@ -11,9 +12,13 @@ export const priceText = (model: string) => {
   if (price && !price.input && !price.output) return t('model.free');
   return price ? t('model.price', { input: wholeMoney(price.input), output: wholeMoney(price.output) }) : t('model.priceUnknown');
 };
+function groupName({ assistant, configured, local }: ProviderSummary): string {
+  if (configured) return assistant;
+  return `${assistant} (${t(local ? 'model.notConnected' : 'model.noKey')})`;
+}
 export function modelChoices({ also = '', all = false } = {}): { label: string; choices: Choice<string>[] }[] {
   return modelGroups(page.app, { also, all }).map(({ provider, models }) => ({
-    label: provider.configured ? provider.assistant : `${provider.assistant} (${t(provider.local ? 'model.notConnected' : 'model.noKey')})`,
+    label: groupName(provider),
     choices: models.map(({ id, name, maxInput, tools }) => ({
       value: id,
       label: name,

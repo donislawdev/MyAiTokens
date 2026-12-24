@@ -2,7 +2,6 @@
 import type { MessageResult, StopReason } from '../../types.ts';
 import { asCount, asObject, asObjects, asText, isObject, isText, type JsonObject } from '../../values.ts';
 import type { BatchAnswer, RequestAuth } from '../contract.ts';
-import { ProviderError } from '../errors.ts';
 import { FileBatches } from '../responses/batches.ts';
 import { readResponse } from '../responses/client.ts';
 import type { Dialect } from '../responses/dialect.ts';
@@ -81,15 +80,10 @@ export class GrokBatches extends FileBatches {
     if (!isText(id)) throw this.api.unreadable();
     const { response, error } = asObject(batch_result);
     // The answer lies one level deeper, under the name of the API that wrote it.
-    const [found] = [response, ...Object.values(asObject(response))].filter(isObject).filter(item => item.choices || item.output);
+    const found = [response, ...Object.values(asObject(response))].filter(isObject).find(item => item.choices || item.output);
     // An answer in a form that nobody here knows was paid for all the same.
     if (!found && isObject(response)) throw this.api.unreadable();
     if (!found) return { id, failure: asText(error) || asText(error_message) || 'xAI gave no answer' };
-    try {
-      return { id, result: found.choices ? readCompletion(found, this.dialect) : readResponse(found, this.dialect) };
-    } catch (problem) {
-      if (problem instanceof ProviderError) return { id, failure: problem.message };
-      throw problem;
-    }
+    return this.answered(id, () => (found.choices ? readCompletion(found, this.dialect) : readResponse(found, this.dialect)));
   }
 }

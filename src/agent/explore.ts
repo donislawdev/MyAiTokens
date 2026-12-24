@@ -8,7 +8,7 @@ import type { FolderSet } from '../project/folders.ts';
 import { helperFor, providerOf, smallModel } from '../providers/registry.ts';
 import { withSafety } from '../safety.ts';
 import type { ApiMessage, ContentBlock, ModelInfo, ToolInput, ToolUseBlock } from '../types.ts';
-import { errorMessage, isObject, isText } from '../values.ts';
+import { counted, errorMessage, isObject, isText } from '../values.ts';
 import { FileReader } from './file-tools.ts';
 import { exploreTools } from './tools.ts';
 import type { CodeContext, ToolHandlers } from './turn-context.ts';
@@ -42,7 +42,6 @@ function readQuestion({ question }: ToolInput): string {
   return text;
 }
 
-const counted = (steps: number) => `${steps} step${steps === 1 ? '' : 's'}`;
 // The answer, what is wrong with it, and what it cost.
 const report = (answer: string, problem: string, about: string) =>
   [answer || (problem ? '' : '(The explorer gave no answer.)'), problem && `[${problem}]`, about].filter(Boolean).join('\n');
@@ -100,7 +99,7 @@ export async function explore(context: CodeContext, input: ToolInput): Promise<s
     const { state, content, calls, text, problem } = readOutcome(sent.result, assistant);
     if (state === 'discarded') throw new Error(`The explorer has no report. ${problem}`);
     messages.push({ role: 'assistant', content });
-    const summary = `[explore · ${counted(steps)} with ${model} · $${spent.toFixed(4)}]`;
+    const summary = `[explore · ${counted(steps, 'step')} with ${model} · $${spent.toFixed(4)}]`;
     if (!calls.length) return report(text, problem, summary);
     if (last) return report(text, 'The explorer used all its steps before finishing; this report may be incomplete.', summary);
     const results: ContentBlock[] = [];

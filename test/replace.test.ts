@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
+import type { ActionStatus } from '../src/types.ts';
 import { rootPath } from '../src/project/paths.ts';
 import { proposeReplacement } from '../src/project/replace.ts';
 import { Workspace } from '../src/project/workspace.ts';
@@ -104,6 +105,28 @@ test('one answer decides about all files, only what was agreed to is saved, and 
   const saved = started.store.actions.of(session.id).filter(action => action.status === 'completed');
   for (const { id } of saved) assert.equal((await started.request(`/api/actions/${id}/revert`, {})).status, 200);
   assert.deepEqual(await contents(started), Object.values(files));
+});
+
+test('a task that is stopped while files are saved says which ones were saved, and asks the model nothing more', async t => {
+  const { app: started, session } = await app(t);
+  const setStatus = started.store.actions.setStatus.bind(started.store.actions);
+  started.store.actions.setStatus = (id: string, status: ActionStatus, result?: string) => {
+    setStatus(id, status, result);
+    if (status === 'completed') started.runs.stopAll('Stopped by the user.');
+  };
+  await turn(started, session, { text: 'Rename it.' }, async () => true);
+  assert.deepEqual(await contents(started), ['fresh();\n', 'old(1);\n', 'old(2);\n']);
+  assert.deepEqual(
+    started.store.actions
+      .of(session.id)
+      .map(action => action.status)
+      .sort(),
+    ['completed', 'failed', 'failed']
+  );
+  assert.equal(started.bodies.length, 1);
+  const saved = JSON.stringify(started.store.messages.of(session.id));
+  assert.match(saved, /Replaced in 1 of 3 files \(places in each\): a\.js \(1\)\./);
+  assert.match(saved, /b\.js: Stopped by the user\./);
 });
 
 test('a task that is stopped before every file has a decision changes none of them', async t => {

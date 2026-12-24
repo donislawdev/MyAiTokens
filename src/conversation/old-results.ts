@@ -3,6 +3,7 @@
 // changes. Stored messages stay as they are.
 import type { ApiMessage, ContentBlock, HistoryMessage, ModelInfo, ToolResultBlock, ToolUseBlock } from '../types.ts';
 import { clip, turnStarts } from './context.ts';
+import { counted } from '../values.ts';
 
 // What the user decided and what the model planned cannot be read again, so these results stay.
 export const keptResults = ['update_plan', 'ask_user', 'remember', 'request_folder_access', 'request_web_access'];
@@ -44,7 +45,7 @@ function leaveOut(
       const call = calls.get(block.tool_use_id);
       if ((!media && size <= minChars) || !goes(block, call, size * tokensPerCharacter + media * tokensPerPicture)) return block;
       const what = call ? `${call.name} ${clip(JSON.stringify(call.input ?? {}), 200)}` : 'a tool';
-      const extent = media ? `${media} image/PDF file${media === 1 ? '' : 's'}` : `${size.toLocaleString('en-US')} characters`;
+      const extent = media ? counted(media, 'image/PDF file') : `${size.toLocaleString('en-US')} characters`;
       count++;
       return {
         ...block,

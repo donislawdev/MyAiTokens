@@ -11,7 +11,7 @@ import { listFiles } from '../project/file-list.ts';
 import { Workspace } from '../project/workspace.ts';
 import { gitChanges } from '../project/git.ts';
 import { withSafety } from '../safety.ts';
-import { chunks, errorMessage, isText } from '../values.ts';
+import { chunks, counted, errorMessage, isText } from '../values.ts';
 import type { BatchRequest, ModelAccess, ModelRequest } from '../providers/contract.ts';
 import { ProviderError } from '../providers/errors.ts';
 import { findProvider, providerOf } from '../providers/registry.ts';
@@ -114,10 +114,7 @@ function chooseFiles(basket: Basket, files: string[], { mode, filter }: BatchSco
     const wanted = files.filter(file => !notReviewed.test(file));
     const left = files.length - wanted.length;
     if (left) {
-      basket.skip(
-        `${left} file${left === 1 ? '' : 's'}`,
-        'lock files, minified or generated bundles, images, archives, and binaries are not reviewed'
-      );
+      basket.skip(counted(left, 'file'), 'lock files, minified or generated bundles, images, archives, and binaries are not reviewed');
     }
     return wanted;
   }
@@ -136,7 +133,7 @@ async function addFiles(basket: Basket, workspace: Workspace, scope: BatchScope)
   for (const chunk of chunks(wanted, 16)) {
     const reason = basket.full(1);
     if (reason) {
-      basket.skip(`${left} more file${left === 1 ? '' : 's'}`, reason);
+      basket.skip(counted(left, 'more file'), reason);
       return;
     }
     const texts = await Promise.all(chunk.map(file => workspace.read(file, true, batchLimits.readBytes).catch(() => null)));

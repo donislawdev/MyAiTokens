@@ -177,8 +177,8 @@ export class ApiClient {
   failure(status: number, detail: string, payload: unknown): ProviderError {
     const { company, explain } = this.api;
     const meaning = explain(status, detail, payload);
-    const help = this.adviceFor(meaning.kind);
-    return new ProviderError(`${company}: ${detail} [${status}]${help ? ` ${help}` : ''}`, { status, ...meaning });
+    const text = [`${company}: ${detail} [${status}]`, this.adviceFor(meaning.kind)].filter(Boolean).join(' ');
+    return new ProviderError(text, { status, ...meaning });
   }
   private get unreadableText(): string {
     const { company, advice: own } = this.api;

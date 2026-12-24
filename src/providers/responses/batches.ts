@@ -1,5 +1,6 @@
 // A batch as OpenAI defined it and xAI took it over: the requests go up as a file with one request per line, and then a batch is made of the
 // file. What comes back differs, so each provider reads that on its own.
+import type { MessageResult } from '../../types.ts';
 import { isText, type JsonObject } from '../../values.ts';
 import type { BatchAnswer, BatchClient, BatchRequest, RequestAuth } from '../contract.ts';
 import { ProviderError } from '../errors.ts';
@@ -23,6 +24,15 @@ export abstract class FileBatches implements BatchClient {
   abstract status(id: string, auth: RequestAuth, size: number): ReturnType<BatchClient['status']>;
   abstract results(id: string, auth: RequestAuth): Promise<BatchAnswer[]>;
 
+  // An answer that tells of a failure is about this request alone, not about the batch.
+  protected answered(id: string, read: () => MessageResult): BatchAnswer {
+    try {
+      return { id, result: read() };
+    } catch (error) {
+      if (error instanceof ProviderError) return { id, failure: error.message };
+      throw error;
+    }
+  }
   async create(requests: BatchRequest[], auth: RequestAuth): Promise<string> {
     const { body, name } = this.order(await this.upload(requests, auth));
     const { [name]: id } = await this.api.json('/batches', { ...auth, body });

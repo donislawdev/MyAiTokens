@@ -78,7 +78,7 @@ function origin({ keySource, inEnvironment }: OnlineSummary): HTMLElement {
   const elsewhere = inEnvironment ? 'providers.insteadOfEnvironment' : 'providers.unsaved';
   return h('p', { class: 'fine' }, t(keySource === 'environment' ? 'providers.fromEnvironment' : elsewhere));
 }
-function links(provider: OnlineSummary, leave: () => void): HTMLElement {
+function links(provider: OnlineSummary, leave: () => Promise<void>): HTMLElement {
   const { configured, company, keyPage, pricingPage } = provider;
   return h(
     'div',
@@ -192,7 +192,7 @@ function card(form: Form, provider: OnlineSummary): HTMLElement {
           }),
           place
         ),
-    links(provider, () => void disconnect(form, provider, !!remember)),
+    links(provider, () => disconnect(form, provider, !!remember)),
     dataFold(provider),
     more
   );

@@ -121,6 +121,11 @@ function refOf(value: unknown, name: string): string {
   }
   return value;
 }
+function pathOf(value: unknown): string {
+  if (value === undefined) return '';
+  if (!allowedPath(value)) throw new Error('This path is outside the workspace or is excluded from model access.');
+  return value;
+}
 // What a review compares: the arguments for Git, and the words that say it.
 function reviewRange(input: GitReviewInput): { log: string[]; diff: string[]; title: string } {
   const base = refOf(input.base, 'base');
@@ -142,14 +147,12 @@ async function reviewOutput(run: () => ReturnType<typeof readGit>): Promise<stri
 export async function gitReview(root: string, input: GitReviewInput = {}): Promise<string> {
   await verifyRoot(root);
   const { log, diff, title } = reviewRange(input);
-  if (input.path !== undefined && (typeof input.path !== 'string' || !allowedPath(input.path))) {
-    throw new Error('This path is outside the workspace or is excluded from model access.');
-  }
-  if (input.view === 'log') return commitList(root, log, input);
-  if (input.view === 'lines') return lineHistory(root, input);
+  const path = pathOf(input.path);
+  if (input.view === 'log') return commitList(root, log, path, input.contains);
+  if (input.view === 'lines') return lineHistory(root, path, input);
   const stat = input.view === 'stat';
   const label = `git ${stat ? 'stat' : 'diff'} · ${title}`;
-  const spec = ['--', input.path ? `:(literal)${input.path}` : '.', ...withoutSecrets];
+  const spec = ['--', path ? `:(literal)${path}` : '.', ...withoutSecrets];
   const text = await reviewOutput(async () =>
     (await comparingGit(root)).git([...diffOnly, ...(stat ? ['--stat=160'] : []), ...diff, ...spec])
   );
@@ -158,7 +161,7 @@ export async function gitReview(root: string, input: GitReviewInput = {}): Promi
 const withoutSecrets = privateGlobs.map(glob => `:(exclude,glob,icase)${glob}`);
 // Looking for a text compares files, so here too Git runs none of the programs that the project names for that.
 const logOnly = ['log', '--no-color', '--no-decorate', '--no-ext-diff', '--no-textconv', '--date=short'];
-async function commitList(root: string, range: string[], { path, contains }: GitReviewInput): Promise<string> {
+async function commitList(root: string, range: string[], path: string, contains: unknown): Promise<string> {
   if (contains !== undefined && (!isText(contains) || !contains || contains.length > 500)) {
     throw new Error('contains must be a text of 1 to 500 characters.');
   }
@@ -175,7 +178,11 @@ async function commitList(root: string, range: string[], { path, contains }: Git
   return text.trim() ? `[${label}]\n${text.slice(0, reviewPageSize)}` : `[${label}] No commits.`;
 }
 // The commits that made some lines of a file what they are.
-async function lineHistory(root: string, { path, start_line: start, end_line: end = start, offset }: GitReviewInput): Promise<string> {
+async function lineHistory(
+  root: string,
+  path: string,
+  { start_line: start, end_line: end = start, offset }: GitReviewInput
+): Promise<string> {
   if (!path) throw new Error('view "lines" needs the path of a file.');
   if (!isInteger(start) || !isInteger(end) || start < 1 || end < start) throw new Error('Give start_line and end_line, counted from 1.');
   const label = `git log · latest commits that changed lines ${start}-${end} of ${path}, as numbered in the last commit`;

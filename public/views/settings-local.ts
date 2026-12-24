@@ -28,7 +28,7 @@ function state({ configured, company, local: { port, answers } }: LocalSummary, 
     text: models ? h('p', { class: 'fine' }, t('local.count', { count: models })) : note('warn', t('local.noModels', { company }))
   };
 }
-function links({ configured, company, local }: LocalSummary, leave: () => void): HTMLElement {
+function links({ configured, company, local }: LocalSummary, leave: () => Promise<void>): HTMLElement {
   return h(
     'div',
     { class: 'row wrap' },
@@ -72,7 +72,7 @@ function card(form: Form, provider: LocalSummary): HTMLElement {
     text,
     node,
     problem,
-    links(provider, () => void leave())
+    links(provider, leave)
   );
 }
 export function localSection(form: Form): HTMLElement {

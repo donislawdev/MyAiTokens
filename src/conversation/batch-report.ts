@@ -3,7 +3,7 @@ import { money } from '../costs/budget.ts';
 import type { Store } from '../data/store.ts';
 import type { BatchAnswer } from '../providers/contract.ts';
 import type { Batch, BatchEntry } from '../types.ts';
-import { asText, isInteger, isText } from '../values.ts';
+import { asText, counted, isInteger, isText } from '../values.ts';
 import { readOutcome } from './outcome.ts';
 
 // How the lower price is called on the screen: "half price", "80% of the normal price".
@@ -18,7 +18,7 @@ const severityRank = (severity: string) => {
 }; // Unrated reviews sort after medium.
 // The first line of every review: SEVERITY: critical|high|medium|low|none, then a short summary.
 export function parseSeverity(text: string): { severity: string; summary: string } {
-  const found = /^\W*SEVERITY\W*:?\W*(critical|high|medium|low|none)\b[\s:\u2014\u2013-]*(.*)$/im.exec(String(text).slice(0, 600));
+  const found = /^[^\w\n]*SEVERITY\W*(critical|high|medium|low|none)\b[\s:\u2014\u2013-]*(.*)$/im.exec(String(text).slice(0, 600));
   return found ? { severity: found[1].toLowerCase(), summary: found[2].trim().slice(0, 300) } : { severity: 'unrated', summary: '' };
 }
 
@@ -63,7 +63,7 @@ function digestReport(entries: BatchEntry[], batchId: string): string[] {
     ...listed('## Other findings, one line each', found, limits.digestLines, ' (read_batch_report)'),
     '## No findings',
     '',
-    `${counts.none || 0} file${counts.none === 1 ? '' : 's'}.`,
+    `${counted(counts.none || 0, 'file')}.`,
     '',
     ...listed('## No result', failed, 20)
   ];
@@ -92,7 +92,8 @@ export function readBatchReport(
     size += part.length;
   }
   if (!parts.length) return `No reviews at offset ${start}: ${chosen.length} reviews match.`;
-  return `${parts.join('\n')}${next < chosen.length ? `\n[${chosen.length - next} more reviews match. Call again with offset ${next}.]` : ''}`;
+  const text = parts.join('\n');
+  return next < chosen.length ? `${text}\n[${chosen.length - next} more reviews match. Call again with offset ${next}.]` : text;
 }
 
 // The report as an answer in the conversation, behind a message that says what was asked.
@@ -103,18 +104,15 @@ export function addReport(
   note: string,
   { rate, cost }: { rate: number; cost: number | null }
 ) {
-  const files = `${batch.files.length} file${batch.files.length === 1 ? '' : 's'}`;
+  const files = counted(batch.files.length, 'file');
   const body =
     entries.length > limits.digestFiles
       ? digestReport(entries, batch.id)
       : entries.flatMap(entry => [`## ${entry.path}`, '', entry.text, '']);
-  const report = [
-    `# Batch review \u00b7 ${files}`,
-    '',
-    `Reviewed as a batch, at ${rateText(rate)}${cost === null ? '' : `, about ${money(cost)} in total`}. ${note}.`,
-    '',
-    ...body
-  ].join('\n');
+  const paid = cost === null ? '' : `, about ${money(cost)} in total`;
+  const report = [`# Batch review \u00b7 ${files}`, '', `Reviewed as a batch, at ${rateText(rate)}${paid}. ${note}.`, '', ...body].join(
+    '\n'
+  );
   store.messages.add(batch.session_id, 'user', [
     { type: 'text', text: `Batch review of ${files} (${rateText(rate)}): ${batch.instruction}` }
   ]);

@@ -163,14 +163,16 @@ function fetchBuild(): (kind: Kind) => string {
   ) as { databaseId: number }[];
   if (!build) throw new Error(`The workflow "release" has not succeeded for ${tag}.`);
   const place = placeOf('unsigned');
-  const wanted = packages.filter(name => !name.endsWith('.msi')).sort();
+  const wanted = packages.filter(name => !name.endsWith('.msi'));
   rmSync(place, { recursive: true, force: true });
   mkdirSync(place, { recursive: true });
   for (const machine of machines) {
     gh('run', 'download', String(build.databaseId), '--name', `unsigned-${tag}-${machine}`, '--dir', place);
   }
-  const found = readdirSync(place).sort();
-  refuse(found.join() === wanted.join() ? [] : [`The build has ${found.join(', ')}, and not ${wanted.join(', ')}.`]);
+  const found = readdirSync(place);
+  refuse(
+    new Set(found).symmetricDifference(new Set(wanted)).size ? [`The build has ${found.join(', ')}, and not ${wanted.join(', ')}.`] : []
+  );
   for (const name of wanted) {
     gh(
       'attestation',

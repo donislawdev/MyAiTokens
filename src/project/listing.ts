@@ -1,5 +1,5 @@
 // How file lists and search results are written for a model: short, and always saying when something was left out.
-import { withoutEnd } from '../values.ts';
+import { counted, withoutEnd } from '../values.ts';
 import type { SearchResult } from './search.ts';
 
 // Compact listing: one path per line, and a directory overview when there are too many files to list at once.
@@ -33,7 +33,7 @@ export function formatListing(files: string[], directory: unknown = '', contains
     .join('\n');
 }
 
-const files = (count: number) => `${count} file${count === 1 ? '' : 's'}`;
+const files = (count: number) => counted(count, 'file');
 // Without Git, a large project is only searched in part. Say so, or "no matches" would read as "it is not in the project".
 function notSearched({ skippedLarge, listCapped }: SearchResult): string {
   const notes: string[] = [];

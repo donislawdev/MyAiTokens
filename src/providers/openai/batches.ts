@@ -1,7 +1,6 @@
 // The answers of OpenAI's batches: a file with the ones that worked, and another one with the rest.
 import { asCount, asObject, asObjects, asText, isObject, isText, type JsonObject } from '../../values.ts';
 import type { BatchAnswer, RequestAuth } from '../contract.ts';
-import { ProviderError } from '../errors.ts';
 import { FileBatches } from '../responses/batches.ts';
 import { readResponse } from '../responses/client.ts';
 
@@ -52,11 +51,6 @@ export class OpenAiBatches extends FileBatches {
       const { message, code } = asObject(refusal);
       return { id, failure: asText(message) || asText(code) || `OpenAI answered with error ${Number(status_code) || 'unknown'}` };
     }
-    try {
-      return { id, result: readResponse(body, this.dialect) };
-    } catch (problem) {
-      if (problem instanceof ProviderError) return { id, failure: problem.message };
-      throw problem;
-    }
+    return this.answered(id, () => readResponse(body, this.dialect));
   }
 }
