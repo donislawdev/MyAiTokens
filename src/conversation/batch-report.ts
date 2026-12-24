@@ -18,8 +18,17 @@ const severityRank = (severity: string) => {
 }; // Unrated reviews sort after medium.
 // The first line of every review: SEVERITY: critical|high|medium|low|none, then a short summary.
 export function parseSeverity(text: string): { severity: string; summary: string } {
-  const found = /^[^\w\n]*SEVERITY\W*(critical|high|medium|low|none)\b[\s:\u2014\u2013-]*(.*)$/im.exec(String(text).slice(0, 600));
-  return found ? { severity: found[1].toLowerCase(), summary: found[2].trim().slice(0, 300) } : { severity: 'unrated', summary: '' };
+  const start = String(text).slice(0, 600);
+  const found = /^[^\w\r\n\u2028\u2029]*SEVERITY\W*(critical|high|medium|low|none)\b/im.exec(start);
+  if (!found) return { severity: 'unrated', summary: '' };
+  const rest = start.slice(found.index + found[0].length).replace(/^[\s:\u2014\u2013-]+/, '');
+  return {
+    severity: found[1].toLowerCase(),
+    summary: rest
+      .split(/[\r\n\u2028\u2029]/, 1)[0]
+      .trim()
+      .slice(0, 300)
+  };
 }
 
 // A part of a report: a title and its lines, or nothing when there are none. What does not fit is counted, and `where` says where it is.
