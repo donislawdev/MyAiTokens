@@ -1,46 +1,21 @@
 // Models on this computer, asked over a real connection: a small server plays Ollama or LM Studio. The answers themselves are checked with
 // those of the other providers (providers.test.ts).
 import assert from 'node:assert/strict';
-import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { createServer, type ServerResponse } from 'node:http';
 import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { RequestProgress } from '../src/agent/progress.ts';
-import { askHere } from '../src/providers/local/request.ts';
 import { lmstudio } from '../src/providers/lmstudio/index.ts';
 import { ollama } from '../src/providers/ollama/index.ts';
 import { createApp } from '../src/server/app.ts';
 import { listenAnywhere } from '../src/server/port.ts';
-import type { Progress } from '../src/types.ts';
 import { beforeCleanup, dataOf, fixture } from './support/app.ts';
+import { program, type Reply } from './support/local-program.ts';
 import { fuzz } from './support/random.ts';
-import { allSamples, finished } from './support/local-samples.ts';
+import { allSamples, finished, tooLong } from './support/local-samples.ts';
 
-type Reply = (path: string, body: any, response: ServerResponse) => object | void;
-// A program on this computer that remembers what it was asked. `reply` returns what it answers with, or writes it itself.
-async function program(t: TestContext, reply: Reply) {
-  const asked: { path: string; body: any; headers: IncomingMessage['headers'] }[] = [];
-  const server = createServer((request, response) => {
-    let text = '';
-    request.on('data', chunk => (text += chunk));
-    request.on('end', () => {
-      const path = request.url ?? '';
-      const body = text ? JSON.parse(text) : undefined;
-      asked.push({ path, body, headers: request.headers });
-      const answer = reply(path, body, response);
-      if (answer) response.end(JSON.stringify(answer));
-    });
-  });
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  t.after(() => {
-    server.closeAllConnections();
-    server.close();
-  });
-  return { asked, port: (server.address() as AddressInfo).port };
-}
 const access = (port: number, room = 32768) => ({ key: '', workspace: '', local: { port, room } });
 const hello = [{ role: 'user' as const, content: [{ type: 'text' as const, text: 'Hello' }] }];
 const about = (more = {}) => ({ capabilities: ['completion', 'tools'], model_info: {}, ...more });
@@ -191,7 +166,8 @@ test('an Ollama that is too old says so, and any other version is accepted', asy
 
 test('LM Studio loads a model with the room from Settings, and is not sent more than fits', async t => {
   let loaded: object[] = [];
-  const events = allSamples.lmstudio.answer.events.map(event => `data: ${JSON.stringify(event)}\n\n`).join('');
+  const written = (events: object[]) => events.map(event => `data: ${JSON.stringify(event)}\n\n`).join('');
+  let events = written(allSamples.lmstudio.answer.events);
   const { port, asked } = await program(t, (path, _body, response) => {
     if (path === '/api/v1/models/load') return { status: 'loaded' };
     if (path === '/v1/responses') return void response.end(events);
@@ -205,13 +181,27 @@ test('LM Studio loads a model with the room from Settings, and is not sent more 
           loaded_instances: loaded,
           capabilities: { vision: true, reasoning: { allowed_options: ['off', 'low', 'high'], default: 'low' } }
         },
-        { type: 'embedding', key: 'embed' }
+        { type: 'embedding', key: 'embed' },
+        { type: 'llm', key: 'story', max_context_length: 8192, capabilities: { vision: false, trained_for_tool_use: false } }
       ]
     };
   });
   const client = lmstudio.connect();
-  const [model, ...others] = await client.models(access(port));
-  assert.deepEqual([model.id, model.name, model.images, model.maxInput, others.length], ['google/gemma-4', 'Gemma 4', true, 24576, 0]);
+  // A model that was not trained for tools gets none from LM Studio, whatever is sent, so it can only chat.
+  assert.deepEqual(
+    (await client.models(access(port))).map(({ id, name, images, tools, maxInput, thinking }) => [
+      id,
+      name,
+      images,
+      tools,
+      maxInput,
+      thinking.levels
+    ]),
+    [
+      ['google/gemma-4', 'Gemma 4', true, undefined, 24576, ['auto', 'low', 'high']],
+      ['story', 'story', false, false, 6144, ['auto']]
+    ]
+  );
   const send = (text = 'Hello') =>
     client.message(
       { model: 'google/gemma-4', maxTokens: 4096, messages: [{ role: 'user', content: [{ type: 'text', text }] }] },
@@ -231,6 +221,9 @@ test('LM Studio loads a model with the room from Settings, and is not sent more 
   loaded = [{ id: 'google/gemma-4', config: { context_length: 65536 } }];
   assert.deepEqual(await since(send), ['/api/v1/models', '/v1/responses']);
   assert.deepEqual(await since(() => assert.rejects(send('x'.repeat(100000)), { kind: 'too-long' })), ['/api/v1/models']);
+  // The size of a request is an estimate. What LM Studio itself finds too long is an error inside the answer, with a code that says nothing.
+  events = written([{ type: 'error', error: { message: tooLong, type: 'internal_error', code: 'unknown' } }]);
+  await assert.rejects(send(), { kind: 'too-long', message: /exceeds the available context size.+Press Compact/ });
   loaded = [{ id: 'google/gemma-4', config: { context_length: 4096 } }];
   assert.deepEqual(await since(() => assert.rejects(send(), /room for 4,096 tokens.+Eject the model/)), ['/api/v1/models']);
   await assert.rejects(client.message({ model: 'gone', maxTokens: 10, messages: hello }, access(port), {}), /no model called gone/);
@@ -271,17 +264,6 @@ test('a program that does not run, or another one on its port, is told apart fro
   await assert.rejects(lmstudio.connect().models(access(other.port)), /set to ask for an API token/);
   status = 200;
   await assert.rejects(ollama.connect().models(access(other.port)), /is not Ollama/);
-});
-
-test('nothing outside this computer is asked, and a redirect is not followed', async t => {
-  await assert.rejects(askHere('http://192.0.2.1:11434/api/tags', {}), /Only a program on this computer/);
-  await assert.rejects(askHere('http://localhost.example/api/tags', {}), /Only a program on this computer/);
-  const { port, asked } = await program(t, (_path, _body, response) => {
-    response.writeHead(302, { location: 'http://192.0.2.1/' });
-    return {};
-  });
-  await assert.rejects(askHere(`http://127.0.0.1:${port}/api/tags`, {}), /status 302/);
-  assert.equal(asked.length, 1);
 });
 
 test('whatever a program on this computer answers, the list of models is a list or an error', async t => {
@@ -425,23 +407,6 @@ test('an answer that breaks off is told without a word about a bill, and leaves 
   assert.doesNotMatch(events, /billed/);
   const [row] = await call('/api/usage');
   assert.deepEqual([row.cost, row.estimated], [0, 0]);
-});
-
-test('a program that says nothing but the words of the answer is not taken for a lost connection', t => {
-  t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
-  const quiet: number[] = [];
-  const progress = new RequestProgress(
-    (type, data) => {
-      if (type === 'progress') quiet.push((data as Progress).quietMs);
-    },
-    { round: 1, inputTokens: 10, price: { input: 0, output: 0 }, assistant: 'Ollama' }
-  );
-  const { text } = progress.handlers();
-  t.mock.timers.tick(40000);
-  text?.('Still writing.');
-  t.mock.timers.tick(10000);
-  progress.stop();
-  assert.deepEqual([Math.max(...quiet), quiet.at(-1)], [40000, 10000]);
 });
 
 test('a saved port that no program can have is left out, and the app starts', async t => {

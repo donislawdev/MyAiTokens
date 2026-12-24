@@ -17,7 +17,7 @@ import { toast } from '../parts/toast.ts';
 import { compact, money, t } from '../texts/index.ts';
 import type { TurnEstimate } from '../../src/page-data.ts';
 import type { ApprovalMode, WebAccess } from '../../src/types.ts';
-import { modelChoices, modelLabel, thinkingChoices, thinkingName, thinkingNote } from './model-choice.ts';
+import { modelChoices, modelLabel, priceNote, thinkingChoices, thinkingName, thinkingNote } from './model-choice.ts';
 import { openSettings } from './settings.ts';
 
 // --- Files ---
@@ -134,7 +134,7 @@ function choices(): HTMLElement[] {
       label: t('model.label'),
       tip: t(openId() ? 'model.hint' : 'model.hintNew'),
       text: modelLabel(name),
-      top: t('model.priceNote'),
+      top: priceNote(groups()),
       value: name,
       icon: 'model',
       class: 'model',

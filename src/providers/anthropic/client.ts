@@ -12,7 +12,7 @@ import type {
   TokenCount
 } from '../contract.ts';
 import { ProviderError } from '../errors.ts';
-import { ApiClient, explainStatus, fileTime, type ApiDescription } from '../http.ts';
+import { ApiClient, brokenOff, explainStatus, fileTime, type ApiDescription } from '../http.ts';
 import { fromList, type ListedModel } from './models.ts';
 import { betasFor, countBody, messageBody, type MessageBody } from './request.ts';
 
@@ -98,9 +98,7 @@ class Answer {
 
   add(event: any) {
     if (event.type === 'error') {
-      throw new ProviderError(`Anthropic: ${event.error?.message || 'the answer broke off.'}`, {
-        kind: event.error?.type === 'overloaded_error' ? 'overloaded' : 'network'
-      });
+      throw brokenOff(api, asObject(event.error), event.error?.type === 'overloaded_error' ? 'overloaded' : 'network');
     }
     if (event.type === 'message_start') this.usage = { ...event.message?.usage };
     if (event.type === 'content_block_start' && isObject(event.content_block)) this.begin(event.index, event.content_block);

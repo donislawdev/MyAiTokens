@@ -72,6 +72,11 @@ const ollama: Samples = {
     words(503, 'server busy, please try again. maximum pending requests exceeded', 'overloaded')
   ]
 };
+// The words of version 0.4.32 for a request that is longer than the room of the model (2026-12-24).
+export const tooLong =
+  'Engine protocol predict request returned 400: {"error":{"code":400,"message":"request (9009 tokens) exceeds the available context size (4096 tokens), try increasing it","type":"exceed_context_size_error","n_prompt_tokens":9009,"n_ctx":4096}}';
+const noRoom =
+  "Failed to load LLM 'a-model': Error: Model loading was stopped due to insufficient system resources. Under the current settings, this model requires approximately 5.89 TB of memory, and continuing to load it would likely overload your system and cause it to freeze.";
 const lmstudio: Samples = {
   ...responses('lmstudio', {
     reasoning: {
@@ -95,7 +100,8 @@ const lmstudio: Samples = {
         'too-long'
       ),
       failure(404, 'model_not_found', 'Model not found', 'request'),
-      failure(500, null, 'Failed to load model', 'overloaded')
+      failure(500, 'unknown', tooLong, 'too-long', { type: 'internal_error' }),
+      failure(500, null, noRoom, 'overloaded', { type: 'model_load_failed' })
     ]
   }),
   before: {

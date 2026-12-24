@@ -178,6 +178,10 @@ test('somebody without any key connects a program on this computer, and pays not
   assert.deepEqual(await page.run(faults), []);
   await page.key('Escape');
   await page.waitFor('Ollama answers on this computer.');
+  await page.click('Model:');
+  await page.waitFor('only for Chat');
+  assert.equal(await page.sees('Prices are for a million tokens'), false, 'no model on the list has a price');
+  await page.key('Escape');
   await send(page, 'What is a regular expression?');
   await page.waitFor('Here is a short answer', 12000);
   await page.waitFor('Cost of this conversation');

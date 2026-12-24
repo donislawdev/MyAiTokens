@@ -1,6 +1,6 @@
 // Talking to an API, the same way for every provider: only the listed addresses, no redirects, a time limit, readable errors,
 // and answers that arrive as a stream of events.
-import { isObject, isText, type JsonObject } from '../values.ts';
+import { asText, isObject, isText, type JsonObject } from '../values.ts';
 import type { FetchLike, RequestAuth, RequestOption } from './contract.ts';
 import { ProviderError, type ErrorKind } from './errors.ts';
 
@@ -111,6 +111,15 @@ export function explainStatus(status: number, detail: string): { kind: ErrorKind
   };
 }
 
+const adviceOf = (api: ApiDescription, kind: ErrorKind) => api.advice?.[kind] ?? advice[kind]?.(api);
+// An answer that had begun and ends with an error. No status comes with it, so without a `kind` it is read like a fault of the server.
+export function brokenOff(api: ApiDescription, error: JsonObject, kind?: ErrorKind): ProviderError {
+  const detail = asText(error.message);
+  const meaning = kind ? { kind } : api.explain(500, detail, { error });
+  const text = [`${api.company}: ${detail || 'the answer broke off.'}`, adviceOf(api, meaning.kind)].filter(Boolean).join(' ');
+  return new ProviderError(text, meaning);
+}
+
 export class ApiClient {
   private readonly api: ApiDescription;
   private readonly fetch: FetchLike;
@@ -138,7 +147,7 @@ export class ApiClient {
     return url.href;
   }
   adviceFor(kind: ErrorKind): string | undefined {
-    return this.api.advice?.[kind] ?? advice[kind]?.(this.api);
+    return adviceOf(this.api, kind);
   }
   // A request that was stopped by the user keeps its own reason. Everything else means the connection failed.
   private broken(cause: unknown, message: string, signal?: AbortSignal): unknown {

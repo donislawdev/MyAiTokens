@@ -40,13 +40,16 @@ const dialect: Dialect = {
 
 function toModel(model: JsonObject, auth: RequestAuth): ModelInfo {
   const id = asText(model.key);
-  const { vision, reasoning } = asObject(model.capabilities);
+  const { vision, reasoning, trained_for_tool_use } = asObject(model.capabilities);
   // Only the named levels are part of the API that answers. "On" and "off" exist in LM Studio itself.
   const { allowed_options, default: usual } = asObject(reasoning);
   const thinking = listedThinking(allowed_options, usual);
   return {
     ...describe(id),
     name: asText(model.display_name) || id,
+    // Its documentation promises tools to every model. In version 0.4.32 one that was not trained for them never saw any (measured 2026-12-24),
+    // and it made up what is in the files that it could not read.
+    ...(trained_for_tool_use === false ? { tools: false } : {}),
     images: vision === true,
     imageTypes: ['image/png', 'image/jpeg'],
     pdf: false,

@@ -5,7 +5,7 @@ import { addCited, citations, readArguments } from '../answer-parts.ts';
 import type { BatchClient, FetchLike, ModelRequest, ProviderClient, RequestAuth, StreamHandlers, TokenCount } from '../contract.ts';
 import { ProviderError, type ErrorKind } from '../errors.ts';
 import { estimateTokens } from '../estimate.ts';
-import { ApiClient, explainStatus, type ApiDescription } from '../http.ts';
+import { ApiClient, brokenOff, explainStatus, type ApiDescription } from '../http.ts';
 import { GeminiBatches } from './batches.ts';
 import { isBlocked } from './blocked.ts';
 import { fromList, isGemini4 } from './models.ts';
@@ -108,12 +108,12 @@ class Answer {
         return this.fail(asObject(event.error));
     }
   }
-  private fail({ code, message }: JsonObject) {
-    if (isBlocked(code)) {
-      this.stopped = asText(message);
+  private fail(error: JsonObject) {
+    if (isBlocked(error.code)) {
+      this.stopped = asText(error.message);
       return;
     }
-    throw new ProviderError(`${company}: ${asText(message) || 'the answer broke off.'}`, { kind: failures[asText(code)] ?? 'overloaded' });
+    throw brokenOff(api, error, failures[asText(error.code)]);
   }
   private begin(index: number, step: JsonObject) {
     this.steps.set(index, step);

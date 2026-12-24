@@ -1,6 +1,6 @@
 // Everything the page has to know about a model by its name: whose it is, what it costs, and how it can think.
 import type { AppSummary, ProviderSummary } from '../../src/page-data.ts';
-import type { ModelInfo, Rate, ThinkingLevel } from '../../src/types.ts';
+import type { ModelInfo, Rate, ThinkingLevel, ThinkingSupport } from '../../src/types.ts';
 
 // "openai:gpt-6-luna" belongs to the provider before the colon. A name without one belongs to the first provider.
 export function providerOf(app: Pick<AppSummary, 'providers'>, model: string): ProviderSummary | null {
@@ -11,6 +11,7 @@ const bare = (model: string) => model.slice(model.indexOf(':') + 1);
 export function modelInfo(app: Pick<AppSummary, 'catalogue'>, model: string): ModelInfo {
   return app.catalogue.find(item => item.id === model) ?? { id: model, name: bare(model), thinking: { known: false, levels: ['auto'] } };
 }
+export const isFree = ({ input, output }: Pick<Rate, 'input' | 'output'>) => !input && !output;
 // A price the user entered comes before the bundled one. A model on this computer costs nothing. A dated name ("claude-haiku-4-5-20251001")
 // has the price of the plain one.
 export function priceOf(app: Pick<AppSummary, 'prices' | 'settings' | 'providers'>, model: string): Rate | null {
@@ -68,20 +69,24 @@ interface Thinking {
   levels: ThinkingLevel[];
   level: ThinkingLevel;
   usual?: ThinkingLevel;
-  budget: boolean;
-  known: boolean;
-  canStop: boolean;
+  note?: 'unknown' | 'none' | 'budget' | 'always';
+}
+// What the user has to know about the levels, when there is something to say.
+function noteOf({ known, levels, minimumOutput }: ThinkingSupport): Thinking['note'] {
+  if (!known) return 'unknown';
+  if (levels.length < 2) return 'none';
+  if (minimumOutput) return 'budget';
+  return levels.some(level => level === 'off' || level === 'between_tools') ? undefined : 'always';
 }
 // The level in use and the ones to choose from. A level that this model does not have counts as 'auto', as the server does it too.
 export function thinkingOf(app: Pick<AppSummary, 'catalogue'>, model: string, chosen: ThinkingLevel): Thinking {
-  const { known, levels, default: usual, minimumOutput } = modelInfo(app, model).thinking;
+  const support = modelInfo(app, model).thinking;
+  const { levels, default: usual } = support;
   return {
     levels,
     level: levels.includes(chosen) ? chosen : 'auto',
     usual,
-    budget: !!minimumOutput,
-    known,
-    canStop: levels.some(level => level === 'off' || level === 'between_tools')
+    note: noteOf(support)
   };
 }
 

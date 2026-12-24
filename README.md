@@ -250,8 +250,8 @@ Read it first, and keep your project in Git.
 
 - **Real requests have hardly been tested.** The connection to every provider follows its official
   documentation and is tested against simulated servers. With a real key, only the connection to Claude
-  and its list of models have been checked, and a real Ollama or LM Studio has not been tried yet. If something
-  does not work with yours, please [open an issue](https://github.com/donislawdev/MyAiTokens/issues/new/choose).
+  and its list of models have been checked. Ollama and LM Studio have been tried on one Windows computer, with
+  one small model each. If something does not work with yours, please [open an issue](https://github.com/donislawdev/MyAiTokens/issues/new/choose).
 - There is no ready package for a Mac with an Intel processor. There you need Node.js, and run the app
   [from its source](#run-it-from-its-source).
 - The interface is in English only. You can write to the models in any language they know.
