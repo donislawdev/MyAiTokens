@@ -32,6 +32,7 @@ interface SearchOptions {
   mode?: unknown;
   offset?: unknown;
   regex?: unknown;
+  matchCase?: unknown;
 }
 
 // What is looked for, after the checks.
@@ -41,17 +42,19 @@ interface Search {
   context: number;
   filesOnly: boolean;
   regex: boolean;
+  matchCase: boolean;
   offset: number;
 }
 const pageSize = 60;
 class InvalidPattern extends Error {}
 
-// Finds a text (or, with Git, a regular expression) in the files of the project. Upper and lower case do not matter.
+// Finds a text (or, with Git, a regular expression) in the files of the project. Upper and lower case do not matter, unless matchCase is set.
 export async function searchFiles(workspace: Workspace, query: unknown, options: SearchOptions = {}): Promise<SearchResult> {
   if (typeof query !== 'string' || !query || query.length > 500) throw new Error('Search requires 1 to 500 characters.');
   const search: Search = {
     query,
     regex: options.regex === true,
+    matchCase: options.matchCase === true,
     filter: isText(options.path) ? options.path.toLowerCase().replaceAll('\\', '/').slice(0, 200) : '',
     context: isInteger(options.context) ? Math.min(3, Math.max(0, options.context)) : 0,
     // mode "files" reports only which files match and how often: one line per file instead of one per match.
@@ -91,24 +94,25 @@ async function readAll(workspace: Workspace, { filter }: Search, look: (file: st
   }
   return { filesSearched, listCapped: capped, skippedLarge, truncated: enough || scanned >= maxScanned };
 }
+const spelled = (text: string, { matchCase }: Search) => (matchCase ? text : text.toLowerCase());
 async function countWithoutGit(workspace: Workspace, search: Search): Promise<SearchResult> {
-  const needle = search.query.toLowerCase();
+  const needle = spelled(search.query, search);
   const files: { path: string; count: number }[] = [];
   const read = await readAll(workspace, search, (path, text) => {
-    const count = text.toLowerCase().split(needle).length - 1;
+    const count = spelled(text, search).split(needle).length - 1;
     if (count) files.push({ path, count });
     return false;
   });
   return { ...read, matches: [], files, offset: search.offset };
 }
 async function findWithoutGit(workspace: Workspace, search: Search): Promise<SearchResult> {
-  const needle = search.query.toLowerCase();
+  const needle = spelled(search.query, search);
   const matches: SearchMatch[] = [];
   let seen = 0;
   const read = await readAll(workspace, search, (path, text) => {
     const lines = text.split(/\r?\n/);
     for (let index = 0; index < lines.length && matches.length < pageSize; index++) {
-      if (lines[index].toLowerCase().includes(needle) && seen++ >= search.offset) {
+      if (spelled(lines[index], search).includes(needle) && seen++ >= search.offset) {
         matches.push({ path, line: index + 1, text: clipLine(lines[index]), ...around(lines, index, search.context) });
       }
     }
@@ -137,10 +141,10 @@ async function gitGrep(workspace: Workspace, search: Search): Promise<SearchResu
   if (search.context) await addContext(workspace, page, search.context);
   return { ...found, matches: page, total: rows.length };
 }
-async function runGrep(root: string, { query, regex, filesOnly }: Search): Promise<{ output: string; cut: boolean } | null> {
+async function runGrep(root: string, { query, regex, matchCase, filesOnly }: Search): Promise<{ output: string; cut: boolean } | null> {
   // Perl patterns, because \w, \b and \d in the other kinds mean something else on every system. (*ANYCRLF) lets $ match before a Windows
   // line end.
-  const base = ['grep', '-I', '-i', '-z', regex ? '-P' : '-F', filesOnly ? '-c' : '-n', '--no-exclude-standard'];
+  const base = ['grep', '-I', ...(matchCase ? [] : ['-i']), '-z', regex ? '-P' : '-F', filesOnly ? '-c' : '-n', '--no-exclude-standard'];
   const run = (mode: string) =>
     readGit([...base, mode, '-e', regex ? `(*ANYCRLF)${query}` : query, '--', '.', ...excludeSpecs], root, { maxBytes: 8e6 });
   let result = await run('--untracked');

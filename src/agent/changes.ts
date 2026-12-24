@@ -1,13 +1,16 @@
 // The tools that change something: file proposals, commands, and background processes. Each one is shown to the user first,
 // unless the approval mode or an allowed command lets it through.
 import { reviewReason, validateCommand } from '../project/approval.ts';
+import { randomUUID } from 'node:crypto';
 import { syntaxProblem } from '../project/checks.ts';
 import { previewOutput, runCommand } from '../project/commands.ts';
 import { isInstall, isPipInstall, offlineEnvironment, packageReport, withoutScripts } from '../project/packages.ts';
 import { applyChange, proposeChange } from '../project/proposal.ts';
+import { proposeReplacement } from '../project/replace.ts';
+import type { Located } from '../project/folders.ts';
 import type { Workspace } from '../project/workspace.ts';
 import type { ProcessView } from '../page-data.ts';
-import type { Command, CommandPayload, FilePayload, ToolInput } from '../types.ts';
+import type { Action, Command, CommandPayload, FilePayload, ToolInput } from '../types.ts';
 import { errorMessage, isInteger, isText } from '../values.ts';
 import type { CodeContext, Decision, ToolHandlers, ToolOutcome } from './turn-context.ts';
 
@@ -53,14 +56,17 @@ export class Changes {
   }
 
   // A change is proposed in the folder its path belongs to, and only where the user allowed changes.
-  private async filePayload(name: string, input: ToolInput): Promise<{ payload: FilePayload; target: Workspace }> {
-    const { folders } = this.context;
-    const where = folders.locate(input.path);
+  private writable<T>(where: Located<T>): Located<T> {
     if (where.folder && !where.folder.write) {
       throw new Error(
         `@${where.folder.name} is read only. If you need to change it, call request_folder_access with its path and write: true.`
       );
     }
+    return where;
+  }
+  private async filePayload(name: string, input: ToolInput): Promise<{ payload: FilePayload; target: Workspace }> {
+    const { folders } = this.context;
+    const where = this.writable(folders.locate(input.path));
     const target = where.workspace;
     let renamed = {};
     if (['rename_file', 'copy_file'].includes(name) && isText(input.new_path)) {
@@ -75,21 +81,70 @@ export class Changes {
     if (where.folder) payload.folder = where.folder.name;
     return { payload, target };
   }
-  private async changeFile(name: string, input: ToolInput): Promise<ToolOutcome> {
-    const { actions, careful, signal } = this.context;
-    const { payload, target } = await this.filePayload(name, input);
+  private propose(payload: FilePayload): Action {
     // Why this action always needs a person, shown on its card (it is also why auto-accept left it alone).
     const review = reviewReason({ kind: 'file', payload });
-    const held = careful.holds('file');
+    const held = this.context.careful.holds('file');
     if (review) payload.review = review;
     if (held) payload.careful = held;
-    const action = actions.create('file', payload);
+    return this.context.actions.create('file', payload);
+  }
+  private async apply(target: Workspace, payload: FilePayload): Promise<string> {
+    this.context.signal.throwIfAborted();
+    const content = await applyChange(target, payload);
+    this.changed = true;
+    return content;
+  }
+  // The same text replaced in many files. Nothing is saved before every file has a decision, so a task that is stopped while the user
+  // still thinks about it does not leave half of it behind.
+  private async replaceInFiles(input: ToolInput): Promise<ToolOutcome> {
+    const { actions, folders } = this.context;
+    const { workspace: target, path, folder } = this.writable(folders.locate(isText(input.path) ? input.path.trim() : ''));
+    const { changes, left, otherCase } = await proposeReplacement(target, input, path);
+    const notes = [
+      ...(left.length ? [`Not changed, although the text is in them: ${left.join(', ')}.`] : []),
+      ...(otherCase.length ? [`Other upper and lower case, not changed: ${otherCase.slice(0, 20).join(', ')}.`] : [])
+    ];
+    if (!changes.length) throw new Error(['Nothing to replace: no file has exactly this text.', ...notes].join('\n'));
+    const together = { id: randomUUID(), from: String(input.old_text), to: String(input.new_text) };
+    const decided = await Promise.all(
+      changes.map(async ({ payload, count }) => {
+        const action = this.propose({ ...payload, ...(folder ? { folder: folder.name } : {}), together });
+        return { action, payload, count, yes: await actions.decide(action) };
+      })
+    );
+    const saved: string[] = [];
+    const failed: string[] = [];
+    for (const { action, payload, count, yes } of decided) {
+      const name = target.prefix + payload.path;
+      if (!yes) continue;
+      actions.update(action, 'running');
+      try {
+        actions.update(action, 'completed', await this.apply(target, payload));
+        saved.push(`${name} (${count})`);
+      } catch (error) {
+        actions.update(action, 'failed', errorMessage(error));
+        failed.push(`${name}: ${errorMessage(error)}`);
+      }
+    }
+    const rejected = decided.filter(({ yes }) => !yes).map(({ payload }) => target.prefix + payload.path);
+    if (rejected.length === decided.length) throw new Error('The user rejected this action.');
+    const content = [
+      `Replaced in ${saved.length} of ${decided.length} files (places in each): ${saved.join(', ') || 'none'}.`,
+      ...(rejected.length ? [`The user rejected the change of: ${rejected.join(', ')}.`] : []),
+      ...(failed.length ? [`Not saved:\n${failed.join('\n')}`] : []),
+      ...notes
+    ].join('\n');
+    return { content, failed: !saved.length };
+  }
+  private async changeFile(name: string, input: ToolInput): Promise<ToolOutcome> {
+    const { actions } = this.context;
+    const { payload, target } = await this.filePayload(name, input);
+    const action = this.propose(payload);
     if (!(await actions.decide(action))) throw new Error('The user rejected this action.');
     actions.update(action, 'running');
     try {
-      signal.throwIfAborted();
-      let content = await applyChange(target, payload);
-      this.changed = true;
+      let content = await this.apply(target, payload);
       // A syntax error caught now saves a test run and a step later. Only problems the edit introduced are mentioned.
       const problem =
         isText(payload.after) && !payload.renameTo && !payload.copyOf
@@ -281,6 +336,7 @@ export class Changes {
       ...file('rename_file'),
       ...file('copy_file'),
       ...file('create_directory'),
+      replace_in_files: input => this.replaceInFiles(input),
       run_command: (_input, call) => this.command(call.input, false),
       start_process: (_input, call) => this.command(call.input, true),
       read_process_output: input => this.readProcess(input),

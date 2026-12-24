@@ -15,7 +15,7 @@ export const commandText = ({ executable, args }: Command) =>
 export const sameCommand = (a: Command | undefined, b: Command) =>
   !!a && JSON.stringify([a.executable, ...a.args]) === JSON.stringify([b.executable, ...b.args]);
 
-export const decide = (action: ActionView, approved: boolean, extra: { always?: boolean; answer?: string } = {}) =>
+export const decide = (action: ActionView, approved: boolean, extra: { always?: boolean; all?: boolean; answer?: string } = {}) =>
   post(`/api/actions/${action.id}`, { approved, ...extra });
 export async function alwaysAllow(action: ActionView) {
   if (action.kind !== 'command') return;

@@ -75,6 +75,24 @@ test('nothing is written before the approval, the file is there after it, and un
   assert.deepEqual(page.errors, []);
 });
 
+test('one text replaced in many files is one question, and one button saves all of them', async () => {
+  const page = await person();
+  const names = ['forecast.js', 'index.js'];
+  const contents = () => Promise.all(names.map(name => fs.readFile(path.join(demo.project, 'src', name), 'utf8')));
+  const before = await contents();
+  await askInProject(page, 'Please rename the function');
+  await page.waitFor('Replace this text in 2 files?', 12000);
+  assert.equal(await page.run(() => document.querySelectorAll('.ask').length), 1);
+  assert.deepEqual(await contents(), before);
+  await page.click('Save all 2 files');
+  await page.waitGone('Stop', 12000);
+  for (const text of await contents()) assert.match(text, /\bdailySummary\b/);
+  await page.click('Undo all');
+  await page.click('Undo all');
+  await until('both files to be as before', async () => (await contents()).join() === before.join());
+  assert.deepEqual(page.errors, []);
+});
+
 test('a command runs only after its approval, and its output is there to read', async () => {
   const page = await person();
   await askInProject(page, 'Run the command with the tests');
@@ -251,7 +269,7 @@ test('somebody who starts the app for the first time finds out what is missing, 
   // An amount that is "left" would look like money that somebody has here.
   await page.waitFor('Connect a provider to begin');
   await page.waitFor('Limit $20.00');
-  await page.waitFor('Sending needs an API key');
+  await page.waitFor('Connect a provider before you send');
   assert.equal(await page.sees('left'), false);
   assert.equal(await page.run(() => !!document.querySelector('.panel:not([hidden])')), false);
   await sound();
@@ -289,6 +307,39 @@ test('somebody who starts the app for the first time finds out what is missing, 
   await page.waitFor('Cost of this conversation');
   await page.waitFor('of your $20.00 budget');
   assert.deepEqual(page.errors, []);
+});
+
+test('somebody without any key connects a program on this computer, and pays nothing', async context => {
+  const own = await startDemo({ first: true });
+  context.after(() => own.stop());
+  const page = await person(own);
+  await page.click('Connect a provider');
+  await page.waitFor('Models on this computer');
+  // Only the middle part of the window scrolls.
+  assert.equal(
+    await page.run(() => document.querySelector('dialog[open]')!.scrollHeight - document.querySelector('dialog[open]')!.clientHeight),
+    0
+  );
+  await page.click('css:#port-lmstudio');
+  await page.key('Enter');
+  await page.waitFor('Could not reach LM Studio. Start LM Studio on this computer');
+  await page.click('css:#port-ollama');
+  await page.key('Enter');
+  await page.waitFor('2 models can be used.');
+  await page.waitFor('Room for a conversation');
+  assert.deepEqual(await page.run(faults), []);
+  await page.key('Escape');
+  await page.waitFor('Ollama answers on this computer.');
+  await send(page, 'What is a regular expression?');
+  await page.waitFor('Here is a short answer', 12000);
+  await page.waitFor('Cost of this conversation');
+  await page.waitFor('$0.00');
+  assert.equal(await page.sees('Estimate the cost'), false);
+  // The program that does not run is the only thing that went wrong.
+  assert.deepEqual(
+    page.errors.filter(error => !/api\/connection/.test(error)),
+    []
+  );
 });
 
 test('after a refusal, one click asks another model and keeps everything', async () => {

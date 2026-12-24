@@ -50,7 +50,7 @@ export async function cleanFolders(input: unknown, project: string): Promise<Ext
 interface AddedFolder extends ExtraFolder {
   workspace: Workspace;
 }
-interface Located<P = string> {
+export interface Located<P = string> {
   workspace: Workspace;
   path: P;
   folder: AddedFolder | null;

@@ -35,7 +35,7 @@ export const tools: ClientTool[] = [
   },
   {
     name: 'search_files',
-    description: String.raw`Search the whole project text (also files that .gitignore hides, such as docs and tools) for a case-insensitive string, fast even in tens of thousands of files. Set regex to true to use a regular expression in Perl syntax, such as \bname\s*=. Returns "path:line: text" matches, 60 per call: when more exist, the result names the offset for the next page. Use path to limit the search to files whose path contains a string, and context (0-3) to include surrounding lines. mode "files" returns only the matching files with their match counts: use it first for common words, then search one file. Dependencies, build output, and secrets are never searched. No matches means no matches in the project.`,
+    description: String.raw`Search the whole project text (also files that .gitignore hides, such as docs and tools) for a string, fast even in tens of thousands of files. Upper and lower case do not matter unless match_case is true. Set regex to true to use a regular expression in Perl syntax, such as \bname\s*=. Returns "path:line: text" matches, 60 per call: when more exist, the result names the offset for the next page. Use path to limit the search to files whose path contains a string, and context (0-3) to include surrounding lines. mode "files" returns only the matching files with their match counts: use it first for common words, then search one file. Dependencies, build output, and secrets are never searched. No matches means no matches in the project.`,
     input_schema: schema(
       {
         query: string,
@@ -43,6 +43,7 @@ export const tools: ClientTool[] = [
         context: integer,
         offset: integer,
         regex: { type: 'boolean' },
+        match_case: { type: 'boolean' },
         mode: { type: 'string', enum: ['content', 'files'] }
       },
       ['query']
@@ -61,6 +62,12 @@ export const tools: ClientTool[] = [
       },
       ['path']
     )
+  },
+  {
+    name: 'replace_in_files',
+    description:
+      'Propose replacing one text by another everywhere in the project, for example to rename a function: every occurrence in every file, without reading or resending the files. old_text and new_text are one line each and are taken literally, and upper and lower case matter. Set whole_word to true when old_text is a name, so that longer names which contain it stay. Limit it with path (files whose path contains this text, or "@name" for an added folder). At most 100 files at once. Look with search_files first (mode "files" shows the counts). The user decides about all files together. The syntax is not checked afterwards, so run the tests.',
+    input_schema: schema({ old_text: string, new_text: string, path: string, whole_word: { type: 'boolean' } }, ['old_text', 'new_text'])
   },
   {
     name: 'create_file',
@@ -97,14 +104,17 @@ export const tools: ClientTool[] = [
   {
     name: 'git_diff',
     description:
-      'Read-only Git view for reviewing changes without reading every file. view="stat" lists the changed files with line counts (start here), view="diff" shows the changes, view="log" lists commits. With no base it shows the uncommitted changes (staged=true: only the staged ones). With base (and optionally head, default HEAD) it compares like a pull request does, for example base "origin/main" and head "pr-123". Use path to look at one file. Long output is paged: call again with the offset it names. Files that look like secrets are left out. To review a GitHub pull request given as a link (.../pull/123), run_command `git fetch origin pull/123/head:pr-123` once (the user approves it), then compare it with the branch it targets, such as origin/main. Reviewing the diff is much cheaper than reading whole files; read a full file only when the diff is not enough.',
+      'Read-only Git view for reviewing changes without reading every file. view="stat" lists the changed files with line counts (start here), view="diff" shows the changes, view="log" lists commits, with path only those that changed this file, and with contains only those that added or removed this text. view="lines" shows how start_line to end_line of path came to be: the latest commits that changed them, each with what it changed. To see one commit, set base to "abc123^" and head to "abc123". With no base it shows the uncommitted changes (staged=true: only the staged ones). With base (and optionally head, default HEAD) it compares like a pull request does, for example base "origin/main" and head "pr-123". Use path to look at one file. Long output is paged: call again with the offset it names. Files that look like secrets are left out. To review a GitHub pull request given as a link (.../pull/123), run_command `git fetch origin pull/123/head:pr-123` once (the user approves it), then compare it with the branch it targets, such as origin/main. Reviewing the diff is much cheaper than reading whole files; read a full file only when the diff is not enough.',
     input_schema: schema(
       {
-        view: { type: 'string', enum: ['diff', 'stat', 'log'] },
+        view: { type: 'string', enum: ['diff', 'stat', 'log', 'lines'] },
         base: string,
         head: string,
         staged: { type: 'boolean' },
         path: string,
+        contains: string,
+        start_line: integer,
+        end_line: integer,
         offset: integer
       },
       []
@@ -137,8 +147,8 @@ export const tools: ClientTool[] = [
   {
     name: 'read_symbol',
     description:
-      'Read one function, class, method, type, or Markdown section of a file by its name, from its declaration (with the comments above it) to its end, with line numbers like read_file. Much cheaper than reading a large file. Works on the same files as file_outline.',
-    input_schema: schema({ path: string, name: string }, ['path', 'name'])
+      'Read one function, class, method, type, or Markdown section by its name, from its declaration (with the comments above it) to its end, with line numbers like read_file. Much cheaper than reading a large file. Without path it finds where the name is declared in the code of the whole project (path "@name" for an added folder), and lists the places when there are several. Works on the same files as file_outline.',
+    input_schema: schema({ name: string, path: string }, ['name'])
   },
   {
     name: 'read_command_output',

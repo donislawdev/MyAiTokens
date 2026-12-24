@@ -25,7 +25,7 @@ project and let the model read it, change files and run commands. You see what e
 and a request that could go over your limit is not sent.
 
 There is no account, no server in between and no telemetry. It is an independent project, not made
-or endorsed by Anthropic, OpenAI, Google, DeepSeek or xAI.
+or endorsed by Anthropic, OpenAI, Google, DeepSeek, xAI, Ollama or LM Studio.
 
 ![A model wants to create a file. The app shows the exact content and waits for Create or Reject, with the cost of the turn below](.github/media/approval.webp)
 
@@ -38,12 +38,14 @@ or endorsed by Anthropic, OpenAI, Google, DeepSeek or xAI.
   of it can be downloaded as CSV.
 - **Five providers in one place** - Claude, GPT, Gemini, DeepSeek and Grok. You can change the model in
   the middle of a conversation, also to one from another provider.
+- **Models on your own computer** - connect Ollama or LM Studio. They need no key and cost nothing, and what you
+  write to them stays on your computer.
 - **Work on your code** - the model reads and searches a project, proposes changes as a diff, runs
   commands and tests, and looks at pages it made. By default every change and command waits for your
-  decision, and saved changes can be undone.
+  decision, and saved changes can be undone. A new name for a function in 40 files is one question, not 40.
 - **Several tasks at once** - each conversation works on its own, also when you close the browser tab.
-- **Review changes** - a branch, a pull request or your uncommitted work. With Claude, many files can
-  be reviewed in the background for half the price.
+- **Review changes** - a branch, a pull request or your uncommitted work. With Claude, GPT and Gemini many
+  files can be reviewed in the background for half the price, and with Grok for 20% less.
 - **Search the web when you allow it** - never, after asking you, or whenever the model wants to.
 - **Images and PDFs** - attach, drop or paste them, with models that can read them.
 - **Keep order** - search, tags, pinned conversations, saved prompts, notes about projects, and export
@@ -76,9 +78,14 @@ runs [from its source](#run-it-from-its-source) already.
 | Your computer | File | How to start the app |
 |---|---|---|
 | Windows 10 or later | `...windows-x64.msi` | Install it, then open **My AI Tokens** from the Start menu |
-| Windows, without an installation | `...windows-x64.zip` | Extract all of it, then start `MyAiTokens.exe` from the new folder |
+| Windows 11 with an ARM processor, such as Snapdragon | `...windows-arm64.msi` | The same |
+| Windows, without an installation | `...windows-x64.zip` or `...windows-arm64.zip` | Extract all of it, then start `MyAiTokens.exe` from the new folder |
 | macOS 13.5 or later, with Apple silicon | `...macos-arm64.tar.gz` | Open the file, drag **My AI Tokens** into Applications, then open it there |
 | Linux, with an Intel or AMD processor | `...linux-x64.tar.gz` | `tar -xzf MyAiTokens-*-linux-x64.tar.gz`, then `./my-ai-tokens/my-ai-tokens` |
+| Linux with a 64-bit ARM processor, such as a Raspberry Pi | `...linux-arm64.tar.gz` | `tar -xzf MyAiTokens-*-linux-arm64.tar.gz`, then `./my-ai-tokens/my-ai-tokens` |
+
+Not sure which processor you have? Windows says it in **Settings - System - About**, next to **System type**, and Linux
+when you type `uname -m`: `aarch64` means ARM. Most computers have one from Intel or AMD.
 
 The app opens its page in your browser, and runs until you stop it:
 
@@ -107,7 +114,7 @@ a connection, and a list of what is inside: the app and an unchanged Node.js.
 
 ## Run it from its source
 
-This works on every system, also on a Mac with an Intel processor or on Linux with an ARM one. It needs
+This works on every system, also on a Mac with an Intel processor, for which there is no package. It needs
 [Node.js](https://nodejs.org/) 24.12 or newer and nothing else:
 
 ```
@@ -146,18 +153,44 @@ does it once: `MyAiTokens.exe --no-open` or `npm start -- --no-open`.
 | Provider | Get a key | Web search | Reviews in the background | Does it train on your messages? |
 | --- | --- | --- | --- | --- |
 | Claude (Anthropic) | [platform.claude.com](https://platform.claude.com/settings/keys) | yes | yes, half the price | Not unless you allow it |
-| GPT (OpenAI) | [platform.openai.com](https://platform.openai.com/settings/organization/api-keys) | yes | no | Not unless you allow it |
-| Gemini (Google) | [aistudio.google.com](https://aistudio.google.com/apikey) | yes | no | **Yes on the free plan**, no on a paid one |
+| GPT (OpenAI) | [platform.openai.com](https://platform.openai.com/settings/organization/api-keys) | yes | yes, half the price | Not unless you allow it |
+| Gemini (Google) | [aistudio.google.com](https://aistudio.google.com/apikey) | yes | yes, half the price | **Yes on the free plan**, no on a paid one |
 | DeepSeek | [platform.deepseek.com](https://platform.deepseek.com/api_keys) | yes | no | **It may.** You can ask it not to |
-| Grok (xAI) | [console.x.ai](https://console.x.ai/team/default/api-keys) | yes | no | Not unless you allow it |
+| Grok (xAI) | [console.x.ai](https://console.x.ai/team/default/api-keys) | yes | yes, 20% cheaper | Not unless you allow it |
 
 The last column is a summary of the providers' own terms, read on 22 December 2026. In the European
 Economic Area, Switzerland and the United Kingdom, Google does not use messages from the free plan
 either. **Settings - Providers** says more about each one, such as how long it keeps your messages, and
 links to its terms.
 
+A review in the background is sent as one large job, and the provider works on it when it has time: usually within
+an hour, sometimes only after a day. Until then it keeps the files that you chose. OpenAI and xAI get them as an upload,
+which the app tells them to delete after two days. With most Gemini models this needs the paid plan.
+
 A subscription such as Claude Pro or ChatGPT Plus is not the same thing as an API key. The API is paid
 separately, for what you use.
+
+## Models on your own computer
+
+[Ollama](https://ollama.com/download) and [LM Studio](https://lmstudio.ai/download) are free programs that run AI
+models on your own computer. With one of them you need no API key, nothing is charged, and your messages and files
+do not leave the computer.
+
+1. Install one of the two, get a model in it and leave the program running. The app needs Ollama 0.13 or newer, or
+   LM Studio 0.4 or newer.
+2. In the app, open **Settings - Providers**, find **Models on this computer** and press **Connect**.
+3. Choose the model under the message box.
+
+What to expect:
+
+- **They know less than the large models**, make more mistakes, and are slow without a good graphics card. Try a small
+  model with 4 to 8 billion parameters first.
+- **For Code, the model has to be able to use tools.** The list of models marks those that can only chat.
+- **They keep less in view at once.** **Room for a conversation** in the same place sets how much. More room needs more
+  memory. When a conversation gets too long, the app leaves out the oldest results of its tools or writes a summary,
+  and tells you.
+- **They cannot search the web** in this app. Models that Ollama runs on its own servers are not offered, because then
+  your messages would leave the computer.
 
 ## What a request costs
 
@@ -183,14 +216,17 @@ here.
 
 ## What a model may do with your code
 
-In **Code** you choose a project folder. The model may read and search its files without asking. For
-everything else there are three modes:
+In **Code** you choose a project folder. The model may read and search its files and their history in Git
+without asking. For everything else there are three modes:
 
 | Mode | Changes to files | Commands |
 | --- | --- | --- |
 | **Ask every time** (default) | wait for you | wait for you |
 | **Save changes without asking** | saved at once | wait for you |
 | **Do everything without asking** | saved at once | run at once, except risky ones |
+
+When the model replaces the same text in many files, you see all of them in one question. You can answer for
+all files at once or for each one, and nothing is saved before every file has an answer.
 
 Some things wait for you in every mode: commands such as `push`, `reset`, `install` and `publish`, code
 written directly in a command, paths outside the project, and files that decide what other commands run,
@@ -214,10 +250,10 @@ Read it first, and keep your project in Git.
 
 - **Real requests have hardly been tested.** The connection to every provider follows its official
   documentation and is tested against simulated servers. With a real key, only the connection to Claude
-  and its list of models have been checked. If something does not work with yours, please
-  [open an issue](https://github.com/donislawdev/MyAiTokens/issues/new/choose).
-- There are no ready packages for a Mac with an Intel processor, or for Windows and Linux with an ARM one. There
-  you need Node.js, and run the app [from its source](#run-it-from-its-source).
+  and its list of models have been checked, and a real Ollama or LM Studio has not been tried yet. If something
+  does not work with yours, please [open an issue](https://github.com/donislawdev/MyAiTokens/issues/new/choose).
+- There is no ready package for a Mac with an Intel processor. There you need Node.js, and run the app
+  [from its source](#run-it-from-its-source).
 - The interface is in English only. You can write to the models in any language they know.
 - It is made for one person on one computer. It has no accounts, so do not make it reachable from a
   network.
@@ -237,7 +273,8 @@ of your spending. **Settings - Look and data** shows where it is.
 - For a backup, close the app and copy the folder. To remove everything, delete it.
 - The file is not encrypted. On a laptop, turn on the disk encryption of your system.
 - API keys are never written to it, and the page in your browser never receives them.
-- The app connects only to providers whose key you gave it. The page loads nothing from the internet: no
+- The app connects only to providers whose key you gave it, and to Ollama or LM Studio on your computer if you
+  connected them. The page loads nothing from the internet: no
   fonts, scripts or statistics. What a provider receives is your message, the conversation so far,
   attached files, and what the model read in your project.
 - Only your computer can open the app, and other websites in your browser cannot send it requests.
@@ -254,7 +291,7 @@ cents, and a long session on a large project can cost dollars. The app shows you
 compare.
 
 **Can I use a model that is not on the list?** Yes. Enter its ID and its price in **Settings - Models**.
-It has to come from one of the five providers.
+It has to come from one of the five providers. Models in Ollama and LM Studio appear on the list by themselves.
 
 **Where did my key go after a restart?** It was entered with **Remember this key on this computer** switched off, or
 the computer has no keyring to save it in. **Settings - Providers** says which. Enter the key again and
@@ -318,5 +355,5 @@ If it saves you money or an afternoon, a star helps the next person find it - an
 [support the project](https://donislawdev.com/support/).
 
 <sub>Keywords: AI chat with own API key · BYOK AI client · AI coding assistant · LLM cost tracker · token budget ·
-Claude API client · OpenAI API client · Gemini API client · DeepSeek API client · Grok API client · local AI
-chat · prompt caching · AI spending limit</sub>
+Claude API client · OpenAI API client · Gemini API client · DeepSeek API client · Grok API client · Ollama
+client · LM Studio client · local AI chat · prompt caching · AI spending limit</sub>
