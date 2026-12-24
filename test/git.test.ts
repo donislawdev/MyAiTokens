@@ -53,6 +53,10 @@ describe('Git', { concurrency: true }, () => {
     await assert.rejects(gitReview(root, { base: '--output=owned.txt' }), /Invalid base/);
     await assert.rejects(gitReview(root, { base: 'a..b' }), /Invalid base/);
     await assert.rejects(gitReview(root, { head: 'HEAD' }), /needs a base/);
+    for (const path of [null, 5, ['a.txt'], {}, '', '../a.txt', '.env']) {
+      for (const view of ['diff', 'log', 'lines'])
+        await assert.rejects(gitReview(root, { view, path, start_line: 1 }), /outside the workspace/);
+    }
     await assert.rejects(gitReview(root, { path: '.env' }), /excluded/);
     // Long output is paged and says how to continue.
     await fs.writeFile(path.join(root, 'app.js'), Array.from({ length: 6000 }, (_, index) => `line number ${index}`).join('\n'));

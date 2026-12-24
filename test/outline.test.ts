@@ -90,6 +90,8 @@ test('a name is found where the project declares it, not where a declaration onl
   const files = {
     'src/options.ts': 'export interface Options {\n  size: number;\n}\n',
     'src/use.ts': 'export function start(options: Options) {}\nclass Fast extends Options {}\ntype Copy = Options;\n',
+    'src/wide.ts':
+      'interface Wide<T extends Map<T, Set<T>>> extends Base<T>, Options {}\nconst made: Map<string, Set<number>> = new Map();\n',
     'src/a.go': 'package a\n\nfunc (r *Reader) Close() error {\n\treturn nil\n}\n\ntype Reader struct {\n}\n',
     'src/b.go': 'package b\n\nfunc Close(r Reader) {\n}\n',
     'src/lib.rs': 'pub(crate) fn parse(text: &str) {}\nimpl Parser for Reader {}\n',

@@ -228,11 +228,16 @@ function wantedName(name: unknown): string {
   if (typeof name !== 'string' || !name.trim() || name.length > 200) throw new Error('Give the name of a function, class, or heading.');
   return name.trim();
 }
-// Types can stand inside types, so this goes from the first < to the last >.
+// The text without the types in <…>, also where types stand inside types. A < without its > stays.
 function withoutTypes(part: string): string {
-  const from = part.indexOf('<');
-  const to = part.lastIndexOf('>');
-  return from >= 0 && to > from ? part.slice(0, from) + part.slice(to + 1) : part;
+  const opened: number[] = [];
+  let kept = '';
+  for (const sign of part) {
+    const start = sign === '>' ? opened.pop() : undefined;
+    if (sign === '<') opened.push(kept.length);
+    kept = start === undefined ? kept + sign : kept.slice(0, start);
+  }
+  return kept;
 }
 // A declaration often mentions other names too: `function start(options: Options)` is not where Options is declared. So one where the name
 // comes first, right after the words of the language, counts more than one that only mentions it.
