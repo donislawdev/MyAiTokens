@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import test, { type TestContext } from 'node:test';
+import type { McpClient } from '../src/mcp/client.ts';
+import { Programs } from '../src/mcp/programs.ts';
 import { McpServers } from '../src/mcp/servers.ts';
 import { SavedKeys } from '../src/server/saved-keys.ts';
 import { ServerSecrets } from '../src/server/server-secrets.ts';
@@ -252,6 +254,18 @@ test('a safe that cannot be read now keeps what is in it, whatever happens to th
   // Whoever removes a server hears that its values may still be there.
   assert.deepEqual([await servers.remove(plain.server.id), await servers.remove(server.id)], [true, false]);
   assert.deepEqual([servers.list(), safe.text], [[], locked]);
+});
+
+test('a program that is ready too late does not hide why the one that took its place has failed', async () => {
+  const programs = new Programs({ about: { name: 'test', version: '1.0.0' }, secretsOf: async () => ({}), compare: async () => {} });
+  const late = Promise.withResolvers<McpClient>();
+  void programs.share('x', late.promise);
+  await assert.rejects(programs.share('x', Promise.reject(new Error('The token has expired.'))), /expired/);
+  const failed = { state: 'stopped', problem: 'The token has expired.' };
+  assert.deepEqual(programs.state('x'), failed);
+  late.resolve({ connection: { over: new Promise(() => {}) }, close: async () => {} } as unknown as McpClient);
+  await late.promise;
+  assert.deepEqual(programs.state('x'), failed);
 });
 
 test('without a safe the secret values are asked for again after the next start', async t => {

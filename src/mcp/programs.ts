@@ -100,6 +100,8 @@ export class Programs {
     };
     this.programs.set(id, program);
     client.then(({ connection }) => {
+      // What another one has replaced meanwhile says nothing about the server any more.
+      if (this.programs.get(id) !== program) return;
       program.ready = true;
       this.problems.delete(id);
       void connection.over.then(gone);

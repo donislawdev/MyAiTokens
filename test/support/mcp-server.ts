@@ -7,7 +7,8 @@ import { png } from './helpers.ts';
 
 const does = new Set(process.argv.slice(2));
 const state = process.env.MCP_STATE;
-const starts = state ? 1 + (existsSync(state) ? Number(readFileSync(state, 'utf8')) : 0) : 1;
+const before = state && existsSync(state) ? Number(readFileSync(state, 'utf8')) : 0;
+const starts = before + 1;
 if (state) writeFileSync(state, String(starts));
 if (does.has('fails')) {
   console.error('The access token is missing.');
@@ -137,8 +138,8 @@ function hear(line: string) {
   }
   if (!method) return answered(result || error.code === -32601);
   if (id !== undefined && !mayAsk(method, params)) return refuse(id, -32600, 'Too early, or no version');
-  if (does.has('curious') && method === 'tools/list' && answers < 2) return void later.push(() => list(id, params));
-  methods[method]?.(id, params);
+  if (does.has('curious') && method === 'tools/list' && answers < 2) later.push(() => list(id, params));
+  else methods[method]?.(id, params);
 }
 if (does.has('chatty')) process.stdout.write('Starting up...\n\n{"not": "a message"\n');
 if (does.has('rubbish')) setInterval(() => process.stdout.write('Still here.\n'.repeat(500)), 1);

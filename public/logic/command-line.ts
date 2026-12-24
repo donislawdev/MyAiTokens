@@ -46,9 +46,15 @@ export function readCommandLine(text: string): string[] | null {
   return reader.quote ? null : reader.words;
 }
 const plain = /^[^\s"'`^]+$/;
-// Backslashes are doubled only in front of a quote, also the one that closes the part.
+// Backslashes are doubled only in front of a quote, also the one that closes the word.
+function beforeQuote(part: string): string {
+  let end = part.length;
+  while (part[end - 1] === '\\') end--;
+  return part + part.slice(end);
+}
 const quoted = (word: string) =>
-  `"${word.replace(/(\\+)("|$)|\\+|"/g, (part, slashes = '', next = part === '"' ? part : undefined) =>
-    next === undefined ? part : slashes + slashes + (next && '\\"')
-  )}"`;
+  `"${word
+    .split('"')
+    .map(beforeQuote)
+    .join(String.raw`\"`)}"`;
 export const writeCommandLine = (words: string[]): string => words.map(word => (plain.test(word) ? word : quoted(word))).join(' ');

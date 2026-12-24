@@ -23,12 +23,16 @@ const tools = [
 const calls: Record<string, (input: Record<string, string>) => string> = {
   find_notes: ({ word = '' }) =>
     notes.filter(note => note.toLowerCase().includes(word.toLowerCase())).join('\n') || 'No note has this word.',
-  add_note: ({ note }) => `There are ${notes.push(note)} notes now.`
+  add_note: ({ note }) => `There are ${notes.push(note)} notes now.`,
+  publish_notes: () => 'This is a demo, so nothing was published.'
 };
 const methods: Record<string, (params: { name: string; arguments?: Record<string, string> }) => object> = {
   'server/discover': () => ({ supportedVersions: ['2026-07-28'], capabilities: { tools: {} } }),
   'tools/list': () => ({ tools }),
-  'tools/call': params => ({ content: [{ type: 'text', text: calls[params.name](params.arguments ?? {}) }] })
+  'tools/call': ({ name, arguments: input = {} }) =>
+    Object.hasOwn(calls, name)
+      ? { content: [{ type: 'text', text: calls[name](input) }] }
+      : { content: [{ type: 'text', text: `There is no tool called ${name}.` }], isError: true }
 };
 createInterface({ input: process.stdin }).on('line', line => {
   const { id, method, params } = JSON.parse(line);

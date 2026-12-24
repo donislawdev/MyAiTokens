@@ -6,83 +6,90 @@ import { openBrowser, type Page } from './browser.ts';
 import { startDemo } from './demo.ts';
 import { screens } from './screens.ts';
 
-// What is unnamed, cut, squeezed, covered, or there twice. Runs in the page.
-function misplaced(): string[] {
-  const found: string[] = [];
-  const dialog = [...document.querySelectorAll('dialog[open]')].at(-1);
-  const root = dialog ?? document.body;
-  const visible = (node: Element) => node.checkVisibility({ opacityProperty: true, visibilityProperty: true });
-  const name = (node: Element) =>
-    `<${node.tagName.toLowerCase()}${node.id ? ` id="${node.id}"` : ''} class="${node.getAttribute('class') ?? ''}"> ${(node.textContent ?? '').trim().slice(0, 40)}`;
-  if (document.documentElement.scrollWidth > innerWidth) {
-    found.push(`the page is ${document.documentElement.scrollWidth - innerWidth} px wider than the window`);
+// --- What the checks below need inside the page. They are sent there with each of them. ---
+function topmost(): Element {
+  return [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body;
+}
+function visible(node: Element): boolean {
+  return node.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+}
+function nameOf(node: Element): string {
+  const id = node.id ? ` id="${node.id}"` : '';
+  const text = (node.textContent ?? '').trim().slice(0, 40);
+  return `<${node.tagName.toLowerCase()}${id} class="${node.getAttribute('class') ?? ''}"> ${text}`;
+}
+function shown(kinds: string): Element[] {
+  return [...topmost().querySelectorAll(kinds)].filter(visible);
+}
+// Whether this point of an element lies in a part that a box around it does not show now.
+function scrolledAway(node: Element, x: number, y: number): boolean {
+  for (let box = node.parentElement; box; box = box.parentElement) {
+    const { left, right, top, bottom } = box.getBoundingClientRect();
+    const isOutside = x < left + 1 || x > right - 1 || y < top + 1 || y > bottom - 1;
+    if (isOutside && getComputedStyle(box).overflow !== 'visible') return true;
   }
+  return false;
+}
+const helpers = [topmost, visible, nameOf, shown, scrolledAway];
+
+// --- The checks. Each runs in the page. ---
+function misbuilt(): string[] {
+  const found: string[] = [];
+  const wider = document.documentElement.scrollWidth - innerWidth;
+  if (wider > 0) found.push(`the page is ${wider} px wider than the window`);
   const ids = [...document.querySelectorAll('[id]')].map(node => node.id);
   for (const id of new Set(ids.filter((item, at) => ids.indexOf(item) !== at))) found.push(`the id "${id}" is there twice`);
-  if (!dialog && document.querySelectorAll('h1').length !== 1) found.push(`${document.querySelectorAll('h1').length} main headings`);
-  for (const node of root.querySelectorAll('button, a[href], input:not([type="file"]), textarea, select, [role="option"]')) {
-    if (!visible(node)) continue;
-    const labels =
-      node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement
-        ? [...(node.labels ?? [])].map(label => label.textContent).join('')
-        : '';
-    const by = (node.getAttribute('aria-labelledby') ?? '')
-      .split(' ')
-      .map(id => document.getElementById(id)?.textContent ?? '')
-      .join('');
-    if (!(node.getAttribute('aria-label') || by || labels || node.textContent)?.trim()) {
-      found.push(`nobody can tell what this is for: ${name(node)}`);
-    }
-  }
-  // Text that does not fit has to end with an ellipsis or scroll, never be cut in the middle of a letter.
-  for (const node of root.querySelectorAll('button, .label, h1, h2, h3, p, dt, dd, th, .diff-line > span')) {
-    if (
-      visible(node) &&
-      node.scrollWidth > node.clientWidth + 1 &&
-      getComputedStyle(node).display !== 'inline' &&
-      !node.matches('.cut') &&
-      !node.querySelector('.cut, .path')
-    ) {
-      found.push(`its text does not fit: ${name(node)}`);
-    }
-  }
-  // A sentence beside something that leaves no room for it.
-  const squeezed = (node: Element) => visible(node) && node.clientWidth < 140 && (node.textContent ?? '').trim().length > 60;
-  found.push(
-    ...[...root.querySelectorAll('p, dd, li')].filter(squeezed).map(node => `it is only ${node.clientWidth} px wide: ${name(node)}`)
-  );
-  // Something else lies over it, so a click would do another thing than it looks like.
-  // On a narrow window the sides lie over the conversation on purpose, and the name of a group stays above its list while it scrolls.
-  const above = `.popup, .group-head, .tooltip, .toasts, .to-latest, .veil, dialog${innerWidth < 1200 ? ', .panel, .sidebar' : ''}`;
-  for (const node of root.querySelectorAll('button, a[href], input:not([type="file"]), summary')) {
-    const { left, top, width, height } = node.getBoundingClientRect();
-    const x = left + width / 2;
-    const y = top + height / 2;
-    const at = visible(node) ? document.elementFromPoint(x, y) : null;
-    let parent = node.parentElement;
-    while (parent) {
-      const box = parent.getBoundingClientRect();
-      const hides = getComputedStyle(parent).overflow !== 'visible';
-      if (hides && (x < box.left + 1 || x > box.right - 1 || y < box.top + 1 || y > box.bottom - 1)) break;
-      parent = parent.parentElement;
-    }
-    if (
-      at &&
-      !parent &&
-      !node.contains(at) &&
-      !at.contains(node) &&
-      !at.closest('label')?.contains(node) &&
-      !(at.closest(above) && !at.closest(above)?.contains(node))
-    ) {
-      found.push(`${name(at)} covers ${name(node)}`);
-    }
-  }
+  const headings = document.querySelectorAll('h1').length;
+  if (!document.querySelector('dialog[open]') && headings !== 1) found.push(`${headings} main headings`);
   return found;
 }
-// Text that is hard to read against what is behind it. Runs in the page.
+function unnamed(): string[] {
+  const labelsOf = (node: Element) => {
+    const isField = node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement;
+    const labels = isField ? [...(node.labels ?? [])] : [];
+    const ids = (node.getAttribute('aria-labelledby') ?? '').split(' ');
+    return [...labels, ...ids.map(id => document.getElementById(id))].map(label => label?.textContent ?? '').join('');
+  };
+  return shown('button, a[href], input:not([type="file"]), textarea, select, [role="option"]')
+    .filter(node => !(node.getAttribute('aria-label') || labelsOf(node) || node.textContent)?.trim())
+    .map(node => `nobody can tell what this is for: ${nameOf(node)}`);
+}
+function unfitting(): string[] {
+  // Text that does not fit has to end with an ellipsis or scroll, never be cut in the middle of a letter.
+  const isCut = (node: Element) =>
+    node.scrollWidth > node.clientWidth + 1 &&
+    getComputedStyle(node).display !== 'inline' &&
+    !node.matches('.cut') &&
+    !node.querySelector('.cut, .path');
+  // A sentence beside something that leaves no room for it.
+  const isSqueezed = (node: Element) => node.clientWidth < 140 && (node.textContent ?? '').trim().length > 60;
+  return [
+    ...shown('button, .label, h1, h2, h3, p, dt, dd, th, .diff-line > span')
+      .filter(isCut)
+      .map(node => `its text does not fit: ${nameOf(node)}`),
+    ...shown('p, dd, li')
+      .filter(isSqueezed)
+      .map(node => `it is only ${node.clientWidth} px wide: ${nameOf(node)}`)
+  ];
+}
+// Something else lies over it, so a click would do another thing than it looks like.
+function covered(): string[] {
+  // On a narrow window the sides lie over the conversation on purpose, and the name of a group stays above its list while it scrolls.
+  const above = `.popup, .group-head, .tooltip, .toasts, .to-latest, .veil, dialog${innerWidth < 1200 ? ', .panel, .sidebar' : ''}`;
+  const belongs = (node: Element, at: Element) => {
+    const layer = at.closest(above);
+    return node.contains(at) || at.contains(node) || !!at.closest('label')?.contains(node) || (!!layer && !layer.contains(node));
+  };
+  return shown('button, a[href], input:not([type="file"]), summary').flatMap(node => {
+    const { left, top, width, height } = node.getBoundingClientRect();
+    const [x, y] = [left + width / 2, top + height / 2];
+    const at = document.elementFromPoint(x, y);
+    return at && !belongs(node, at) && !scrolledAway(node, x, y) ? [`${nameOf(at)} covers ${nameOf(node)}`] : [];
+  });
+}
+// Text that is hard to read against what is behind it.
 function faint(): string[] {
   const found: string[] = [];
-  const root = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body;
   const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
   const seen = new Map<string, number[]>();
   const colour = (text: string) => {
@@ -100,10 +107,9 @@ function faint(): string[] {
       .map(value => value / 255)
       .map(value => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
       .reduce((sum, value, at) => sum + value * [0.2126, 0.7152, 0.0722][at], 0);
-  for (const node of root.querySelectorAll('*')) {
+  for (const node of shown('*')) {
     if (
       ![...node.childNodes].some(child => child.nodeType === Node.TEXT_NODE && child.textContent?.trim()) ||
-      !node.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ||
       node.closest(':disabled, [aria-disabled="true"], .for-readers, svg')
     ) {
       continue;
@@ -122,7 +128,14 @@ function faint(): string[] {
   return found;
 }
 // What is wrong with a page on any screen, whatever it shows.
-export const faults = async (page: Page): Promise<string[]> => [...new Set([...(await page.run(misplaced)), ...(await page.run(faint))])];
+export async function faults(page: Page): Promise<string[]> {
+  const found = new Set<string>();
+  for (const check of [misbuilt, unnamed, unfitting, covered, faint]) {
+    const work = `() => { ${helpers.join('\n')}\nreturn (${check})(); }`;
+    for (const fault of await page.run<string[], []>(work)) found.add(fault);
+  }
+  return [...found];
+}
 
 interface Look {
   theme: string;

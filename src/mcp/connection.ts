@@ -102,8 +102,9 @@ export class ServerConnection {
   constructor({ command, secrets = {}, onChange = () => {} }: ConnectionOptions) {
     this.onChange = onChange;
     // The longest first, because one can be the beginning of another.
-    const long = Object.entries(secrets).filter(([, value]) => value.length >= shortestSecret);
-    this.secrets = long.sort(([, a], [, b]) => b.length - a.length);
+    this.secrets = Object.entries(secrets)
+      .filter(([, value]) => value.length >= shortestSecret)
+      .toSorted(([, a], [, b]) => b.length - a.length);
     const { executable, args } = nodeCommand(command);
     try {
       // The home folder, and never a project: npx starts what it finds in the folder where it is, before it looks anywhere else.

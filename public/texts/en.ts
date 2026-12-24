@@ -750,7 +750,7 @@ export const en = {
   'providers.opening':
     'The app is still waiting for your saved keys. If the system asks for a password, enter it there and then reload this page.',
   'providers.unreadable':
-    'You have saved keys, but they cannot be read now. Start the app again to try once more, or enter the keys again. A new key replaces all keys that were saved.',
+    'You have saved keys, but they cannot be read now. Start the app again to try once more, or enter the keys again. A new key replaces everything that was saved, also the secret values of your MCP servers.',
   'providers.noSafe':
     'A key you enter here lasts until the app is closed. To have it after every start, put it in the .env file next to the app.',
   'providers.noKeyring':

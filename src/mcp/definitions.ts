@@ -13,12 +13,14 @@ const deepestSchema = 12;
 const longestName = 64;
 
 const hash = (text: string) => createHash('sha256').update(text).digest('hex');
+// Not in the order of any language: the same tool has to look the same after the language of the system has changed.
+const byCharacter = (a: string, b: string) => (a < b ? -1 : 1);
 // The same text for the same content, whatever the order of its parts.
 function inOrder(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(inOrder);
   if (!isObject(value)) return value;
   return Object.keys(value)
-    .sort()
+    .toSorted(byCharacter)
     .map(key => [key, inOrder(value[key])]);
 }
 
@@ -48,10 +50,10 @@ const plainRules: Record<string, (value: unknown) => boolean> = {
   minLength: Number.isInteger,
   maxLength: Number.isInteger
 };
-const types = ['string', 'number', 'integer', 'boolean', 'object', 'array', 'null'];
+const types = new Set(['string', 'number', 'integer', 'boolean', 'object', 'array', 'null']);
 const isType = (value: unknown) => {
   const all = isText(value) ? [value] : value;
-  return isTextList(all) && all.length > 0 && all.every(one => types.includes(one));
+  return isTextList(all) && all.length > 0 && all.every(one => types.has(one));
 };
 const simple = (value: unknown) => value === null || ['string', 'number', 'boolean'].includes(typeof value);
 
@@ -75,7 +77,7 @@ class SchemaReader {
     if (isText(schema.$ref) && !open.includes(schema.$ref)) parts.push(this.merged(this.find(schema.$ref), depth, [...open, schema.$ref]));
     if (Array.isArray(schema.allOf)) parts.push(...schema.allOf.map(part => this.merged(part, depth, open)));
     const next = (part: unknown) => this.read(part, depth + 1, open);
-    return [...parts, this.own(schema, next)].reduce(join, {});
+    return [...parts, this.own(schema, next)].reduce<JsonObject>((all, part) => join(all, part), {});
   }
   // Every part counts with its own words, also when it is put in several places.
   private count(schema: JsonObject) {

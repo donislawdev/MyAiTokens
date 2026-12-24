@@ -200,7 +200,8 @@ export class Page {
     const isNew = (before: number) => performance.timeOrigin !== before && !!document.querySelector('.shell');
     await until('the page to be drawn again', () => this.run(isNew, old).catch(() => false));
   }
-  async run<Result, Values extends unknown[]>(work: (...values: Values) => Result, ...values: Values): Promise<Awaited<Result>> {
+  // `work` runs in the page and knows nothing of the file it is in. What needs more than one function comes as the text of one.
+  async run<Result, Values extends unknown[]>(work: ((...values: Values) => Result) | string, ...values: Values): Promise<Awaited<Result>> {
     const { result, exceptionDetails } = await this.send('Runtime.evaluate', {
       expression: `(${work})(...${JSON.stringify(values)})`,
       awaitPromise: true,

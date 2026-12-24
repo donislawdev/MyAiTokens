@@ -52,7 +52,7 @@ function readServerSecrets(input: unknown): SecretValues {
   const entries = Object.entries(input);
   if (entries.length > 50) throw fail('A server can get at most 50 values.');
   for (const [name, value] of entries) {
-    if (!/^[A-Za-z_][A-Za-z0-9_]{0,99}$/.test(name)) {
+    if (!/^[A-Za-z_]\w{0,99}$/.test(name)) {
       throw fail(`"${name.slice(0, 100)}" cannot be the name of a value. Use letters, digits and _, such as API_TOKEN.`);
     }
     // They would change how Node or the system starts the program, and not what the server knows.

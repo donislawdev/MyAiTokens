@@ -30,7 +30,8 @@ async function change({ view, draw }: Page, from: string, address: string, body:
   try {
     const next = await post<Answer>(`/api/servers/${address}`, body);
     if (turn === latest) draw(next, from);
-    await refreshApp();
+    // The change itself is done, so this is not its failure.
+    await refreshApp().catch(error => toast(messageOf(error), { kind: 'bad' }));
     return next;
   } catch (error) {
     toast(messageOf(error), { kind: 'bad' });
@@ -60,6 +61,7 @@ function toolRow(page: Page, server: McpServerView, tool: McpToolView): HTMLElem
   const { name, on, always, news, warning, problem, tokens, offered } = tool;
   const address = `${server.id}/tool`;
   const [ids, idsAlways] = [`on-${offered}`, `always-${offered}`];
+  const tone = news === 'changed' ? 'warn' : 'link';
   const allow = async (yes: boolean) => {
     const sure = !yes || (await askConfirm({ ...alwaysToolTexts(name, server.name), danger: true }));
     if (sure) await change(page, idsAlways, address, { names: [name], always: yes });
@@ -72,7 +74,7 @@ function toolRow(page: Page, server: McpServerView, tool: McpToolView): HTMLElem
       'div',
       { class: 'row wrap' },
       toggle(name, on, yes => void change(page, ids, address, { names: [name], on: yes }), { id: ids, disabled: !!problem && !on }),
-      news ? label(t(`servers.tool.${news}`), news === 'changed' ? 'warn' : 'link') : null,
+      news ? label(t(`servers.tool.${news}`), tone) : null,
       h('span', { class: 'fine' }, t('servers.tool.tokens', { tokens: compact(tokens) }))
     ),
     h(

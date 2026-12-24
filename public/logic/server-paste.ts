@@ -25,17 +25,21 @@ const toName = (text: string) =>
     .replace(/^[^a-z]+/i, '')
     .slice(0, 24)
     .replace(/-$/, '');
-const starters = /^(npx|npm|pnpm|yarn|bunx?|deno|node|uvx?|pipx|python[\d.]*|py|docker|podman|cmd)(\.exe)?$/i;
+const starters = new Set('npx npm pnpm yarn bun bunx deno node uv uvx pipx py docker podman cmd'.split(' '));
+function isStarter(word: string): boolean {
+  const program = word.toLowerCase().replace(/\.exe$/, '');
+  return starters.has(program) || /^python[\d.]*$/.test(program);
+}
 const steps = /^(-.*|\/c|run|exec|dlx|x|tool)$/i;
 const lastPart = (path: string) => path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
 // `npx -y @scope/server-files@latest` is a server called files.
 export function nameFrom(words: string[]): string {
   const [program = '', ...args] = words;
-  const isStarter = starters.test(lastPart(program));
-  const what = (isStarter ? args.find(arg => !steps.test(arg) && !starters.test(arg)) : undefined) ?? program;
-  const base = lastPart(what)
-    .replace(/(?<=.)@.*$/, '')
-    .replace(/\.(exe|js|mjs|cjs|ts|py|jar)$/i, '');
+  const started = isStarter(lastPart(program)) ? args.find(arg => !steps.test(arg) && !isStarter(arg)) : undefined;
+  const what = lastPart(started ?? program);
+  // Without the version, but a name may begin with @.
+  const version = what.indexOf('@', 1);
+  const base = (version < 0 ? what : what.slice(0, version)).replace(/\.(exe|js|mjs|cjs|ts|py|jar)$/i, '');
   return toName(base.replace(/^(mcp-server-|server-|mcp-)|(-mcp-server|-mcp|-server)$/gi, '')) || toName(base);
 }
 const isMissing = (value: string) => /^(<.*>|\$\{.*\}|\.\.\.|…|x{3,}|\*{3,})$/i.test(value) || /\byour[-_ ]/i.test(value) || !value.trim();
@@ -151,7 +155,7 @@ function readAdd(words: string[]): PastedServer | 'remote' {
     if (isRemote.test(word)) return 'remote';
     if (word === '--') break;
     if (/^(-e|--env)$/.test(word)) pairs.push(...takePairs(rest));
-    else if (/^--env=/.test(word)) pairs.push(asPair(word.slice(6)));
+    else if (word.startsWith('--env=')) pairs.push(asPair(word.slice(6)));
     else if (withValue.test(word) && !isRemote.test(rest[0] ?? '')) rest.shift();
     else if (!word.startsWith('-') && name) {
       rest.unshift(word);

@@ -20,7 +20,7 @@ interface ValueRow {
   name: HTMLInputElement;
   value: HTMLInputElement;
 }
-const valueRule = /^[A-Za-z_][A-Za-z0-9_]{0,99}$/;
+const valueRule = /^[A-Za-z_]\w{0,99}$/;
 // `saved`: names whose values are there already. They never come back to the page, so an empty field stands for them.
 class Values {
   readonly node = h('div', { class: 'stack near' });
@@ -239,7 +239,7 @@ export function openServerDialog({ server, view, done }: Options) {
       toast(t(server ? 'servers.saved' : 'servers.added', { name, count }), { kind: 'good' });
       const hasValues = Object.keys(values).length > 0;
       if (!answer.kept) toast(t(hasValues ? 'servers.notKept' : 'servers.notForgotten', { name }), { kind: 'bad' });
-      await refreshApp();
+      await refreshApp().catch(error => toast(messageOf(error), { kind: 'bad' }));
     } catch (error) {
       working(null, ...(stop.signal.aborted ? [] : [note('bad', messageOf(error))]));
       said.scrollIntoView({ block: 'nearest' });
