@@ -52,9 +52,11 @@ function beforeQuote(part: string): string {
   while (part[end - 1] === '\\') end--;
   return part + part.slice(end);
 }
-const quoted = (word: string) =>
-  `"${word
+const quoted = (word: string) => {
+  const inside = word
     .split('"')
     .map(beforeQuote)
-    .join(String.raw`\"`)}"`;
+    .join(String.raw`\"`);
+  return `"${inside}"`;
+};
 export const writeCommandLine = (words: string[]): string => words.map(word => (plain.test(word) ? word : quoted(word))).join(' ');

@@ -256,16 +256,38 @@ test('a safe that cannot be read now keeps what is in it, whatever happens to th
   assert.deepEqual([servers.list(), safe.text], [[], locked]);
 });
 
-test('a program that is ready too late does not hide why the one that took its place has failed', async () => {
-  const programs = new Programs({ about: { name: 'test', version: '1.0.0' }, secretsOf: async () => ({}), compare: async () => {} });
+const somePrograms = () =>
+  new Programs({ about: { name: 'test', version: '1.0.0' }, secretsOf: async () => ({}), compare: async () => {} });
+const runningClient = (close = async () => {}) => ({ connection: { over: new Promise(() => {}) }, close }) as unknown as McpClient;
+
+test('whoever waits for a program that another one replaces gets the other one', async () => {
+  const programs = somePrograms();
+  const server = { id: 'x', name: 'x', command: serverCommand(), secrets: [], on: true, tools: [] };
+  const [first, second] = [Promise.withResolvers<McpClient>(), Promise.withResolvers<McpClient>()];
+  void programs.share('x', first.promise);
+  const waits = programs.client(server);
+  void programs.share('x', second.promise);
+  first.reject(new Error('Stopped by the user.'));
+  const third = runningClient();
+  void programs.share('x', Promise.resolve(third));
+  second.reject(new Error('Stopped by the user.'));
+  assert.equal(await waits, third);
+  // One that nothing replaces says why it failed.
+  void programs.share('x', Promise.reject(new Error('The token has expired.'))).catch(() => {});
+  await assert.rejects(programs.client(server), /expired/);
+});
+
+test('a program that is ready too late is closed, and does not hide why the one that took its place has failed', async () => {
+  const programs = somePrograms();
   const late = Promise.withResolvers<McpClient>();
   void programs.share('x', late.promise);
   await assert.rejects(programs.share('x', Promise.reject(new Error('The token has expired.'))), /expired/);
   const failed = { state: 'stopped', problem: 'The token has expired.' };
   assert.deepEqual(programs.state('x'), failed);
-  late.resolve({ connection: { over: new Promise(() => {}) }, close: async () => {} } as unknown as McpClient);
-  await late.promise;
-  assert.deepEqual(programs.state('x'), failed);
+  let closed = 0;
+  late.resolve(runningClient(async () => void closed++));
+  await until(() => closed > 0, 'the end of the late program');
+  assert.deepEqual([programs.state('x'), closed], [failed, 1]);
 });
 
 test('without a safe the secret values are asked for again after the next start', async t => {

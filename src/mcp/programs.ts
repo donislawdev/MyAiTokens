@@ -78,7 +78,8 @@ export class Programs {
       const refused = this.refusal(server);
       if (refused) return Promise.reject(refused);
       const starting = new AbortController();
-      return this.share(server.id, this.start(server, starting.signal), starting);
+      void this.share(server.id, this.start(server, starting.signal), starting);
+      return this.latest(server.id);
     }
     if (running.stale) {
       running.stale = false;
@@ -86,7 +87,7 @@ export class Programs {
       running.client = running.client.then(client => this.compared(server.id, client, running.starting.signal));
       running.client.catch(() => {});
     }
-    return running.client;
+    return this.latest(server.id);
   }
   share(id: string, client: Promise<McpClient>, starting = new AbortController()): Promise<McpClient> {
     // Another one that a conversation has started meanwhile, with the command as it was.
@@ -128,6 +129,18 @@ export class Programs {
     await Promise.all([...this.connections].map(connection => connection.close()));
   }
 
+  // Whoever waits for a program that another one replaces meanwhile gets the other one.
+  private async latest(id: string): Promise<McpClient> {
+    const program = this.programs.get(id);
+    try {
+      if (!program) throw new Error('The server was stopped.');
+      return await program.client;
+    } catch (error) {
+      const now = this.programs.get(id);
+      if (!now || now === program) throw error;
+      return this.latest(id);
+    }
+  }
   private lately(id: string): number[] {
     return (this.starts.get(id) ?? []).filter(time => Date.now() - time < startsWithin);
   }
