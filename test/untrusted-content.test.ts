@@ -179,7 +179,9 @@ test('after a web search, commands wait for the rest of the turn while file chan
     light.pending.map(action => [action.kind, action.payload.careful]),
     [['command', 'web pages and search results']]
   );
-  assert.ok(light.events.some(event => event.type === 'notice' && /commands, notes, and the project check wait/.test(event.data.text)));
+  assert.ok(
+    light.events.some(event => event.type === 'notice' && /commands, MCP tools, notes, and the project check wait/.test(event.data.text))
+  );
 
   // The next turn starts without careful mode, although the search results are still in the conversation.
   app.queue.push(command(2), textResponse('Done.'));

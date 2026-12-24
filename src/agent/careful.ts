@@ -80,10 +80,10 @@ function userRequest(history: ApiMessage[]): string {
 }
 
 // Careful mode has two levels. Both apply whatever the approval mode, also to always-allowed commands:
-// 'all': after a result with hidden characters or wording aimed at an AI, every command, file change, note, and project check
+// 'all': after a result with hidden characters or wording aimed at an AI, every command, MCP tool, file change, note, and project check
 //   waits for the user, for as long as that result is still sent to the model.
-// 'commands': after web search results (the provider fetches the pages, so they cannot be checked here), commands, notes, and
-//   project checks wait for the rest of this turn. File changes follow the approval mode as usual (files that decide what
+// 'commands': after web search results (the provider fetches the pages, so they cannot be checked here), commands, MCP tools,
+//   notes, and project checks wait for the rest of this turn. File changes follow the approval mode as usual (files that decide what
 //   commands run are always reviewed anyway). The setting webCareful chooses this level, 'all', or nothing.
 type CarefulLevel = 'all' | 'commands';
 export class CarefulMode {
@@ -91,7 +91,7 @@ export class CarefulMode {
   private level: CarefulLevel | null;
   private readonly task: string;
   private readonly emit: Emit;
-  // Chat conversations have no tools that could do harm, so careful mode never starts there.
+  // A Chat conversation without MCP servers has no tools that could do harm, so careful mode never starts there.
   private readonly available: boolean;
   constructor(history: ApiMessage[], available: boolean, emit: Emit) {
     this.available = available;
@@ -101,7 +101,7 @@ export class CarefulMode {
     this.task = userRequest(history);
     if (this.reason) {
       emit('notice', {
-        text: `Careful mode is on for this turn because of ${this.reason}. Every command, file change, and note waits for your decision. It ends when that content is no longer sent (after a summary, or in a new conversation).`
+        text: `Careful mode is on for this turn because of ${this.reason}. Every command, MCP tool, file change, and note waits for your decision. It ends when that content is no longer sent (after a summary, or in a new conversation).`
       });
     }
   }
@@ -112,12 +112,12 @@ export class CarefulMode {
     this.emit('notice', {
       text:
         level === 'all'
-          ? `Careful mode is on: the model read ${reason}. Every command, file change, note, and project check now waits for your decision, also with auto-accept and always-allowed commands.`
-          : `The model read ${reason}, so for the rest of this turn commands, notes, and the project check wait for your decision. File changes follow your approval mode as usual. (Settings → Code → After web search.)`
+          ? `Careful mode is on: the model read ${reason}. Every command, MCP tool, file change, note, and project check now waits for your decision, also with auto-accept and what you always allowed.`
+          : `The model read ${reason}, so for the rest of this turn commands, MCP tools, notes, and the project check wait for your decision. File changes follow your approval mode as usual. (Settings → Safety → After a web search.)`
     });
   }
   // The reason to put on an action of this kind, or null when careful mode does not hold it.
-  holds(kind: 'command' | 'file' | 'memory'): string | null {
+  holds(kind: 'command' | 'mcp' | 'file' | 'memory'): string | null {
     return this.reason && (this.level === 'all' || kind !== 'file') ? this.reason : null;
   }
   // Results with outside content are wrapped as data, and the warnings come after the wrapper, in the app's voice.

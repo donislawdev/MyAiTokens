@@ -1,4 +1,5 @@
 // What the server tells the page. Both sides use these types, so an answer and what the page reads from it cannot drift apart.
+import type { McpServer, McpTool } from './mcp-types.ts';
 import type {
   Action,
   Compaction,
@@ -84,6 +85,8 @@ export interface AppSummary extends Money {
   // Empty means "choose automatically". This is what that comes to for each provider that has a key.
   smallModels: Record<string, string>;
   activeSessions: ActiveRun[];
+  // The tools of MCP servers that a new conversation starts with.
+  serverTools: number;
   safetyPrompt: string;
 }
 export interface Bootstrap extends AppSummary {
@@ -253,4 +256,24 @@ export interface UsageStats {
   byModel: Record<string, UsageTotals>;
   pending: { requests: number; cost: number };
   days: UsageDay[];
+}
+
+// --- MCP servers in Settings ---
+// `offered` is the name that the model sees. `tokens` is about what the tool adds to every request of a conversation that has it.
+export interface McpToolView extends Omit<McpTool, 'schema' | 'fingerprint'> {
+  offered: string;
+  parameters: string[];
+  tokens: number;
+}
+export interface McpServerView extends Omit<McpServer, 'tools' | 'handshake'> {
+  tools: McpToolView[];
+  state: 'stopped' | 'starting' | 'running';
+  // Why it stopped, or did not start.
+  failure?: string;
+}
+export interface McpServersView {
+  servers: McpServerView[];
+  // How many tools are on now, and the most that can be.
+  toolsOn: number;
+  mostToolsOn: number;
 }

@@ -1,7 +1,7 @@
 // The conversation: what was said, what was done, and what is happening right now.
 import { drawOn } from '../core/changes.ts';
 import { h, show, type Entry } from '../core/dom.ts';
-import { busy, live, mode, model, openId, page, project } from '../core/page.ts';
+import { busy, live, mode, model, openId, page, project, serverTools } from '../core/page.ts';
 import { loading } from '../parts/bits.ts';
 import { button } from '../parts/button.ts';
 import { writeMarkdown } from '../parts/markdown-view.ts';
@@ -89,7 +89,8 @@ export function thread(): HTMLElement {
     const first = !items.length && !busy();
     const instead: Entry[] = [];
     if (waiting && !page.open) instead.push({ key: 'loading', draw: loading });
-    else if (first) instead.push({ key: 'welcome', stamp: JSON.stringify([mode(), project(), page.app.configured]), draw: welcome });
+    else if (first)
+      instead.push({ key: 'welcome', stamp: JSON.stringify([mode(), project(), page.app.configured, !!serverTools()]), draw: welcome });
     show(start, instead);
     show(list, items);
   });

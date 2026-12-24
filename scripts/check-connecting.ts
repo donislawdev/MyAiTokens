@@ -107,7 +107,7 @@ test('somebody who starts the app for the first time finds out what is missing, 
   context.after(() => own.stop());
   const page = await person(own.address);
   const typed = () => page.run(() => document.querySelector<HTMLTextAreaElement>('#prompt')!.value);
-  const sound = async () => assert.deepEqual(await page.run(faults), []);
+  const sound = async () => assert.deepEqual(await faults(page), []);
   // An amount that is "left" would look like money that somebody has here.
   await page.waitFor('Connect a provider to begin');
   await page.waitFor('Limit $20.00');
@@ -175,7 +175,7 @@ test('somebody without any key connects a program on this computer, and pays not
   await page.key('Enter');
   await page.waitFor('2 models can be used.');
   await page.waitFor('Room for a conversation');
-  assert.deepEqual(await page.run(faults), []);
+  assert.deepEqual(await faults(page), []);
   await page.key('Escape');
   await page.waitFor('Ollama answers on this computer.');
   await page.click('Model:');

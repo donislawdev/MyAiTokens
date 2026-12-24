@@ -176,7 +176,8 @@ async function estimate(state: AppState, { params: [id], body }: Call) {
   const { model } = store.settingsFor(session);
   connections.require(model);
   const next = readMessage(store, session, { text: input.text, attachments: input.attachments }, connections.describe(model));
-  return estimateTurn({ store, session, models: connections, content: next.kind === 'new' ? next.message.content : [] });
+  const content = next.kind === 'new' ? next.message.content : [];
+  return estimateTurn({ store, session, models: connections, content, serverTools: state.servers.offered() });
 }
 
 // Batch review: one request per file at a lower price. The reply is added to the conversation when the provider has finished it.

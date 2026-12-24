@@ -282,7 +282,9 @@ export function panel(): HTMLElement {
   };
   drawOn(['layout', 'open', 'run', 'app'], () => {
     box.hidden = !page.panelOpen;
-    const names: PanelTab[] = mode() === 'code' ? ['overview', 'activity', 'files', 'git'] : ['overview'];
+    // In a chat there is only something to list when it has used the tools of an MCP server.
+    const chat: PanelTab[] = page.open?.actions.length ? ['overview', 'activity'] : ['overview'];
+    const names: PanelTab[] = mode() === 'code' ? ['overview', 'activity', 'files', 'git'] : chat;
     if (!names.includes(page.panelTab)) {
       page.panelTab = 'overview';
       changed('layout');

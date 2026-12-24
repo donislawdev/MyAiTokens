@@ -38,11 +38,12 @@ export function upgradeSchema(db: DatabaseSync) {
   db.exec(`PRAGMA user_version=${schemaVersion}`);
 }
 
-// What makes the questions of the app quick. They are made at every start and have no part in the version: a version of the app from before
-// one of them works with it as well. Each holds everything that its question asks for, because a message or a change can be megabytes long
-// and reading past it takes most of the time.
-export function addIndexes(db: DatabaseSync) {
+// What an older version of the app does not know and can go on working beside. So it is made at every start and has no part in the version.
+// The indexes make the questions of the app quick. Each holds everything that its question asks for, because a message or a change can be
+// megabytes long and reading past it takes most of the time.
+export function addExtras(db: DatabaseSync) {
   db.exec(`
+  CREATE TABLE IF NOT EXISTS servers (id TEXT PRIMARY KEY, data TEXT NOT NULL);
   CREATE INDEX IF NOT EXISTS usage_session ON usage(session_id, cost);
   CREATE INDEX IF NOT EXISTS usage_created ON usage(created, cost);
   CREATE INDEX IF NOT EXISTS messages_created ON messages(session_id, created);

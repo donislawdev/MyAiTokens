@@ -43,6 +43,8 @@ or endorsed by Anthropic, OpenAI, Google, DeepSeek, xAI, Ollama or LM Studio.
 - **Work on your code** - the model reads and searches a project, proposes changes as a diff, runs
   commands and tests, and looks at pages it made. By default every change and command waits for your
   decision, and saved changes can be undone. A new name for a function in 40 files is one question, not 40.
+- **Use the tools of MCP servers** - small programs that let a model look into a calendar, a database or an issue
+  tracker. You choose which tools it gets, and by default you see every call before it runs.
 - **Several tasks at once** - each conversation works on its own, also when you close the browser tab.
 - **Review changes** - a branch, a pull request or your uncommitted work. With Claude, GPT and Gemini many
   files can be reviewed in the background for half the price, and with Grok for 20% less.
@@ -192,6 +194,29 @@ What to expect:
 - **They cannot search the web** in this app. Models that Ollama runs on its own servers are not offered, because then
   your messages would leave the computer.
 
+## MCP servers
+
+An MCP server is a small program that gives models more tools, for example to look into a calendar, a database or an
+issue tracker. Many exist already, and the ones made for Claude Desktop, VS Code or Codex usually work here too.
+
+1. On the page of the server, find what it tells you to add to one of those programs.
+2. In the app, open **Settings - MCP servers**, press **Add a server** and paste it. The app fills in the fields.
+3. Read which program is going to run, then press **Start it**. The app shows the tools that the server has.
+4. Switch on the ones that models may use. New conversations start with them.
+
+What to know before you add one:
+
+- **It is somebody else's program and runs with your permissions.** It can read and change your files and use the
+  internet, whatever its tools say. Add only servers from people you trust.
+- **You see every call before it runs**, with everything that the model wants to give the tool, also in the mode
+  **Do everything without asking**. You can allow a single tool for good and take that back at any time.
+- **When a server changes a tool, the tool is switched off** until you have looked at it again.
+- **Every tool that is on makes each request a little longer**, and so more expensive. The app shows how much. That is why
+  the tools of a server with more than 20 of them start switched off.
+- Tokens and passwords that a server needs are kept where your API keys are, not in the database.
+- The app works with servers that run on your computer. Servers that are only reached through the internet cannot be
+  added yet.
+
 ## What a request costs
 
 Providers charge for every token they read and write, and with every message the whole conversation is
@@ -251,7 +276,7 @@ Read it first, and keep your project in Git.
 - **Real requests have hardly been tested.** The connection to every provider follows its official
   documentation and is tested against simulated servers. With a real key, only the connection to Claude
   and its list of models have been checked. Ollama and LM Studio have been tried on one Windows computer, with
-  one small model each. If something does not work with yours, please [open an issue](https://github.com/donislawdev/MyAiTokens/issues/new/choose).
+  one small model each, and MCP servers with two real ones. If something does not work with yours, please [open an issue](https://github.com/donislawdev/MyAiTokens/issues/new/choose).
 - There is no ready package for a Mac with an Intel processor. There you need Node.js, and run the app
   [from its source](#run-it-from-its-source).
 - The interface is in English only. You can write to the models in any language they know.
@@ -272,11 +297,11 @@ of your spending. **Settings - Look and data** shows where it is.
 
 - For a backup, close the app and copy the folder. To remove everything, delete it.
 - The file is not encrypted. On a laptop, turn on the disk encryption of your system.
-- API keys are never written to it, and the page in your browser never receives them.
+- API keys and the tokens of MCP servers are never written to it, and the page in your browser never receives them.
 - The app connects only to providers whose key you gave it, and to Ollama or LM Studio on your computer if you
-  connected them. The page loads nothing from the internet: no
-  fonts, scripts or statistics. What a provider receives is your message, the conversation so far,
-  attached files, and what the model read in your project.
+  connected them. An MCP server that you added is a program of its own and may connect to other places. The page loads
+  nothing from the internet: no fonts, scripts or statistics. What a provider receives is your message, the
+  conversation so far, attached files, what the model read in your project, and what the tools of MCP servers answered.
 - Only your computer can open the app, and other websites in your browser cannot send it requests.
 - If several people use one computer at the same time, know this: on Linux the app answers only the person who
   started it. On Windows and macOS another account that is signed in could open the page while the app runs, so
@@ -328,6 +353,7 @@ interface in every state: http://127.0.0.1:3310/scripts/catalogue/.
 | `src/agent/`, `src/conversation/` | the work of a model, its tools, approvals, history and summaries |
 | `src/costs/` | prices, limits and the record of spending |
 | `src/project/` | files, Git and commands of a project |
+| `src/mcp/` | MCP servers: starting them, their protocol and their tools |
 | `src/providers/` | one folder for each provider |
 | `test/`, `scripts/` | tests, the demo and the checks in a real browser |
 

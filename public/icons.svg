@@ -52,6 +52,7 @@
   <symbol id="key" viewBox="0 0 24 24"><circle cx="8" cy="15.500" r="4"/><path d="M11 12.500L19.500 4M15.500 8l3 3M18.500 5l1.500 1.500"/></symbol>
   <symbol id="model" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9.500 3v3M14.500 3v3M9.500 18v3M14.500 18v3M3 9.500h3M3 14.500h3M18 9.500h3M18 14.500h3"/></symbol>
   <symbol id="database" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="2.500"/><path d="M5 6v12c0 1.400 3.100 2.500 7 2.500s7-1.100 7-2.500V6M5 12c0 1.400 3.100 2.500 7 2.500s7-1.100 7-2.500"/></symbol>
+  <symbol id="plug" viewBox="0 0 24 24"><path d="M9 3.500V8M15 3.500V8M6.500 8h11v3.500a5.500 5.500 0 0 1-11 0zM12 17v3.500"/></symbol>
   <symbol id="git" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.500"/><path d="M12 3v5.500M12 15.500V21"/></symbol>
   <symbol id="camera" viewBox="0 0 24 24"><path d="M4 8.500A1.500 1.500 0 0 1 5.500 7H8l1.500-2.500h5L16 7h2.500A1.500 1.500 0 0 1 20 8.500v9a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 17.500z"/><circle cx="12" cy="13" r="3"/></symbol>
   <symbol id="idea" viewBox="0 0 24 24"><path d="M9 17.500h6M10 20.500h4M9 17.500c0-2.500-3-3.500-3-7.500a6 6 0 0 1 12 0c0 4-3 5-3 7.500"/></symbol>

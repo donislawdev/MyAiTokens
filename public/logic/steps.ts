@@ -49,8 +49,12 @@ const steps: Record<string, (input: ToolInput) => [IconName, StepKey, string?]> 
   web_search: input => ['search', 'step.webSearch', text(input.query)],
   web_fetch: input => ['web', 'step.webOpen', text(input.url)]
 };
-// A tool that this version does not know, for example in an imported conversation, is shown by its name.
+// The tools of MCP servers are named server__tool.
+const separator = '__';
 export function stepText(tool: string, input: ToolInput): StepText {
+  const at = Object.hasOwn(steps, tool) ? -1 : tool.indexOf(separator);
+  if (at > 0) return { icon: 'plug', key: 'step.server', what: short(`${tool.slice(at + separator.length)} (${tool.slice(0, at)})`) };
+  // A tool that this version does not know, for example in an imported conversation, is shown by its name.
   const [icon, key, what = ''] = Object.hasOwn(steps, tool) ? steps[tool](input) : (['settings', 'step.other', tool] as const);
   return { icon, key, what: short(what) || short(tool.replaceAll('_', ' ')) };
 }

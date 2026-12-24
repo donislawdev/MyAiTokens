@@ -5,7 +5,7 @@ import { messageOf, post } from '../core/api.ts';
 import { drawOn } from '../core/changes.ts';
 import { addText, composer, write } from '../core/composer.ts';
 import { h, icon, show, showOne } from '../core/dom.ts';
-import { busy, company, here, keyMissing, live, mode, model, openId, page, project } from '../core/page.ts';
+import { busy, company, here, keyMissing, live, mode, model, openId, page, project, serverTools } from '../core/page.ts';
 import { attachmentKind, attachmentProblem, messageLimit, readText, type Attachment } from '../logic/attachments.ts';
 import { providerOf, thinkingOf } from '../logic/models.ts';
 import { presets } from '../logic/presets.ts';
@@ -188,6 +188,17 @@ function choices(): HTMLElement[] {
             onpick: chooseApprovals
           })
         ]
+      : []),
+    ...(serverTools()
+      ? [
+          button({
+            label: t('servers.chip', { count: serverTools() }),
+            icon: 'plug',
+            kind: 'plain',
+            tip: t('servers.chipHint'),
+            onclick: () => openSettings('servers')
+          })
+        ]
       : [])
   ];
 }
@@ -237,7 +248,18 @@ function choicesNow(): string {
   const { settings, models, catalogue, providers } = page.app;
   const { thinkingLevel, webAccess, autoApprove } = settings;
   const keys = providers.map(provider => provider.configured);
-  return JSON.stringify([model(), mode(), busy(), thinkingLevel, webAccess, autoApprove, models.length, catalogue.length, keys]);
+  return JSON.stringify([
+    model(),
+    mode(),
+    busy(),
+    thinkingLevel,
+    webAccess,
+    autoApprove,
+    models.length,
+    catalogue.length,
+    keys,
+    serverTools()
+  ]);
 }
 // Where the message goes, or what is missing before it can go there.
 function whoAnswers(): string {

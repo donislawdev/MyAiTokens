@@ -115,6 +115,7 @@ function locate(wanted: string): { x: number; y: number } | string {
 const keys: Record<string, { code: string; keyCode: number; text?: string }> = {
   Enter: { code: 'Enter', keyCode: 13, text: '\r' },
   Escape: { code: 'Escape', keyCode: 27 },
+  ' ': { code: 'Space', keyCode: 32, text: ' ' },
   Tab: { code: 'Tab', keyCode: 9 },
   Backspace: { code: 'Backspace', keyCode: 8 },
   ArrowDown: { code: 'ArrowDown', keyCode: 40 },

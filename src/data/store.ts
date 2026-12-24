@@ -11,7 +11,8 @@ import { defaults } from './default-settings.ts';
 import { databaseFile } from './location.ts';
 import { Messages } from './messages.ts';
 import { repairToolHistory } from './repair.ts';
-import { addIndexes, readVersion, schemaVersion, upgradeSchema } from './schema.ts';
+import { addExtras, readVersion, schemaVersion, upgradeSchema } from './schema.ts';
+import { Servers } from './servers.ts';
 import { Spending } from './spending.ts';
 
 // What SQLite answers when a file is damaged (11), is no database at all (26), or is held by another program (5). Extended codes keep
@@ -38,6 +39,7 @@ export class Store {
   readonly actions: Actions;
   readonly spending: Spending;
   readonly batches: Batches;
+  readonly servers: Servers;
   private readonly sql: Database;
   constructor(directory: string) {
     // On Linux and macOS, only this user may look into it. Windows keeps the folders of users apart by itself.
@@ -52,6 +54,7 @@ export class Store {
     this.actions = new Actions(sql);
     this.spending = new Spending(sql);
     this.batches = new Batches(sql);
+    this.servers = new Servers(sql);
     try {
       this.prepare(file);
       this.settings();
@@ -77,7 +80,7 @@ export class Store {
     this.db.exec('PRAGMA secure_delete=ON');
     this.transaction(() => {
       if (version < schemaVersion) upgradeSchema(this.db);
-      addIndexes(this.db);
+      addExtras(this.db);
       this.actions.interruptUnfinished();
       // The app repairs the end of a conversation at every start, so only a file from an older version can hold an unfinished call further up.
       const doubtful = version < schemaVersion ? this.conversations.list().map(({ id }) => id) : this.messages.endingInToolCall();

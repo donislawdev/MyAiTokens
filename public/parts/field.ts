@@ -29,9 +29,16 @@ export function toggle(
   label: string,
   checked: boolean,
   onchange: (on: boolean) => void,
-  { labelledBy = '', disabled = false } = {}
+  { labelledBy = '', disabled = false, id = '' } = {}
 ): HTMLElement {
-  const input = h('input', { type: 'checkbox', role: 'switch', checked, disabled, 'aria-labelledby': labelledBy || undefined });
+  const input = h('input', {
+    type: 'checkbox',
+    role: 'switch',
+    id: id || undefined,
+    checked,
+    disabled,
+    'aria-labelledby': labelledBy || undefined
+  });
   input.addEventListener('change', () => onchange(input.checked));
   return h('label', { class: 'switch' }, input, h('span', { class: 'switch-track' }), label ? h('span', null, label) : null);
 }

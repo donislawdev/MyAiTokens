@@ -378,6 +378,9 @@ export interface ActionPayloads {
   folder: { source: 'model'; path: string; write: boolean; reason: string } | { source: 'user'; folders: ExtraFolder[] };
   question: { question: string; options: string[] };
   memory: { add: string[]; remove: string[]; careful?: string };
+  // A tool of an MCP server. `server` is its id, and `name` what it was called at the time.
+  // `allowed`: the user lets this tool run without a question.
+  mcp: { server: string; name: string; tool: string; input: ToolInput; allowed?: boolean; review?: string; careful?: string };
 }
 export type ActionKind = keyof ActionPayloads;
 interface ActionRow<K extends ActionKind> {

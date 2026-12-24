@@ -9,6 +9,12 @@ export const asObjects = (value: unknown): JsonObject[] => (Array.isArray(value)
 export const asText = (value: unknown): string => (isText(value) ? value : '');
 export const asCount = (value: unknown): number => (typeof value === 'number' && value > 0 ? value : 0);
 export const isTextList = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText);
+// Every text inside a value, with the names in front of what they name.
+export function textsIn(value: unknown): string[] {
+  if (isText(value)) return [value];
+  if (Array.isArray(value)) return value.flatMap(textsIn);
+  return isObject(value) ? Object.entries(value).flatMap(([name, part]) => [name, ...textsIn(part)]) : [];
+}
 // A number with what it counts: 1 file, 3 files.
 export const counted = (count: number, one: string): string => `${count} ${one}${count === 1 ? '' : 's'}`;
 // Many files are read, and Git is started, a few at a time.

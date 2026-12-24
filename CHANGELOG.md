@@ -30,6 +30,9 @@ The first public version.
 - In a large project the model finds where a function or a type is defined, and which commits changed a file or some
   of its lines.
 - Web search, images and PDFs, reviews of changes and pull requests, and summaries of long conversations.
+- MCP servers: programs on your computer that give models more tools. Paste what the page of a server says, look at the
+  program that will run, and choose the tools. Every call waits for you until you allow that tool for good, and a tool
+  that the server changes later is switched off until you have looked at it.
 - Reviews of many files in the background: for half the price with Claude, GPT and Gemini, and for 20% less with Grok.
 - Your keys can be remembered: encrypted by Windows, in the Keychain of macOS, or in the keyring of a Linux
   desktop.

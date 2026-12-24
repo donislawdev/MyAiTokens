@@ -58,6 +58,8 @@ export const company = () => providerOf(page.app, model())?.company ?? t('messag
 export const modelName = (id: string) => modelInfo(page.app, id).name;
 // Whether the model in use runs on this computer: nothing is sent out, and nothing is charged.
 export const here = () => !!providerOf(page.app, model())?.local;
+// How many tools of MCP servers the first message takes with it. After that, a conversation keeps the ones it has.
+export const serverTools = () => (page.open?.messages.length || modelInfo(page.app, model()).tools === false ? 0 : page.app.serverTools);
 export const keyMissing = () => providerOf(page.app, model())?.configured !== true;
 
 export const waitingActions = (): ActionView[] => (live() ? (page.open?.actions.filter(action => action.status === 'pending') ?? []) : []);

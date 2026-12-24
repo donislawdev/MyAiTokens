@@ -42,6 +42,7 @@ import type {
   Usage
 } from '../types.ts';
 import { errorCode, errorMessage, isObject, isText } from '../values.ts';
+import type { McpServers } from '../mcp/servers.ts';
 import { Actions } from './actions.ts';
 import { CarefulMode } from './careful.ts';
 import { Changes } from './changes.ts';
@@ -52,6 +53,7 @@ import { interactionHandlers } from './interaction.ts';
 import { mediaViewer, screenshotFile } from './media.ts';
 import { RequestProgress } from './progress.ts';
 import { Recovery } from './recovery.ts';
+import { isServerTool, ServerTools } from './server-tools.ts';
 import { accessTool, permissionGuidance, webGuidance } from './tools.ts';
 import type { Approve, CodeContext, TakeScreenshot, ToolHandlers, ToolOutcome, TurnContext } from './turn-context.ts';
 import { Web } from './web.ts';
@@ -65,6 +67,7 @@ interface AgentInput {
   approve: Approve;
   screenshot?: TakeScreenshot | null;
   processes?: Processes | null;
+  servers?: McpServers | null;
   outputs?: Outputs;
   // A shorter answer than the one in the settings, for this turn only.
   maxTokens?: number;
@@ -139,7 +142,8 @@ class Turn {
   private readonly web: Web;
   private readonly changes: Changes | null;
   private readonly handlers: ToolHandlers;
-  constructor(context: TurnContext, code: CodeContext | null, request: RequestContext) {
+  private readonly servers: ServerTools | null;
+  constructor(context: TurnContext, code: CodeContext | null, request: RequestContext, servers: McpServers | null) {
     this.context = context;
     this.request = request;
     const { settings, model, provider, store, history, emit } = context;
@@ -152,6 +156,7 @@ class Turn {
     this.web = new Web(context);
     this.changes = code ? new Changes(code) : null;
     this.handlers = code && this.changes ? codeHandlers(code, this.changes) : {};
+    this.servers = servers && new ServerTools(context, servers, request.tools ?? []);
   }
 
   async run() {
@@ -343,8 +348,10 @@ class Turn {
     // model wrote it.
     const input = isObject(call.input) ? call.input : {};
     if (call.name === 'web_search' || call.name === 'web_fetch') throw new Error(this.web.explainUnavailable(call.name));
-    if (call.name !== 'request_web_access' && !this.changes) throw new Error('Tools are unavailable in Chat mode.');
+    const fromServer = isServerTool(call.name);
+    if (call.name !== 'request_web_access' && !fromServer && !this.changes) throw new Error('Tools are unavailable in Chat mode.');
     this.context.emit('tool', { name: call.name, input: call.input });
+    if (fromServer && this.servers) return this.servers.call(call, input);
     if (call.name === 'request_web_access') return this.web.request(input);
     if (!Object.hasOwn(this.handlers, call.name)) throw new Error(`Unknown tool: ${call.name}`);
     return this.handlers[call.name](input, call);
@@ -386,7 +393,18 @@ function priceOf({ model, priceOverrides }: Settings): Price {
 }
 
 export async function runAgent(input: AgentInput): Promise<void> {
-  const { store, session, models, emit, signal, approve, screenshot = null, processes = null, outputs = sharedOutputs } = input;
+  const {
+    store,
+    session,
+    models,
+    emit,
+    signal,
+    approve,
+    screenshot = null,
+    processes = null,
+    servers = null,
+    outputs = sharedOutputs
+  } = input;
   const chosen = sessionSettings(store, session, models);
   const settings = { ...chosen, maxTokens: Math.min(chosen.maxTokens, input.maxTokens ?? Infinity) };
   const model = models.describe(settings.model);
@@ -405,7 +423,7 @@ export async function runAgent(input: AgentInput): Promise<void> {
     });
   }
   checkAttachmentLimits(history);
-  const request = await conversationContext(store, session, settings, folders, emit);
+  const request = await conversationContext(store, { session, settings, model, folders, serverTools: servers?.offered() ?? [], emit });
   const context: TurnContext = {
     store,
     session,
@@ -417,10 +435,10 @@ export async function runAgent(input: AgentInput): Promise<void> {
     models,
     model,
     provider,
-    careful: new CarefulMode(history, !!folders, emit),
+    careful: new CarefulMode(history, !!request.tools?.length, emit),
     actions: new Actions({ store, session, emit, signal, approve }),
     requests: new PaidRequests({ store, session, settings, models, signal, emit }, summaryCost)
   };
   const code: CodeContext | null = folders ? { ...context, folders, workspace: folders.main, outputs, processes, screenshot } : null;
-  await new Turn(context, code, request).run();
+  await new Turn(context, code, request, servers).run();
 }

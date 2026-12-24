@@ -158,7 +158,7 @@ button.label:hover { color: var(--text); }
 .dialog::backdrop { background: var(--backdrop); }
 .dialog-head { display: flex; align-items: center; gap: var(--s3); padding: var(--s4) var(--s4) var(--s4) var(--s5); border-bottom: var(--hair) solid var(--line); }
 .dialog-head > h2 { flex: 1; min-width: 0; font-size: var(--text-l); overflow-wrap: anywhere; }
-.dialog-body { flex: 1; min-height: 0; overflow: auto; padding: var(--s5); overflow-wrap: anywhere; }
+.dialog-body { flex: 1; min-height: 0; overflow: auto; padding: var(--s5); overflow-wrap: anywhere; container-type: inline-size; }
 .dialog-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--s2); padding: var(--s3) var(--s5); border-top: var(--hair) solid var(--line); }
 .dialog-foot > .grow { margin-inline-end: auto; }
 .dialog p { white-space: pre-line; }

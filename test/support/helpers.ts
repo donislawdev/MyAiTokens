@@ -52,3 +52,23 @@ export const toolResults = body =>
       const raw = Array.isArray(block.content) ? block.content.map(part => part.text || '').join('') : String(block.content);
       return { ...block, raw, text: unwrap(raw) };
     });
+
+// The safe of a system, in memory. `broken` makes it fail like a program that ends with an error.
+export function memorySafe(text: string | null = null) {
+  const safe = {
+    kind: 'windows' as const,
+    text,
+    broken: '',
+    writes: 0,
+    async read() {
+      if (safe.broken) throw new Error(safe.broken);
+      return safe.text;
+    },
+    async write(next: string) {
+      if (safe.broken) throw new Error(safe.broken);
+      safe.writes++;
+      safe.text = next || null;
+    }
+  };
+  return safe;
+}

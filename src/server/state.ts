@@ -1,12 +1,14 @@
 // Everything the routes share: the database, the connection, the running tasks, and the rules about what may change while they run.
 import { stat } from 'node:fs/promises';
 import manifest from '../../package.json' with { type: 'json' };
+import { appName } from '../../public/core/brand.ts';
 import type { TakeScreenshot } from '../agent/turn-context.ts';
 import { pollAll } from '../conversation/batch.ts';
 import { Runs, type Run } from '../conversation/runs.ts';
 import { startOfMonth, startOfToday } from '../costs/budget.ts';
 import { compareModels } from '../costs/comparison.ts';
 import { bundledPrices } from '../costs/pricing.ts';
+import { McpServers } from '../mcp/servers.ts';
 import { Processes } from '../project/processes.ts';
 import type { AppSummary, Comparison, Money, StorageView } from '../page-data.ts';
 import { SAFETY_PROMPT } from '../safety.ts';
@@ -16,6 +18,7 @@ import { Approvals, forPage } from './approvals.ts';
 import type { Connections } from './connection.ts';
 import { fail } from './http.ts';
 import { LocalSession } from './local-session.ts';
+import { ServerSecrets } from './server-secrets.ts';
 
 export class AppState {
   readonly store: Store;
@@ -27,11 +30,20 @@ export class AppState {
   readonly runs = new Runs();
   // Background processes (dev servers, watchers) that the model started. They outlive the turn, never the app.
   readonly processes = new Processes();
+  // The MCP servers of the user. Their programs run until the app ends, for all conversations.
+  readonly servers: McpServers;
+  readonly secrets: ServerSecrets;
   constructor({ dataDir, connections, screenshot }: { dataDir: string; connections: Connections; screenshot: TakeScreenshot }) {
     this.connections = connections;
     this.screenshot = screenshot;
     this.store = new Store(dataDir);
-    this.approvals = new Approvals(this.store);
+    this.secrets = new ServerSecrets(connections.saved);
+    this.servers = new McpServers({
+      storage: this.store.servers,
+      secrets: this.secrets,
+      about: { name: appName, version: manifest.version }
+    });
+    this.approvals = new Approvals(this.store, (server, tool) => this.servers.choose(server, [tool], { always: true }));
     connections.usePrograms(this.store.settings());
     // A new installation starts with a model that the key in .env can be used for.
     const model = this.store.hasSettings ? '' : connections.startingModel();
@@ -132,6 +144,7 @@ export class AppState {
       smallModels: connections.smallModels(),
       prices,
       activeSessions: runs.brief(),
+      serverTools: this.servers.toolsOn(),
       safetyPrompt: SAFETY_PROMPT
     };
   }

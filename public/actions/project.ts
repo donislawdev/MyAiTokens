@@ -18,18 +18,19 @@ export const sameCommand = (a: Command | undefined, b: Command) =>
 export const decide = (action: ActionView, approved: boolean, extra: { always?: boolean; all?: boolean; answer?: string } = {}) =>
   post(`/api/actions/${action.id}`, { approved, ...extra });
 export async function alwaysAllow(action: ActionView) {
-  if (action.kind !== 'command') return;
-  if (
-    await askConfirm({
-      title: t('ask.alwaysTitle'),
-      text: `${commandText(action.payload)}\n\n${t('ask.alwaysText')}`,
-      yes: t('ask.alwaysYes'),
-      danger: true
-    })
-  ) {
-    await decide(action, true, { always: true });
-  }
+  if (action.kind !== 'command' && action.kind !== 'mcp') return;
+  const texts =
+    action.kind === 'mcp'
+      ? alwaysToolTexts(action.payload.tool, action.payload.name)
+      : { title: t('ask.alwaysTitle'), text: `${commandText(action.payload)}\n\n${t('ask.alwaysText')}`, yes: t('ask.alwaysYes') };
+  if (await askConfirm({ ...texts, danger: true })) await decide(action, true, { always: true });
 }
+// Asked on the card of a call, and in Settings.
+export const alwaysToolTexts = (tool: string, server: string) => ({
+  title: t('ask.alwaysToolTitle', { tool, server }),
+  text: t('ask.alwaysToolText'),
+  yes: t('ask.alwaysYes')
+});
 
 // Undone from the newest to the oldest, because an older change to the same file only fits once the newer one is gone.
 export async function undo(changes: FileAction[]) {

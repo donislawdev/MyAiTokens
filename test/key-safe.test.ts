@@ -10,28 +10,10 @@ import { onlineProviders, providers } from '../src/providers/registry.ts';
 import { Connections } from '../src/server/connection.ts';
 import { SavedKeys } from '../src/server/saved-keys.ts';
 import { appFixture, fixture } from './support/app.ts';
+import { memorySafe } from './support/helpers.ts';
 import { fuzz } from './support/random.ts';
 
 const [first, second] = onlineProviders;
-// In memory, the way a system would keep it. `broken` makes it fail like a program that ends with an error.
-function memorySafe(text: string | null = null) {
-  const safe = {
-    kind: 'windows' as const,
-    text,
-    broken: '',
-    writes: 0,
-    async read() {
-      if (safe.broken) throw new Error(safe.broken);
-      return safe.text;
-    },
-    async write(next: string) {
-      if (safe.broken) throw new Error(safe.broken);
-      safe.writes++;
-      safe.text = next || null;
-    }
-  };
-  return safe;
-}
 const connect = (safe: KeySafe | null, environment = {}) =>
   new Connections(
     environment,

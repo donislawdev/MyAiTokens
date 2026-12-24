@@ -42,7 +42,7 @@ const lists = ['public/texts/en.ts'];
 // function or the file where it does two things. The lines are rounded up to ten, so that not every small change ends here.
 const known: Record<string, Partial<Record<Kind, number>>> = {
   // Runs as a whole inside the page it looks at, so it cannot call a function that stands outside it.
-  'scripts/faults.ts faults': { complexity: 41 },
+  'scripts/faults.ts misplaced': { complexity: 32 },
   'public/views/folder-picker.ts FolderPicker': { 'members of a class': 31 }
 };
 
