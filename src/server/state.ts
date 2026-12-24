@@ -13,14 +13,21 @@ import { Processes } from '../project/processes.ts';
 import type { AppSummary, Comparison, Money, StorageView } from '../page-data.ts';
 import { SAFETY_PROMPT } from '../safety.ts';
 import { Store } from '../data/store.ts';
-import type { Action, Emit, ModelInfo, Session, UsageRow } from '../types.ts';
+import type { Action, Device, Emit, ModelInfo, Session, UsageRow } from '../types.ts';
 import { Approvals, forPage } from './approvals.ts';
 import type { Connections } from './connection.ts';
 import { fail } from './http.ts';
 import { LocalSession } from './local-session.ts';
 import { ServerSecrets } from './server-secrets.ts';
 
+interface Options {
+  dataDir: string;
+  connections: Connections;
+  screenshot: TakeScreenshot;
+  device: Device;
+}
 export class AppState {
+  readonly device: Device;
   readonly store: Store;
   readonly connections: Connections;
   readonly screenshot: TakeScreenshot;
@@ -33,7 +40,8 @@ export class AppState {
   // The MCP servers of the user. Their programs run until the app ends, for all conversations.
   readonly servers: McpServers;
   readonly secrets: ServerSecrets;
-  constructor({ dataDir, connections, screenshot }: { dataDir: string; connections: Connections; screenshot: TakeScreenshot }) {
+  constructor({ dataDir, connections, screenshot, device }: Options) {
+    this.device = device;
     this.connections = connections;
     this.screenshot = screenshot;
     this.store = new Store(dataDir);
@@ -132,6 +140,7 @@ export class AppState {
     const prices = bundledPrices();
     return {
       version: manifest.version,
+      device: this.device,
       previewToken: session.previewToken,
       settings,
       sessions: store.conversations.list(),

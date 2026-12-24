@@ -33,8 +33,11 @@ export function desktopEnvironment(from: Record<string, string | undefined> = pr
 }
 const windows = process.platform === 'win32';
 // Starts a program so that killTree can stop it with everything it starts: outside of Windows it gets a group of processes of its own.
-export const launch = (executable: string, args: string[], options: SpawnOptions): ChildProcess =>
-  spawn(findProgram(executable), args, { ...options, shell: false, windowsHide: true, detached: !windows });
+export function launch(executable: string, args: string[], options: SpawnOptions): ChildProcess {
+  // Nothing leads here on a phone, and nothing may.
+  if (process.platform === 'android') throw new Error('On a phone, the app cannot start other programs.');
+  return spawn(findProgram(executable), args, { ...options, shell: false, windowsHide: true, detached: !windows });
+}
 // Stops a command together with everything it started, such as the server behind `npm run dev`.
 function killTree(child: ChildProcess) {
   if (!child.pid) return;

@@ -46,7 +46,6 @@ const places: Record<string, Partial<Record<Way, string>>> = {
   },
   'src/server/app.ts': { listens: 'answers the page' },
   'src/server/port.ts': { listens: 'looks for a free port' },
-  'server.ts': { listens: 'answers the page' },
   'src/project/commands.ts': { 'starts a program': 'runs Git, and the commands that the person allowed' },
   'public/core/api.ts': { connects: 'asks the app' },
   'public/core/dom.ts': { connects: 'reads the icons of the app' },

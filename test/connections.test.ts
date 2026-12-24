@@ -16,7 +16,7 @@ const working = (more: Partial<ProviderClient> = {}): ProviderClient => ({
   ...more
 });
 const connect = (more: Partial<ProviderClient> = {}, key = 'key-from-environment') =>
-  new Connections({ [first.environment.key]: key }, { [first.id]: working(more) });
+  new Connections({ [first.environment.key]: key }, { clients: { [first.id]: working(more) } });
 
 const sourceOf = (connections: Connections) => {
   const [provider] = connections.summary();

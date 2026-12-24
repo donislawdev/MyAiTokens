@@ -4,6 +4,7 @@ import type {
   Action,
   Compaction,
   DataUse,
+  Device,
   Estimate,
   ModelInfo,
   Mode,
@@ -72,6 +73,7 @@ export interface Money {
 }
 export interface AppSummary extends Money {
   version: string;
+  device: Device;
   previewToken: string;
   settings: Settings;
   sessions: SessionSummary[];

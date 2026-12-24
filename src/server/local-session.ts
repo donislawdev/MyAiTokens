@@ -60,8 +60,12 @@ export class LocalSession {
   isPreviewToken(value: string) {
     return equal(value, this.previewToken);
   }
+  // What a browser has to send with every request.
+  cookie(port: number): string {
+    return `${cookieName(port)}=${this.browser}; HttpOnly; SameSite=Strict; Path=/`;
+  }
   start(response: ServerResponse, port: number) {
-    response.setHeader('Set-Cookie', `${cookieName(port)}=${this.browser}; HttpOnly; SameSite=Strict; Path=/`);
+    response.setHeader('Set-Cookie', this.cookie(port));
   }
   private hosts(port: number) {
     return [`127.0.0.1:${port}`, `localhost:${port}`];

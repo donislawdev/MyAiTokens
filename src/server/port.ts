@@ -2,6 +2,7 @@
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { once } from 'node:events';
+import { errorCode } from '../values.ts';
 
 // Browsers open no page on these ports, because other kinds of programs use them: https://fetch.spec.whatwg.org/#port-blocking (2026-12-23).
 export const refusedByBrowsers: ReadonlySet<number> = new Set([
@@ -30,6 +31,19 @@ export function readPort(text: string | undefined, usual: number): number {
 export const portsToTry = (text: string | undefined, usual: number): number[] =>
   text?.trim() ? [readPort(text, usual)] : Array.from({ length: 10 }, (_, index) => usual + index);
 
+// Takes the first of these ports that is free. Throws what the system said about the last one when none of them is.
+export async function listenOnFirst(server: Server, ports: readonly number[]): Promise<number> {
+  for (const port of ports) {
+    try {
+      server.listen(port, '127.0.0.1');
+      await once(server, 'listening');
+      break;
+    } catch (error) {
+      if (errorCode(error) !== 'EADDRINUSE' || port === ports.at(-1)) throw error;
+    }
+  }
+  return (server.address() as AddressInfo).port;
+}
 // Takes any free port that a browser opens. The system can hand out one of the others.
 export async function listenAnywhere(server: Server): Promise<number> {
   for (;;) {

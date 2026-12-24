@@ -1,6 +1,6 @@
 // The connections to the providers: their keys and the models they offer. A key typed into Settings lives here,
 // in memory, and in the safe of the system if the user wants to have it again after the next start.
-import type { OnlineProvider, ProviderClient } from '../providers/contract.ts';
+import type { OnlineProvider, ProviderClient, ProviderDefinition } from '../providers/contract.ts';
 import { modelName, providers, smallModel } from '../providers/registry.ts';
 import type { ProviderSummary } from '../page-data.ts';
 import type { Auth, ModelInfo, Settings } from '../types.ts';
@@ -10,14 +10,21 @@ import { Access, isConnected, summaryOf, type Link } from './model-access.ts';
 import { SavedKeys } from './saved-keys.ts';
 
 const noAuth: Auth = { key: '', workspace: '' };
+interface Options {
+  // Replaces the part that talks to an API, by the id of the provider. The tests and the demo use it.
+  clients?: Record<string, ProviderClient>;
+  saved?: SavedKeys;
+  // The providers that can be used here.
+  offered?: readonly ProviderDefinition[];
+}
 
 export class Connections extends Access {
   readonly saved: SavedKeys;
   private room = 0;
-  // `clients` replaces the part that talks to an API. The tests and the demo use it.
-  constructor(environment: Record<string, string | undefined>, clients: Record<string, ProviderClient> = {}, saved = new SavedKeys(null)) {
+  constructor(environment: Record<string, string | undefined>, options: Options = {}) {
+    const { clients = {}, saved = new SavedKeys(null), offered = providers } = options;
     super(
-      providers.map(provider => {
+      offered.map(provider => {
         const { key, workspace }: Partial<OnlineProvider['environment']> = provider.local ? {} : provider.environment;
         const auth = { key: (key && environment[key]) || '', workspace: (workspace && environment[workspace]) || '' };
         return {

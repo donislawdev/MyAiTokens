@@ -7,6 +7,8 @@ import { dataFolder } from '../data/location.ts';
 import { previewUrl } from '../project/preview.ts';
 import { takeScreenshot } from '../project/screenshot.ts';
 import type { ProviderClient } from '../providers/contract.ts';
+import { onlineProviders, providers } from '../providers/registry.ts';
+import type { Device } from '../types.ts';
 import { errorMessage, errorStatus } from '../values.ts';
 import { isAnotherUser } from './asking-user.ts';
 import { Connections } from './connection.ts';
@@ -32,25 +34,32 @@ export interface AppOptions {
   screenshot?: TakeScreenshot;
   safe?: (folder: string) => KeySafe;
   extraPages?: Record<string, string>;
+  // On a phone every other app can reach this server as well, and nothing tells them apart. So the page gets its cookie from the app around
+  // it, which has it from `cookie`, and nobody gets one by asking.
+  device?: Device;
 }
 
 export function createApp(options: AppOptions = {}) {
   const dataDir = options.dataDir || dataFolder(appFolder);
-  const connections = new Connections(options.environment ?? process.env, options.clients, new SavedKeys(options.safe?.(dataDir) ?? null));
+  const device = options.device ?? 'computer';
+  const connections = new Connections(options.environment ?? process.env, {
+    clients: options.clients,
+    saved: new SavedKeys(options.safe?.(dataDir) ?? null),
+    offered: device === 'phone' ? onlineProviders : providers
+  });
   const screenshot: TakeScreenshot =
     options.screenshot ||
     (({ session, path: file, ...rest }) =>
       takeScreenshot({ url: previewUrl(port(), state.session.previewToken, session.id, file), ...rest }));
-  const state = new AppState({ dataDir, connections, screenshot });
+  const state = new AppState({ dataDir, connections, screenshot, device });
   const { store, runs, processes, servers, session } = state;
   const streams = new Set<http.ServerResponse>();
   const staticFile = staticFiles(options.extraPages);
   const routes = [
     ...taskRoutes(state, streams),
     ...conversationRoutes(state),
-    ...projectRoutes(state),
     ...settingsRoutes(state),
-    ...serverRoutes(state)
+    ...(device === 'phone' ? [] : [...projectRoutes(state), ...serverRoutes(state)])
   ];
   const batchTimer = setInterval(() => state.pollBatches().catch(() => {}), 120000);
   batchTimer.unref();
@@ -66,7 +75,9 @@ export function createApp(options: AppOptions = {}) {
     if (file) return sendFile(response, file.data, file.type);
     if (request.method === 'GET' && url.pathname === '/api/bootstrap') {
       // From here on, the cookie says who may use the app.
-      if (await isAnotherUser(request)) throw fail('My AI Tokens was started by another user of this computer. Start your own copy.', 403);
+      if (device === 'phone') session.checkCookie(request, port());
+      else if (await isAnotherUser(request))
+        throw fail('My AI Tokens was started by another user of this computer. Start your own copy.', 403);
       session.start(response, port());
       return sendJson(response, { ...state.summary(), csrf: session.csrf });
     }
@@ -97,6 +108,14 @@ export function createApp(options: AppOptions = {}) {
     for (let waited = 0; runs.size && waited < 3000; waited += 50) await new Promise(resolve => setTimeout(resolve, 50));
     await serversStopped;
   };
+  // The end of the app: `stop`, and nothing is open any more.
+  const end = async () => {
+    await stop();
+    const closed = new Promise(resolve => server.close(resolve));
+    server.closeAllConnections();
+    await closed;
+    store.close();
+  };
   return {
     server,
     store,
@@ -104,6 +123,8 @@ export function createApp(options: AppOptions = {}) {
     processes,
     mcpServers: servers,
     stop,
+    end,
+    cookie: () => session.cookie(port()),
     openSavedKeys: () => connections.openSaved(),
     loadModels: () => connections.load(),
     pollBatches: (minimumMs = 0) => state.pollBatches(minimumMs)

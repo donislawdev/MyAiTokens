@@ -20,17 +20,21 @@ import { readMessage } from '../message.ts';
 import { fail, route, sendFile, type Call, type Route } from '../http.ts';
 import type { AppState } from '../state.ts';
 
+const requireComputer = ({ device }: AppState) => {
+  if (device === 'phone') throw fail('Code works with a project folder, so it needs the app on a computer. On a phone there is only Chat.');
+};
 // What a new conversation would be like. Everything the page sent is checked here.
-async function planned(input: JsonObject): Promise<Pick<Session, 'mode' | 'repo' | 'instructions'>> {
+async function planned(state: AppState, input: JsonObject): Promise<Pick<Session, 'mode' | 'repo' | 'instructions'>> {
   if (input.mode !== 'chat' && input.mode !== 'code') throw fail('Choose Chat or Code mode.');
+  if (input.mode === 'code') requireComputer(state);
   const repo = input.mode === 'code' ? await rootPath(input.repo) : '';
   const instructions = isText(input.instructions) ? input.instructions.trim() : '';
   if (instructions.length > 16000) throw fail('Conversation instructions must be at most 16,000 characters.');
   return { mode: input.mode, repo, instructions };
 }
-async function create({ store }: AppState, { body, send }: Call) {
-  const { mode, repo, instructions } = await planned(await body());
-  send(store.conversations.create(mode, repo, { instructions }), 201);
+async function create(state: AppState, { body, send }: Call) {
+  const { mode, repo, instructions } = await planned(state, await body());
+  send(state.store.conversations.create(mode, repo, { instructions }), 201);
 }
 
 function open(state: AppState, { params: [id] }: Call): ConversationView {
@@ -105,8 +109,9 @@ async function fork(state: AppState, { params: [id], body, send }: Call) {
   send(forkConversation(store, id, target.id), 201);
 }
 
-async function importConversation({ store }: AppState, { body, send }: Call) {
+async function importConversation(state: AppState, { body, send }: Call) {
   const data = validateImport(await body(30e6));
+  if (data.mode === 'code') requireComputer(state);
   const repo =
     data.mode === 'code'
       ? await rootPath(data.repo).catch(() => {
@@ -115,7 +120,7 @@ async function importConversation({ store }: AppState, { body, send }: Call) {
           );
         })
       : '';
-  send(saveImport(store, { ...data, repo }), 201);
+  send(saveImport(state.store, { ...data, repo }), 201);
 }
 
 function exportConversation(state: AppState, { params: [id], url, response }: Call) {
@@ -172,7 +177,7 @@ async function compact(state: AppState, { params: [id] }: Call) {
 async function estimate(state: AppState, { params: [id], body }: Call) {
   const { store, connections } = state;
   const input = await body(5e6);
-  const session = id ? state.conversation(id) : { ...(await planned(input)), id: '', model: '', folders: [] };
+  const session = id ? state.conversation(id) : { ...(await planned(state, input)), id: '', model: '', folders: [] };
   const { model } = store.settingsFor(session);
   connections.require(model);
   const next = readMessage(store, session, { text: input.text, attachments: input.attachments }, connections.describe(model));

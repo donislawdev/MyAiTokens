@@ -747,6 +747,7 @@ export const en = {
   'providers.saved.windows': 'It stays after the app is closed. Windows encrypts it, and only your account on this computer can open it.',
   'providers.saved.macos': 'It stays after the app is closed, in the Keychain of your account.',
   'providers.saved.linux': 'It stays after the app is closed, in the keyring of your desktop.',
+  'providers.saved.android': 'It stays after the app is closed. It is encrypted, and only this app on this phone can open it.',
   'providers.opening':
     'The app is still waiting for your saved keys. If the system asks for a password, enter it there and then reload this page.',
   'providers.unreadable':

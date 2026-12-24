@@ -1,5 +1,4 @@
 // Starts the app on this computer. Nothing else can reach it: it listens on 127.0.0.1 only.
-import { once } from 'node:events';
 import { setTimeout as wait } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import manifest from './package.json' with { type: 'json' };
@@ -9,7 +8,7 @@ import { systemSafe } from './src/server/key-safe.ts';
 import { DataInUse } from './src/data/store.ts';
 import { isFromDock, terminalPath } from './src/project/terminal-path.ts';
 import { openPage, runningVersion } from './src/server/open-page.ts';
-import { portsToTry } from './src/server/port.ts';
+import { listenOnFirst, portsToTry } from './src/server/port.ts';
 import { errorCode, errorMessage } from './src/values.ts';
 
 const stopWith = (text: string): never => {
@@ -68,19 +67,12 @@ const programs = isFromDock()
   : undefined;
 await Promise.race([Promise.all([savedKeys, programs]), wait(5000, undefined, { ref: false })]);
 let address = '';
-for (const port of ports) {
-  try {
-    server.listen(port, '127.0.0.1');
-    await once(server, 'listening');
-    address = at(port);
-    break;
-  } catch (error) {
-    const taken = errorCode(error) === 'EADDRINUSE';
-    if (taken && port !== ports.at(-1)) continue;
-    store.close();
-    const tried = ports.length > 1 ? `The ports from ${ports[0]} to ${port} are` : `Port ${port} is`;
-    await alreadyRunning(taken ? `${tried} in use. Set a different PORT in .env.` : errorMessage(error));
-  }
+try {
+  address = at(await listenOnFirst(server, ports));
+} catch (error) {
+  store.close();
+  const tried = ports.length > 1 ? `The ports from ${ports[0]} to ${ports.at(-1)} are` : `Port ${ports[0]} is`;
+  await alreadyRunning(errorCode(error) === 'EADDRINUSE' ? `${tried} in use. Set a different PORT in .env.` : errorMessage(error));
 }
 console.log(
   `\n${appName} ${manifest.version} is ready at ${address}\nYour conversations and spending records are kept in ${store.file}\nThe app runs as long as this window is open. To stop it, close the window or press Ctrl+C.\n`
@@ -92,11 +84,7 @@ if (show && store.settings().openAtStart) void openPage(address);
 // SIGHUP: the window it runs in was closed.
 for (const event of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(event, async () => {
-    await app.stop();
-    server.close(() => {
-      store.close();
-      process.exit(0);
-    });
-    server.closeAllConnections();
+    await app.end();
+    process.exit(0);
   });
 }

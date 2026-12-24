@@ -37,9 +37,9 @@ const rules: Rule[] = [
     wrong: node => node.kind === SyntaxKind.AnyKeyword
   },
   {
-    // The program says something when it starts and stops. Everything else belongs on the page, where the person is looking.
+    // The program says something when it starts and stops, on a phone to the app around it. Everything else belongs on the page, where the person is looking.
     name: 'a message on the console',
-    except: /^(server\.ts$|(test|scripts|packaging|\.github)\/)/,
+    except: /^((src\/server\/phone|server)\.ts$|(test|scripts|packaging|\.github)\/)/,
     wrong: node => isCallOf(node, /^console$/, /./)
   },
   { name: 'a stop for the debugger', wrong: node => node.kind === SyntaxKind.DebuggerStatement },

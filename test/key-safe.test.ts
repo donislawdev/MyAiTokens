@@ -1,10 +1,11 @@
 // Saved keys: what the system is given, what happens without a safe or with a broken one, and that no key shows up anywhere else.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { promises as fs, readdirSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { linuxSafe, macSafe, NoSafe, windowsSafe, type KeySafe } from '../src/server/key-safe.ts';
+import { androidSafe, linuxSafe, macSafe, NoSafe, windowsSafe, type KeySafe } from '../src/server/key-safe.ts';
 import { windowsPowerShell } from '../src/project/programs.ts';
 import { onlineProviders, providers } from '../src/providers/registry.ts';
 import { Connections } from '../src/server/connection.ts';
@@ -15,9 +16,8 @@ import { fuzz } from './support/random.ts';
 
 const [first, second] = onlineProviders;
 const connect = (safe: KeySafe | null, environment = {}) =>
-  new Connections(
-    environment,
-    Object.fromEntries(
+  new Connections(environment, {
+    clients: Object.fromEntries(
       providers.map(({ id }) => [
         id,
         {
@@ -27,8 +27,8 @@ const connect = (safe: KeySafe | null, environment = {}) =>
         }
       ])
     ),
-    new SavedKeys(safe)
-  );
+    saved: new SavedKeys(safe)
+  });
 const enter = async (connections: Connections, provider: string, key: string) => (await connections.check({ provider, key })).use();
 const sources = (connections: Connections) =>
   connections
@@ -268,3 +268,28 @@ test(
     }
   }
 );
+
+test('the file of a phone opens only with its own key, and a damaged one is an error and never other text', async t => {
+  const folder = await fixture(t);
+  const file = path.join(folder, 'keys.dat');
+  const key = randomBytes(32);
+  const safe = androidSafe(folder, key);
+  assert.equal(await safe.read(), null);
+  await safe.write('first-secret-key');
+  assert.equal(await safe.read(), 'first-secret-key');
+  const locked = await fs.readFile(file, 'utf8');
+  assert.ok(!Buffer.from(locked, 'base64').includes('first-secret'));
+  await assert.rejects(androidSafe(folder, randomBytes(32)).read());
+  for (const bytes of [0, 1, 12, 27, 28]) {
+    await fs.writeFile(file, Buffer.from(locked, 'base64').subarray(0, bytes).toString('base64'));
+    await assert.rejects(safe.read(), `${bytes} bytes`);
+  }
+  await fuzz(async random => {
+    const broken = Buffer.from(locked, 'base64');
+    broken[random.between(0, broken.length - 1)] ^= random.between(1, 255);
+    await fs.writeFile(file, broken.toString('base64'));
+    await assert.rejects(safe.read());
+  });
+  await safe.write('');
+  assert.deepEqual(readdirSync(folder), []);
+});

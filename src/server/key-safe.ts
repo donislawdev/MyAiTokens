@@ -1,6 +1,6 @@
 // The place where the system of this computer keeps secrets. The app keeps one text there, which holds all saved keys.
 // Every system brings a program for it. The text goes to that program through its input, because other programs can read command lines.
-import { randomUUID } from 'node:crypto';
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
@@ -30,38 +30,26 @@ const failed = (what: string, code: number | null) => new Error(`The saved keys 
 const encode = (text: string) => Buffer.from(text, 'utf8').toString('base64');
 const decode = (text: string) => Buffer.from(text.trim(), 'base64').toString('utf8');
 
-// Windows encrypts a text for the account that is signed in, and the app keeps the result in a file. On another computer or in another
-// account the file is of no use.
-export function windowsSafe(folder: string, windows?: string): KeySafe {
+// For a system that only keeps the key to a text: the text itself is in a file beside the data, which is of no use without that system.
+function lockedFile(
+  folder: string,
+  { lock, unlock }: Record<'lock' | 'unlock', (text: string) => Promise<string>>
+): Pick<KeySafe, 'read' | 'write'> {
   const file = path.join(folder, 'keys.dat');
-  const convert = async (what: string, script: string, input: string) => {
-    const { code, output } = await run(...windowsPowerShell(`$text = @($input) -join ''; ${script}`, windows), input);
-    if (code !== 0 || !output.trim()) throw failed(what, code);
-    return output.trim();
-  };
   return {
-    kind: 'windows',
     async read() {
       const locked = await fs.readFile(file, 'utf8').catch(error => {
         if (errorCode(error) === 'ENOENT') return null;
         throw error;
       });
-      return locked === null
-        ? null
-        : decode(
-            await convert(
-              'read',
-              "(New-Object pscredential 'x', (ConvertTo-SecureString $text)).GetNetworkCredential().Password",
-              locked.trim()
-            )
-          );
+      return locked === null ? null : unlock(locked.trim());
     },
     async write(text) {
       if (!text) {
         await fs.rm(file, { force: true });
         return;
       }
-      const locked = await convert('saved', 'ConvertFrom-SecureString (ConvertTo-SecureString $text -AsPlainText -Force)', encode(text));
+      const locked = await lock(text);
       const temporary = `${file}.${randomUUID()}.tmp`;
       try {
         await fs.writeFile(temporary, locked, { flag: 'wx', mode: 0o600 });
@@ -70,6 +58,50 @@ export function windowsSafe(folder: string, windows?: string): KeySafe {
         await fs.rm(temporary, { force: true });
       }
     }
+  };
+}
+
+// Windows encrypts the text for the account that is signed in.
+export function windowsSafe(folder: string, windows?: string): KeySafe {
+  const convert = async (what: string, script: string, input: string) => {
+    const { code, output } = await run(...windowsPowerShell(`$text = @($input) -join ''; ${script}`, windows), input);
+    if (code !== 0 || !output.trim()) throw failed(what, code);
+    return output.trim();
+  };
+  return {
+    kind: 'windows',
+    ...lockedFile(folder, {
+      lock: text => convert('saved', 'ConvertFrom-SecureString (ConvertTo-SecureString $text -AsPlainText -Force)', encode(text)),
+      unlock: async locked =>
+        decode(
+          await convert('read', "(New-Object pscredential 'x', (ConvertTo-SecureString $text)).GetNetworkCredential().Password", locked)
+        )
+    })
+  };
+}
+
+// The Keystore of Android gives its secrets only to the app itself, not to a program that the app has started. So the app around this one
+// asks it, and hands over a key for the file. It is 32 bytes long.
+export function androidSafe(folder: string, key: Uint8Array): KeySafe {
+  const method = 'aes-256-gcm';
+  const lengths = { start: 12, seal: 16 };
+  return {
+    kind: 'android',
+    ...lockedFile(folder, {
+      async lock(text) {
+        const start = randomBytes(lengths.start);
+        const cipher = createCipheriv(method, key, start);
+        const locked = Buffer.concat([cipher.update(text, 'utf8'), cipher.final()]);
+        return Buffer.concat([start, cipher.getAuthTag(), locked]).toString('base64');
+      },
+      async unlock(text) {
+        const bytes = Buffer.from(text, 'base64');
+        const from = lengths.start + lengths.seal;
+        const decipher = createDecipheriv(method, key, bytes.subarray(0, lengths.start), { authTagLength: lengths.seal });
+        decipher.setAuthTag(bytes.subarray(lengths.start, from));
+        return Buffer.concat([decipher.update(bytes.subarray(from)), decipher.final()]).toString('utf8');
+      }
+    })
   };
 }
 

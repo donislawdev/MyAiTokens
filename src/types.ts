@@ -194,8 +194,11 @@ interface LocalAccess {
   port: number;
   room: number;
 }
-// The place of the system where saved keys are: the account protection of Windows, the Keychain, or the keyring of a Linux desktop.
-export type SafeKind = 'windows' | 'macos' | 'linux';
+// The place of the system where saved keys are: the account protection of Windows, the Keychain, the keyring of a Linux desktop, or the
+// Keystore of Android.
+export type SafeKind = 'windows' | 'macos' | 'linux' | 'android';
+// What the app runs on. A phone does not let it open project folders or start other programs, so all of that is missing there.
+export type Device = 'computer' | 'phone';
 // What a provider does with what the app sends, by its own published terms. The page shows it next to the key.
 // `training`: whether it may use the content to train or improve its models. 'free-tier': only without a paid plan.
 // `keptDays`: how long it keeps requests and answers to look into abuse. `keptModels`: when that goes for these models only.
